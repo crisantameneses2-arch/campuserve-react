@@ -225,6 +225,16 @@
   to { opacity: 1; transform: none; }
 }
 
+.help-center-font-credit {
+  display: block;
+  margin-top: 16px;
+}
+
+.help-center-font-credit a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .help-center-contact {
   max-width: 850px;
   margin-top: 28px;

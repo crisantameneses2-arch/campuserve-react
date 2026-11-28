@@ -28,3 +28,6 @@ dist-ssr
 .env.*.local
 .vercel
 .env*
+
+# Original Uni Sans file. The site embeds the licensed face via CSS.
+src/assets/fonts/uni-sans/UniSans-Heavy.otf

@@ -38,9 +38,8 @@ body.sdx-body {
   --sdx-line: #dce8ef;
   --sdx-muted: #718da2;
 
-  /* Fonts: DK Longreach (headlines) + Karla (text) + DM Mono (codes).
-     @font-face rules live in src/theme/studentFonts.css. */
-  --sdx-font-display: var(--cs-font-display, "DK Longreach", "Karla", system-ui, sans-serif);
+  /* Font faces are defined in src/theme/studentFonts.css. */
+  --sdx-font-display: var(--cs-font-display, "Karla", system-ui, sans-serif);
   --sdx-font-body: var(--cs-font-body, "Karla", "Segoe UI", system-ui, -apple-system, sans-serif);
   --sdx-font-mono: "DM Mono", "Consolas", ui-monospace, monospace;
 
@@ -60,6 +59,7 @@ body.sdx-body {
   text-align: left;
 }
 
+
 .sdx *,
 .sdx *::before,
 .sdx *::after {
@@ -75,9 +75,7 @@ body.sdx-body {
 .sdx .sdx-account__menu button,
 .sdx .sdx-backdrop,
 .sdx .sdx-invite,
-.sdx .sdx-track__history,
 .sdx .sdx-mini-btn,
-.sdx .sdx-text-btn,
 .sdx .sdx-service,
 .sdx .sdx-event,
 .sdx .sdx-notif,
@@ -96,15 +94,15 @@ body.sdx-body {
   cursor: pointer;
 }
 
-.sdx :is(.sdx-link, .sdx-bell, .sdx-menu-btn, .sdx-account__trigger, .sdx-track__history,
-  .sdx-mini-btn, .sdx-text-btn, .sdx-service, .sdx-back, .sdx-invite, .sdx-event, .sdx-notif,
+.sdx :is(.sdx-link, .sdx-bell, .sdx-menu-btn, .sdx-account__trigger,
+  .sdx-mini-btn, .sdx-service, .sdx-back, .sdx-invite, .sdx-event, .sdx-notif,
   .sdx-brand, .sdx-modal__close, .sdx-track-slide, .sdx-tx-row):focus-visible {
   outline: 3px solid var(--sdx-sun);
   outline-offset: 3px;
 }
 
-.sdx :is(.sdx-link, .sdx-bell, .sdx-menu-btn, .sdx-account__trigger, .sdx-track__history,
-  .sdx-mini-btn, .sdx-text-btn, .sdx-service, .sdx-back, .sdx-invite, .sdx-event, .sdx-notif,
+.sdx :is(.sdx-link, .sdx-bell, .sdx-menu-btn, .sdx-account__trigger,
+  .sdx-mini-btn, .sdx-service, .sdx-back, .sdx-invite, .sdx-event, .sdx-notif,
   .sdx-brand, .sdx-modal__close, .sdx-account__menu button):focus:not(:focus-visible) {
   outline: none;
 }
@@ -161,10 +159,6 @@ body.sdx-body {
   line-height: 1;
   letter-spacing: -1.1px;
   color: var(--sdx-forest);
-}
-
-.sdx .sdx-brand__text strong b {
-  color: var(--sdx-leaf);
 }
 
 .sdx .sdx-brand__text small {
@@ -458,15 +452,15 @@ body.sdx-body {
   width: 42px;
   height: 42px;
   flex: 0 0 42px;
-  border: 1px solid #dceae5;
+  border: 1px solid #c4e1e5;
   border-radius: 13px;
-  background: #f5faf8;
+  background: #e5f4f3;
   color: var(--sdx-blue-deep);
   transition: background 0.18s;
 }
 
 .sdx .sdx-bell:hover {
-  background: #eaf5f4;
+  background: #d7ecef;
 }
 
 .sdx .sdx-bell__count {
@@ -734,24 +728,6 @@ body.sdx-body {
   font-size: 12px;
   line-height: 1.5;
   color: #d6e9df;
-}
-
-.sdx .sdx-track__history {
-  flex-shrink: 0;
-  align-self: center;
-  padding: 11px 15px;
-  border: 1px solid rgba(201, 220, 232, 0.38);
-  border-radius: 11px;
-  background: rgba(114, 188, 231, 0.13);
-  color: #f5fbf7;
-  font-size: 11px;
-  font-weight: 780;
-  white-space: nowrap;
-  transition: background 0.18s;
-}
-
-.sdx .sdx-track__history:hover {
-  background: rgba(134, 208, 185, 0.22);
 }
 
 .sdx .sdx-track__grid {
@@ -1059,21 +1035,12 @@ body.sdx-body {
   margin-bottom: 12px;
 }
 
-.sdx .sdx-track--compact .sdx-track__history {
-  align-self: center;
-}
-
 .sdx .sdx-track--compact .sdx-track__eyebrow h2 {
   margin: 0;
   font-size: 15px;
   font-weight: 800;
   letter-spacing: -0.2px;
   color: #fbfff8;
-}
-
-.sdx .sdx-track--compact .sdx-track__history {
-  padding: 7px 12px;
-  font-size: 10.5px;
 }
 
 .sdx .sdx-track--compact .sdx-track__grid {
@@ -1511,41 +1478,6 @@ body.sdx-body {
 }
 
 
-/* ---------- Text buttons ---------- */
-
-.sdx .sdx-text-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 10px 13px;
-  border-radius: 10px;
-  background: #e7f3ea;
-  color: var(--sdx-green);
-  font-size: 11px;
-  font-weight: 800;
-  white-space: nowrap;
-  transition: background 0.2s, transform 0.2s;
-}
-
-.sdx .sdx-text-btn:hover {
-  background: #d8ede0;
-  transform: translateY(-1px);
-}
-
-.sdx .sdx-text-btn--small {
-  padding: 7px 11px;
-  font-size: 10.5px;
-}
-
-.sdx .sdx-track-box--item .sdx-text-btn {
-  background: #e6f1f7;
-  color: var(--sdx-blue-deep);
-}
-
-.sdx .sdx-track-box--item .sdx-text-btn:hover {
-  background: #d8eaf4;
-}
-
 /* ---------- Student services ---------- */
 
 .sdx .sdx-section {
@@ -1553,10 +1485,6 @@ body.sdx-body {
 }
 
 .sdx .sdx-heading {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 18px;
   margin-bottom: 16px;
 }
 
@@ -1576,18 +1504,21 @@ body.sdx-body {
   color: #718477;
 }
 
-.sdx .sdx-heading small {
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 1.25px;
-  color: #8fa696;
-  white-space: nowrap;
-}
-
 .sdx .sdx-services {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 17px;
+}
+
+.sdx .sdx-services > .sdx-service--sun {
+  grid-column: 1 / -1;
+  height: auto;
+  min-height: 120px;
+  padding-block: 14px;
+}
+
+.sdx .sdx-service--sun .sdx-service__chip {
+  margin-top: 8px;
 }
 
 /* Service cards: a soft faded tint of each card's colour with a clear
@@ -1700,6 +1631,7 @@ body.sdx-body {
 
 .sdx .sdx-service strong {
   margin-top: 3px;
+  font-family: var(--sdx-font-display);
   font-size: 19px;
   font-weight: 840;
   line-height: 1.15;
@@ -1787,21 +1719,11 @@ body.sdx-body {
   width: 100%;
 }
 
-.sdx .sdx-compact > .sdx-text-btn {
-  width: auto;
-  margin-top: auto;
-}
-
-/* Room between a panel's content (e.g. the last row's line) and its button. */
-.sdx .sdx-panel.sdx-compact > :has(+ .sdx-text-btn) {
-  margin-bottom: 16px;
-}
-
 .sdx .sdx-compact h3 {
   margin: 8px 0 12px;
   font-size: 20px;
   font-weight: 780;
-  letter-spacing: -0.5px;
+  --sdx-heading-letter-spacing: 0.09em;
   color: var(--sdx-forest);
 }
 
@@ -1815,7 +1737,6 @@ body.sdx-body {
   color: #7f93a6;
 }
 
-.sdx .sdx-events,
 .sdx .sdx-activity {
   margin-bottom: 16px;
 }
@@ -2676,6 +2597,10 @@ body.sdx-body {
     padding-inline: 15px;
   }
 
+  .sdx .sdx-content:has(> .sdx-overview) {
+    overflow-x: clip;
+  }
+
   .sdx .sdx-track {
     padding: 19px 16px 20px;
     border-radius: 20px;
@@ -2685,34 +2610,45 @@ body.sdx-body {
     font-size: 26px;
   }
 
-  .sdx .sdx-heading small {
-    display: none;
-  }
-
   .sdx .sdx-services {
-    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
 
   .sdx .sdx-service {
-    height: 158px;
-    padding: 18px 18px 16px;
+    height: auto;
+    min-height: 158px;
+    padding: 14px 12px;
   }
 
   .sdx .sdx-service__art {
-    width: 168px;
-    height: 168px;
-    right: -16px;
-    bottom: -20px;
+    width: clamp(86px, 25vw, 142px);
+    height: auto;
+    aspect-ratio: 1;
+    opacity: 0.55;
+  }
+
+  .sdx .sdx-service--sun .sdx-service__art {
+    width: 132px;
+    opacity: 1;
   }
 
   .sdx .sdx-service strong {
-    font-size: 18px;
+    font-size: 16px;
   }
 
   .sdx .sdx-service p {
-    max-width: 56%;
+    margin-bottom: 8px;
     font-size: 11px;
+  }
+
+  .sdx .sdx-service--sun p {
+    max-width: 65%;
+    margin-bottom: 0;
+  }
+
+  .sdx .sdx-service__chip {
+    padding: 5px 10px;
+    font-size: 10.5px;
   }
 
   .sdx .sdx-compact,
@@ -2748,10 +2684,6 @@ body.sdx-body {
     gap: 11px;
   }
 
-  .sdx .sdx-track__history {
-    align-self: flex-start;
-  }
-
   .sdx .sdx-title-line {
     flex-direction: column;
     gap: 6px;
@@ -2774,6 +2706,13 @@ body.sdx-body {
    tall as the owl down to his desk line (width × 0.6856) and grows if
    the message needs more room; the owl stays pinned to its bottom.
 ========================================================= */
+.sdx:has(> .sdx-app > .sdx-content > .sdx-overview):not(html.cs-dark *) {
+  background:
+    radial-gradient(circle at 94% 2%, color-mix(in srgb, var(--sdx-leaf) 14%, transparent), transparent 27%),
+    radial-gradient(circle at 2% 94%, color-mix(in srgb, var(--sdx-mint) 18%, transparent), transparent 30%),
+    #f3faf5;
+}
+
 /* dashboard only: pull the owl closer to the header */
 .sdx .sdx-content:has(> .sdx-overview) {
   padding-top: 10px;
@@ -2797,6 +2736,7 @@ body.sdx-body {
 .sdx .sdx-track-top .ofc-back,
 .sdx .sdx-track-top .ofc-front {
   top: auto;
+  right: calc(var(--ofc-right) - 10px);
   bottom: calc(var(--ofc-w) * -0.0389);
 }
 
@@ -2812,7 +2752,6 @@ body.sdx-body {
 
 .sdx .sdx-welcome h2 {
   margin: 0 0 6px;
-  /* DK Longreach heading, Karla italic line underneath */
   font-family: var(--sdx-font-display);
   font-size: 24px;
   font-weight: 400;
@@ -3037,22 +2976,47 @@ body.sdx-body {
   cursor: pointer;
 }
 
-/* =========================================================
-   Messages on phones: fill exactly the visible screen.
-   100dvh = the real visible height (address bar excluded), so the
-   message box and composer are never pushed off-screen.
-   (Student dashboard only; staff dashboards keep their layout.)
-========================================================= */
-@media (max-width: 760px) {
-  .sdx .sdx-content:has(.msx) {
-    padding: 10px 10px 10px;
-  }
+/* ---------- Messages page ---------- */
 
-  .sdx .msx {
-    height: calc(100vh - 92px);
-    height: calc(100dvh - 92px);
-    min-height: 320px;
-    border-radius: 16px;
+body.sdx-body:has(.sdx--messages),
+.sdx.sdx--messages {
+  min-height: 100dvh;
+}
+
+.sdx.sdx--messages .sdx-app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.sdx.sdx--messages .sdx-topbar {
+  flex-shrink: 0;
+}
+
+.sdx.sdx--messages .sdx-content {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  padding-block: 14px;
+}
+
+.sdx.sdx--messages .sdx-subpage {
+  display: flex;
+  width: 100%;
+}
+
+.sdx.sdx--messages .msx {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+}
+
+@media (max-width: 760px) {
+  .sdx.sdx--messages .sdx-content {
+    padding: 10px;
   }
 
   .sdx .msx .msx-chat__head {

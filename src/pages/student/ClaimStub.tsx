@@ -99,7 +99,7 @@ export default function ClaimStub() {
     return (
       <div style={styles.page}>
         <div style={styles.card}>
-          <h1>
+          <h1 className="student-page-heading">
             Claim Stub Not Found
           </h1>
 
@@ -137,7 +137,7 @@ export default function ClaimStub() {
     return (
       <div style={styles.page}>
         <div style={styles.card}>
-          <h1>
+          <h1 className="student-page-heading">
             Claim Stub Not Found
           </h1>
 
@@ -171,7 +171,7 @@ export default function ClaimStub() {
             ← Request Details
           </Link>
 
-          <h1>
+          <h1 className="student-page-heading">
             Claim Stub Not Available
           </h1>
 
@@ -212,7 +212,7 @@ export default function ClaimStub() {
               CAMPUSERVE
             </h1>
 
-            <h2 style={styles.claimTitle}>
+            <h2 className="student-page-heading" style={styles.claimTitle}>
               CLAIM STUB
             </h2>
 
@@ -223,7 +223,7 @@ export default function ClaimStub() {
 
           {/* Student Information */}
           <div style={styles.section}>
-            <h3>
+            <h3 className="student-page-heading">
               Request Information
             </h3>
 
@@ -262,7 +262,7 @@ export default function ClaimStub() {
 
           {/* Documents */}
           <div style={styles.section}>
-            <h3>
+            <h3 className="student-page-heading">
               Documents
             </h3>
 
@@ -298,7 +298,7 @@ export default function ClaimStub() {
 
           {/* Schedule */}
           <div style={styles.section}>
-            <h3>
+            <h3 className="student-page-heading">
               Claiming Schedule
             </h3>
 

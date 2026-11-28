@@ -816,7 +816,7 @@ export default function StudentDashboard({
 
   return (
     <div
-      className={`sdx ${menuOpen ? "sdx--menu-open" : ""} ${fullView ? "sdx--full" : ""}`}
+      className={`sdx ${menuOpen ? "sdx--menu-open" : ""} ${fullView ? "sdx--full" : ""} ${activePage === "messages" ? "sdx--messages" : ""}`}
     >
       <StudentSidebar
         activePage={activePage}
@@ -927,14 +927,6 @@ export default function StudentDashboard({
                     />
                     <h2 id="sdx-track-title">Live tracking</h2>
                   </div>
-
-                  <button
-                    type="button"
-                    className="sdx-track__history"
-                    onClick={() => go("transactions")}
-                  >
-                    All activity <span aria-hidden="true">↗</span>
-                  </button>
                 </div>
 
                 <div className="sdx-track__grid">
@@ -965,13 +957,9 @@ export default function StudentDashboard({
 
               <section className="sdx-section">
                 <div className="sdx-heading">
-                  <div>
-                    <span className="sdx-tag">YOUR STUDENT SERVICES</span>
-                    <h2>Your campus, simplified.</h2>
-                    <p>Three simple ways to get things done on campus.</p>
-                  </div>
-
-                  <small>QUICK ACCESS / 01—03</small>
+                  <span className="sdx-tag">YOUR STUDENT SERVICES</span>
+                  <h2>Your campus, simplified.</h2>
+                  <p>Three simple ways to get things done on campus.</p>
                 </div>
 
                 <div className="sdx-services" data-tour="services">
@@ -979,7 +967,7 @@ export default function StudentDashboard({
                     tone="blue"
                     art="document"
                     eyebrow="Registrar"
-                    title="Request a document"
+                    title="Document Request"
                     text="Certificates, records, and forms—without the long lines."
                     action="Start request"
                     onClick={() => go("request")}
@@ -989,7 +977,7 @@ export default function StudentDashboard({
                     tone="green"
                     art="bag"
                     eyebrow="Campus items"
-                    title="Reserve an item"
+                    title="Item Reservation"
                     text="Find and book campus items for when you need them."
                     action="Browse items"
                     onClick={() => go("itemReservation")}
@@ -999,7 +987,7 @@ export default function StudentDashboard({
                     tone="sun"
                     art="ticket"
                     eyebrow="Pick-up"
-                    title="Claim & release"
+                    title="Claim and Release"
                     text="Have a claim stub? You're one step closer."
                     action="Open claim stub"
                     onClick={() => go("claimStub")}
@@ -1060,15 +1048,6 @@ export default function StudentDashboard({
                       ))}
                     </div>
                   )}
-
-                  <button
-                    className="sdx-text-btn"
-                    type="button"
-                    onClick={() => go("claimStub")}
-                  >
-                    Open claim &amp; release{" "}
-                    <span aria-hidden="true">↗</span>
-                  </button>
                 </section>
 
                 <section className="sdx-panel sdx-compact">
@@ -1095,14 +1074,6 @@ export default function StudentDashboard({
                       ))}
                     </div>
                   )}
-
-                  <button
-                    className="sdx-text-btn"
-                    type="button"
-                    onClick={() => go("transactions")}
-                  >
-                    All transactions <span aria-hidden="true">↗</span>
-                  </button>
                 </section>
               </div>
             </div>
@@ -1444,9 +1415,7 @@ function StudentSidebar({
         </span>
 
         <span className="sdx-brand__text">
-          <strong>
-            campuserve<b>.</b>
-          </strong>
+          <strong>CampuServe</strong>
           <small>STUDENT WORKSPACE</small>
         </span>
       </button>

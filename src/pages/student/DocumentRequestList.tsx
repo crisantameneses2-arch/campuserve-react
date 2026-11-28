@@ -89,7 +89,7 @@ export default function DocumentRequestList({
     >
       {!embedded && (
         <>
-          <h1>My Requests</h1>
+          <h1 className="student-page-heading">My Requests</h1>
 
           <Link to="/student">
             ← Student Dashboard

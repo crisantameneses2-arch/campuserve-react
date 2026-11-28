@@ -574,8 +574,8 @@ html.cs-dark .sdx {
   color: #f2f6fa;
 }
 
-html.cs-dark .sdx :is(.sdx-link, .sdx-bell, .sdx-menu-btn, .sdx-account__trigger, .sdx-track__history,
-  .sdx-mini-btn, .sdx-text-btn, .sdx-service, .sdx-back, .sdx-invite, .sdx-event, .sdx-notif,
+html.cs-dark .sdx :is(.sdx-link, .sdx-bell, .sdx-menu-btn, .sdx-account__trigger,
+  .sdx-mini-btn, .sdx-service, .sdx-back, .sdx-invite, .sdx-event, .sdx-notif,
   .sdx-brand, .sdx-modal__close, .sdx-track-slide, .sdx-tx-row):focus-visible {
   outline: 3px solid #d3cf69;
 }
@@ -597,10 +597,6 @@ html.cs-dark .sdx .sdx-logo {
 
 html.cs-dark .sdx .sdx-brand__text strong {
   color: #f2f6fa;
-}
-
-html.cs-dark .sdx .sdx-brand__text strong b {
-  color: #74c89a;
 }
 
 html.cs-dark .sdx .sdx-brand__text small {
@@ -707,13 +703,13 @@ html.cs-dark .sdx .sdx-top-actions__school {
 }
 
 html.cs-dark .sdx .sdx-bell {
-  border: 1px solid #244055;
-  background: #0b1724;
+  border: 1px solid #29475d;
+  background: #203a4e;
   color: #f2f6fa;
 }
 
 html.cs-dark .sdx .sdx-bell:hover {
-  background: #1f384c;
+  background: #244055;
 }
 
 html.cs-dark .sdx .sdx-bell__count {
@@ -804,16 +800,6 @@ html.cs-dark .sdx .sdx-track__head h1 em {
 
 html.cs-dark .sdx .sdx-track__head p {
   color: #81bb9d;
-}
-
-html.cs-dark .sdx .sdx-track__history {
-  border: 1px solid rgba(41, 71, 93, 0.38);
-  background: rgba(41, 71, 93, 0.13);
-  color: #f2f6fa;
-}
-
-html.cs-dark .sdx .sdx-track__history:hover {
-  background: rgba(41, 71, 93, 0.22);
 }
 
 html.cs-dark .sdx .sdx-track-box {
@@ -970,34 +956,12 @@ html.cs-dark .sdx .sdx-tl__claim b {
   color: #f2f6fa;
 }
 
-html.cs-dark .sdx .sdx-text-btn {
-  background: #20394e;
-  color: #45a9e0;
-}
-
-html.cs-dark .sdx .sdx-text-btn:hover {
-  background: #214048;
-}
-
-html.cs-dark .sdx .sdx-track-box--item .sdx-text-btn {
-  background: #1f384d;
-  color: #f2f6fa;
-}
-
-html.cs-dark .sdx .sdx-track-box--item .sdx-text-btn:hover {
-  background: #233e53;
-}
-
 html.cs-dark .sdx .sdx-heading h2 {
   color: #f2f6fa;
 }
 
 html.cs-dark .sdx .sdx-heading p {
   color: #9cb0c1;
-}
-
-html.cs-dark .sdx .sdx-heading small {
-  color: #839aac;
 }
 
 html.cs-dark .sdx .sdx-service {
@@ -1319,6 +1283,12 @@ html.cs-dark .sdx .sdx-modal__close {
 html.cs-dark .sdx .sdx-backdrop {
   background: rgba(23, 60, 86, 0.38);
 }
+}
+
+html.cs-dark .sdx:has(> .sdx-app > .sdx-content > .sdx-overview):not(html.cs-dark *) {
+  background: radial-gradient(circle at 94% 2%, color-mix(in srgb, #2585c5 14%, transparent), transparent 27%),
+    radial-gradient(circle at 2% 94%, color-mix(in srgb, #29475d 18%, transparent), transparent 30%),
+    #0b1724;
 }
 
 html.cs-dark .sdx .sdx-welcome h2 {

@@ -309,7 +309,7 @@ export default async function handler(
 
     const sent = await sendEmail(email);
 
-    if (!sent.ok) {
+    if (sent.ok === false) {
       console.error(`${sent.via} email error:`, sent.error);
       await finish("failed", { email_error: sent.error, email_via: sent.via });
       return res.status(502).json({ sent: false, reason: "send_failed" });

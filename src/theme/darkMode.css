@@ -109,6 +109,33 @@ html.cs-dark .sdx .sdx-service p {
   color: var(--svc-text);
 }
 
+/* User Guide topic buttons. */
+html.cs-dark .ugx .ugx-topic {
+  border-color: #3c7a60;
+  background: #19382e;
+  color: #e9f7ef;
+}
+
+html.cs-dark .ugx .ugx-topic:hover {
+  border-color: var(--sdx-leaf);
+  background: #21463a;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
+}
+
+html.cs-dark .ugx .ugx-topic small {
+  color: #b2ccbd;
+}
+
+html.cs-dark .ugx :is(.ugx-topic__icon, .ugx-topic__go) {
+  background: #254a3a;
+  color: var(--sdx-leaf);
+}
+
+html.cs-dark .ugx .ugx-topic:focus-visible {
+  outline: 2px solid var(--sdx-leaf);
+  outline-offset: 3px;
+}
+
 /* Item Reservation reminder card: a card surface, not the page colour. */
 html.cs-dark .irx .irx-search-note {
   background: #162b3d;
