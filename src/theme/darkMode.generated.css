@@ -703,13 +703,13 @@ html.cs-dark .sdx .sdx-top-actions__school {
 }
 
 html.cs-dark .sdx .sdx-bell {
-  border: 1px solid #29475d;
-  background: #203a4e;
+  border: 1px solid #7ac2a3;
+  background: #21414a;
   color: #f2f6fa;
 }
 
 html.cs-dark .sdx .sdx-bell:hover {
-  background: #244055;
+  background: #21414a;
 }
 
 html.cs-dark .sdx .sdx-bell__count {

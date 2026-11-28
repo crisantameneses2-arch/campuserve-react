@@ -452,15 +452,15 @@ body.sdx-body {
   width: 42px;
   height: 42px;
   flex: 0 0 42px;
-  border: 1px solid #c4e1e5;
+  border: 1px solid #8dcbb0;
   border-radius: 13px;
-  background: #e5f4f3;
+  background: #cdebdc;
   color: var(--sdx-blue-deep);
   transition: background 0.18s;
 }
 
 .sdx .sdx-bell:hover {
-  background: #d7ecef;
+  background: #b9e3ce;
 }
 
 .sdx .sdx-bell__count {

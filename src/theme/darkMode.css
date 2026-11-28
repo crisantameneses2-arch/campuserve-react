@@ -27,6 +27,17 @@ html.cs-dark .sdx .sdx-link.is-active {
   border-color: #29475d;
 }
 
+/* Messages and Notifications in the student header. */
+html.cs-dark .sdx .sdx-bell {
+  border-color: #4e9879;
+  background: #224638;
+}
+
+html.cs-dark .sdx .sdx-bell:hover {
+  border-color: var(--sdx-leaf);
+  background: #2a5747;
+}
+
 /* Item cards: one calm look for every item, a light price, and a plain
    shadow instead of the light-mode white top highlight. */
 html.cs-dark .irx .irx-tone--mint,
