@@ -27,6 +27,27 @@ html.cs-dark .sdx .sdx-link.is-active {
   border-color: #29475d;
 }
 
+/* Menu and full-view controls in the student header. */
+html.cs-dark .sdx :is(.sdx-menu-btn, .sdx-full-btn) {
+  border-color: #8f7436;
+  background: #463b21;
+  color: #f1d985;
+}
+
+html.cs-dark .sdx :is(.sdx-menu-btn, .sdx-full-btn):hover {
+  border-color: #b69a4e;
+  background: #514223;
+}
+
+html.cs-dark .sdx :is(.sdx-menu-btn[aria-expanded="true"], .sdx-full-btn[aria-pressed="true"]) {
+  border-color: #caab51;
+  background: #5b4b25;
+}
+
+html.cs-dark .sdx :is(.sdx-menu-btn, .sdx-full-btn):focus-visible {
+  outline-color: #f1d985;
+}
+
 /* Messages and Notifications in the student header. */
 html.cs-dark .sdx .sdx-bell {
   border-color: #4e9879;

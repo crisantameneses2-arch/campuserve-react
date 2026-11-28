@@ -672,30 +672,24 @@ html.cs-dark .sdx .sdx-topbar__title strong {
   color: #f2f6fa;
 }
 
-html.cs-dark .sdx .sdx-menu-btn {
-  border: 1px solid #223c51;
-  background: #162b3d;
-  color: #45a9e0;
+html.cs-dark .sdx :is(.sdx-menu-btn, .sdx-full-btn) {
+  border: 1px solid #d3bc69;
+  background: #2e3e43;
+  color: #f2f6fa;
 }
 
-html.cs-dark .sdx .sdx-full-btn {
-  border: 1px solid #244055;
-  background: #162b3d;
-  color: #45a9e0;
+html.cs-dark .sdx :is(.sdx-menu-btn, .sdx-full-btn):hover {
+  border-color: #d0b86d;
+  background: #2e3e43;
 }
 
-html.cs-dark .sdx .sdx-full-btn:hover {
-  border-color: #698194;
-  background: #0b1724;
+html.cs-dark .sdx :is(.sdx-menu-btn[aria-expanded="true"], .sdx-full-btn[aria-pressed="true"]) {
+  border-color: #d3b769;
+  background: #857432;
 }
 
-html.cs-dark .sdx .sdx-full-btn[aria-pressed="true"] {
-  border-color: #45a9e0;
-  background: #1f384c;
-}
-
-html.cs-dark .sdx .sdx-full-btn:focus-visible {
-  outline: 3px solid rgba(69, 169, 224, 0.4);
+html.cs-dark .sdx :is(.sdx-menu-btn, .sdx-full-btn):focus-visible {
+  outline: 3px solid #dbc084;
 }
 
 html.cs-dark .sdx .sdx-top-actions__school {

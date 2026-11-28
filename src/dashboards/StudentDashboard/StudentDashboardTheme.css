@@ -363,49 +363,44 @@ body.sdx-body {
   color: var(--sdx-forest);
 }
 
-.sdx .sdx-menu-btn {
-  display: none;
+.sdx :is(.sdx-menu-btn, .sdx-full-btn) {
   place-items: center;
   width: 40px;
   height: 40px;
   flex: 0 0 40px;
-  border: 1px solid #e4eee7;
+  border: 1px solid #dcc77e;
   border-radius: 11px;
-  background: #fff;
-  color: #2878a9;
+  background: #fff0bf;
+  color: var(--sdx-blue-deep);
+  transition: background 0.18s, border-color 0.18s;
+}
+
+.sdx .sdx-menu-btn {
+  display: none;
 }
 
 /* Full view toggle (laptops only; phones use the menu button). */
 .sdx .sdx-full-btn {
   appearance: none;
+  display: grid;
   margin: 0;
   padding: 0;
   line-height: 0;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
-  border: 1px solid #dceae5;
-  border-radius: 11px;
-  background: #fff;
-  color: var(--sdx-blue);
   cursor: pointer;
-  transition: background 0.18s, border-color 0.18s;
 }
 
-.sdx .sdx-full-btn:hover {
-  border-color: #bcd3e3;
-  background: #eef6fb;
+.sdx :is(.sdx-menu-btn, .sdx-full-btn):hover {
+  border-color: #c8ac55;
+  background: #fce7a1;
 }
 
-.sdx .sdx-full-btn[aria-pressed="true"] {
-  border-color: var(--sdx-blue);
-  background: #e6f1f9;
+.sdx :is(.sdx-menu-btn[aria-expanded="true"], .sdx-full-btn[aria-pressed="true"]) {
+  border-color: #b6922f;
+  background: #f8df82;
 }
 
-.sdx .sdx-full-btn:focus-visible {
-  outline: 3px solid rgba(40, 120, 169, 0.4);
+.sdx :is(.sdx-menu-btn, .sdx-full-btn):focus-visible {
+  outline: 3px solid #987320;
   outline-offset: 2px;
 }
 
