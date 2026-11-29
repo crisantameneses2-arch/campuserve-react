@@ -1,3 +1,4 @@
+import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import {
   KeyboardEvent,
   useState,
@@ -73,6 +74,7 @@ export default function StepMethod({
   currentStudentId,
   canEditMembers,
 }: StepMethodProps) {
+  const { t } = useStudentTranslation();
   // ======================================================
   // SEARCH STATE
   // ======================================================
@@ -451,14 +453,13 @@ export default function StepMethod({
       <div className="rwx-screen-heading">
         <div>
           <span className="rwx-eyebrow">
-            STEP 01 · REQUEST METHOD
+            {t("STEP 01 · REQUEST METHOD")}
           </span>
 
-          <h2>How would you like to request?</h2>
+          <h2>{t("How would you like to request?")}</h2>
 
           <p>
-            Choose whether this request is only for you or shared
-            with other students.
+            {t("Choose whether this request is only for you or shared with other students.")}
           </p>
         </div>
       </div>
@@ -481,8 +482,8 @@ export default function StepMethod({
           </span>
 
           <span className="rwx-choice__copy">
-            <strong>Solo request</strong>
-            <small>Request documents only for yourself.</small>
+            <strong>{t("Solo request")}</strong>
+            <small>{t("Request documents only for yourself.")}</small>
           </span>
 
           <span className="rwx-radio" aria-hidden="true" />
@@ -504,8 +505,8 @@ export default function StepMethod({
           </span>
 
           <span className="rwx-choice__copy">
-            <strong>Group request</strong>
-            <small>Invite other students to join this request.</small>
+            <strong>{t("Group request")}</strong>
+            <small>{t("Invite other students to join this request.")}</small>
           </span>
 
           <span className="rwx-radio" aria-hidden="true" />
@@ -514,7 +515,7 @@ export default function StepMethod({
 
       {requestMethod === "OWN" && (
         <p className="rwx-note">
-          Click <strong>Next</strong> to choose your documents.
+          {t("Click")}{" "} <strong>{t("Next")}</strong> {" "}{t("to choose your documents.")}
         </p>
       )}
 
@@ -524,17 +525,16 @@ export default function StepMethod({
         <div className="rwx-group">
           {!canEditMembers && (
             <div className="rwx-notice rwx-notice--warn">
-              This group request has already been submitted. The
-              participant list is now locked and cannot be changed.
+              {t("This group request has already been submitted. The participant list is now locked and cannot be changed.")}
             </div>
           )}
 
           <div className="rwx-group__head">
             <h3>
-              Add students
+              {t("Add students")}
               <span
                 className={`rwx-invite-count${groupFull ? " is-full" : ""}`}
-                aria-label={`${activeInviteCount} of ${MAX_GROUP_INVITES} students invited`}
+                aria-label={t("{count} of {max} students invited", { count: activeInviteCount, max: MAX_GROUP_INVITES })}
               >
                 {activeInviteCount}/{MAX_GROUP_INVITES}
               </span>
@@ -543,14 +543,13 @@ export default function StepMethod({
             <p>
               {canEditMembers
                 ? `Search for another student using their Student ID. Once you add them, an invitation will be sent to their dashboard. You can invite up to ${MAX_GROUP_INVITES} students.`
-                : "The students already included in this request are shown below."}
+                : t("The students already included in this request are shown below.")}
             </p>
           </div>
 
           {canEditMembers && groupFull && (
             <div className="rwx-notice" role="status">
-              This group already has {MAX_GROUP_INVITES} invited students, the
-              most one request can have. Remove someone to invite another.
+              {t("This group already has")}{" "} {MAX_GROUP_INVITES} {" "}{t("invited students, the most one request can have. Remove someone to invite another.")}
             </div>
           )}
 
@@ -562,7 +561,7 @@ export default function StepMethod({
                 className="rwx-visually-hidden"
                 htmlFor="rwx-student-search"
               >
-                Student ID
+                {t("Student ID")}
               </label>
 
               <input
@@ -576,7 +575,7 @@ export default function StepMethod({
                   setSearchedStudent(null);
                 }}
                 onKeyDown={handleStudentIdKeyDown}
-                placeholder="Enter Student ID"
+                placeholder={t("Enter Student ID")}
                 disabled={isSearching || isAdding}
               />
 
@@ -590,14 +589,14 @@ export default function StepMethod({
                   !studentIdInput.trim()
                 }
               >
-                {isSearching ? "Searching..." : "Search"}
+                {isSearching ? t("Searching...") : t("Search")}
               </button>
             </div>
           )}
 
           {searchError && (
             <div className="rwx-notice rwx-notice--error" role="alert">
-              {searchError}
+              {t(searchError)}
             </div>
           )}
 
@@ -610,7 +609,7 @@ export default function StepMethod({
               </span>
 
               <div className="rwx-found__copy">
-                <span className="rwx-eyebrow">STUDENT FOUND</span>
+                <span className="rwx-eyebrow">{t("STUDENT FOUND")}</span>
                 <strong>{searchedStudent.name}</strong>
                 <small>
                   {searchedStudent.studentId}
@@ -626,7 +625,7 @@ export default function StepMethod({
                 onClick={() => void handleEnterStudent()}
                 disabled={isAdding}
               >
-                {isAdding ? "Inviting..." : "Invite"}
+                {isAdding ? t("Inviting...") : t("Invite")}
               </button>
             </div>
           )}
@@ -635,7 +634,7 @@ export default function StepMethod({
 
           {groupMembers.length > 0 && (
             <div className="rwx-members">
-              <h3>Group members</h3>
+              <h3>{t("Group members")}</h3>
 
               {groupMembers.map((member) => {
                 const removing =
@@ -653,10 +652,9 @@ export default function StepMethod({
                     <div className="rwx-member__copy">
                       <strong>{member.student_id}</strong>
                       <small>
-                        Invitation
-                        {member.invitation_status === "PENDING"
-                          ? " sent — waiting for response"
-                          : " sent"}
+                        {t(member.invitation_status === "PENDING"
+                          ? "Invitation sent — waiting for response"
+                          : "Invitation sent")}
                       </small>
                     </div>
 
@@ -665,7 +663,7 @@ export default function StepMethod({
                         member.invitation_status
                       )}`}
                     >
-                      {getStatusLabel(member.invitation_status)}
+                      {t(getStatusLabel(member.invitation_status))}
                     </span>
 
                     {/* Only visible while the request is still DRAFT. */}
@@ -680,7 +678,7 @@ export default function StepMethod({
                         }
                         disabled={removing || isAdding}
                       >
-                        {removing ? "Removing..." : "Remove"}
+                        {removing ? t("Removing...") : t("Remove")}
                       </button>
                     )}
                   </div>
@@ -691,8 +689,8 @@ export default function StepMethod({
                 className={`rwx-notice ${canEditMembers ? "" : "rwx-notice--warn"}`}
               >
                 {canEditMembers
-                  ? "You can remove a student while the request is still being prepared. Students respond through their dashboard notification."
-                  : "The group member list is locked because this request has already been submitted. Members can no longer be added or removed."}
+                  ? t("You can remove a student while the request is still being prepared. Students respond through their dashboard notification.")
+                  : t("The group member list is locked because this request has already been submitted. Members can no longer be added or removed.")}
               </div>
             </div>
           )}

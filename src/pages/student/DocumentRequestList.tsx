@@ -1,3 +1,4 @@
+import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -31,6 +32,7 @@ export default function DocumentRequestList({
   onViewDetails,
   embedded = false,
 }: DocumentRequestListProps) {
+  const { t } = useStudentTranslation();
   const [requests, setRequests] = useState<
     StudentRequest[]
   >([]);
@@ -89,28 +91,27 @@ export default function DocumentRequestList({
     >
       {!embedded && (
         <>
-          <h1 className="student-page-heading">My Requests</h1>
+          <h1 className="student-page-heading">{t("My Requests")}</h1>
 
           <Link to="/student">
-            ← Student Dashboard
+            {t("← Student Dashboard")}
           </Link>
         </>
       )}
 
       {loading && (
-        <p>Loading your requests...</p>
+        <p>{t("Loading your requests...")}</p>
       )}
 
       {error && (
-        <p>{error}</p>
+        <p>{t(error)}</p>
       )}
 
       {!loading &&
         !error &&
         requests.length === 0 && (
           <p>
-            You don't have any document
-            requests yet.
+            {t("You don't have any document requests yet.")}
           </p>
         )}
 
@@ -134,20 +135,20 @@ export default function DocumentRequestList({
             </h3>
 
             <p>
-              Purpose: {request.purpose}
+              {t("Purpose:")}{" "} {request.purpose}
             </p>
 
             <p>
-              Schedule:{" "}
+              {t("Schedule:")}{" "}
               {request.requested_date}
               {" • "}
               {request.requested_time}
             </p>
 
             <p>
-              Status:{" "}
+              {t("Status:")}{" "}
               <strong>
-                {request.status}
+                {t(request.status.charAt(0).toUpperCase() + request.status.slice(1).toLowerCase().replace(/_/g, " "))}
               </strong>
             </p>
 
@@ -157,7 +158,7 @@ export default function DocumentRequestList({
                 to={`/student/requests/${request.request_id}/claim`}
               >
                 <button type="button">
-                  View Claim Stub
+                  {t("View Claim Stub")}
                 </button>
               </Link>
             )}
@@ -174,7 +175,7 @@ export default function DocumentRequestList({
                     onViewDetails(request.request_id)
                   }
                 >
-                  View Details
+                  {t("View Details")}
                 </button>
               </div>
             )}

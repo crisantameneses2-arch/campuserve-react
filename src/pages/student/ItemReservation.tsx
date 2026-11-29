@@ -1,6 +1,8 @@
+import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 
 import { useEffect, useMemo, useState } from "react";
 import { isRetiredItem } from "../../components/items/retiredItems";
+import { getItemDisplayName, getItemDisplayOrder } from "../../components/items/itemDisplayName";
 import {
   collection,
   doc,
@@ -92,6 +94,7 @@ export default function ItemReservation({
   studentId,
   onBack,
 }: ItemReservationProps) {
+  const { t } = useStudentTranslation();
   // =========================
   // STATE
   // =========================
@@ -373,6 +376,8 @@ export default function ItemReservation({
         return {
           id: item.id,
           itemName: item.itemName,
+          displayName: getItemDisplayName(item.itemName),
+          displayOrder: getItemDisplayOrder(item.itemName),
           category: getCategory(item.itemName),
           sizeCount: sizes.filter((stock) => stock.size !== "N/A").length,
           minPrice: prices.length ? Math.min(...prices) : 0,
@@ -386,15 +391,16 @@ export default function ItemReservation({
       })
       .filter((product) =>
         term
-          ? `${product.itemName} ${product.category}`
+          ? `${t(product.displayName)} ${product.displayName} ${product.itemName} ${t(product.category)} ${product.category}`
               .toLowerCase()
               .includes(term)
           : true
       )
       .filter((product) =>
         availableOnly ? product.totalAvailableOnline > 0 : true
-      );
-  }, [reservationItems, filteredInventory, search, availableOnly]);
+      )
+      .sort((a, b) => a.displayOrder - b.displayOrder);
+  }, [reservationItems, filteredInventory, search, availableOnly, t]);
 
   const sortedSelectedSizes = useMemo(
     () =>
@@ -448,23 +454,23 @@ export default function ItemReservation({
 
     // Validate student information
     if (!fullName.trim()) {
-      window.alert("Please enter your full name.");
+      window.alert(t("Please enter your full name."));
       return;
     }
 
     if (!mobileNumber.trim()) {
-      window.alert("Please enter your mobile number.");
+      window.alert(t("Please enter your mobile number."));
       return;
     }
 
     if (!program.trim()) {
-      window.alert("Please enter your program.");
+      window.alert(t("Please enter your program."));
       return;
     }
 
     // Validate cart
     if (cart.length === 0) {
-      window.alert("Your reservation is empty.");
+      window.alert(t("Your reservation is empty."));
       return;
     }
 
@@ -518,7 +524,10 @@ export default function ItemReservation({
 
             if (!inventorySnapshot.exists()) {
               throw new Error(
-                `${cartItem.itemName} (${cartItem.size}) is no longer available.`
+                t("{item} ({size}) is no longer available.", {
+                  item: t(getItemDisplayName(cartItem.itemName)),
+                  size: cartItem.size,
+                })
               );
             }
 
@@ -533,7 +542,11 @@ export default function ItemReservation({
 
             if (availableOnline < cartItem.quantity) {
               throw new Error(
-                `Not enough online stock for ${cartItem.itemName} (${cartItem.size}). Available: ${availableOnline}.`
+                t("Not enough online stock for {item} ({size}). Available: {count}.", {
+                  item: t(getItemDisplayName(cartItem.itemName)),
+                  size: cartItem.size,
+                  count: availableOnline,
+                })
               );
             }
           }
@@ -647,10 +660,10 @@ export default function ItemReservation({
       console.error("Reservation failed:", error);
 
       if (error instanceof Error) {
-        window.alert(error.message);
+        window.alert(t(error.message));
       } else {
         window.alert(
-          "Something went wrong while creating your reservation."
+          t("Something went wrong while creating your reservation.")
         );
       }
     } finally {
@@ -685,18 +698,15 @@ export default function ItemReservation({
           </span>
 
           <span className="irx-success__eyebrow irx-success__in" style={{ animationDelay: "0.3s" }}>
-            RESERVATION SUBMITTED
+            {t("RESERVATION SUBMITTED")}
           </span>
 
           <h2 className="irx-success__in" style={{ animationDelay: "0.4s" }}>
-            Successfully reserved!
+            {t("Successfully reserved!")}
           </h2>
 
           <p className="irx-success__in" style={{ animationDelay: "0.5s" }}>
-            Your reservation has been sent to the General Office. Pay at the
-            Cashier; once the General Office approves it, claim your items
-            within seven (7) days, or it will be cancelled. You can follow
-            its progress from your dashboard.
+            {t("Your reservation has been sent to the General Office. Pay at the Cashier; once the General Office approves it, claim your items within seven (7) days, or it will be cancelled. You can follow its progress from your dashboard.")}
           </p>
 
           </div>
@@ -719,7 +729,7 @@ export default function ItemReservation({
                 className="irx-success__skip"
                 onClick={() => setSuccessPhase("details")}
               >
-                Skip
+                {t("Skip")}
               </button>
             </div>
           )}
@@ -727,29 +737,29 @@ export default function ItemReservation({
           {successPhase === "details" && (
             <div className="irx-success__rest">
               <div className="irx-success__ref">
-                <span>RESERVATION ID</span>
+                <span>{t("RESERVATION ID")}</span>
                 <strong>{success.reservationId}</strong>
               </div>
 
               <dl className="irx-success__details">
                 <div>
-                  <dt>Student ID</dt>
+                  <dt>{t("Student ID")}</dt>
                   <dd>{studentId}</dd>
                 </div>
                 <div>
-                  <dt>Items</dt>
+                  <dt>{t("Items")}</dt>
                   <dd>
-                    {success.itemCount} item{success.itemCount === 1 ? "" : "s"}
+                    {t(success.itemCount === 1 ? "{count} item" : "{count} items", { count: success.itemCount })}
                   </dd>
                 </div>
                 <div>
-                  <dt>Total</dt>
+                  <dt>{t("Total")}</dt>
                   <dd>{formatPrice(success.total)}</dd>
                 </div>
                 <div>
-                  <dt>Status</dt>
+                  <dt>{t("Status")}</dt>
                   <dd>
-                    <span className="irx-success__status">Unpaid</span>
+                    <span className="irx-success__status">{t("Unpaid")}</span>
                   </dd>
                 </div>
               </dl>
@@ -760,10 +770,10 @@ export default function ItemReservation({
                   className="irx-btn irx-btn--primary"
                   onClick={() => setSuccess(null)}
                 >
-                  Reserve more items
+                  {t("Reserve more items")}
                 </button>
                 <button type="button" className="irx-link-btn" onClick={onBack}>
-                  Go to dashboard
+                  {t("Go to dashboard")}
                 </button>
               </div>
             </div>
@@ -783,7 +793,7 @@ export default function ItemReservation({
       <div className="irx">
         <div className="irx-loading" role="status">
           <span className="irx-spinner" />
-          Loading available items...
+          {t("Loading available items...")}
         </div>
       </div>
     );
@@ -802,16 +812,16 @@ export default function ItemReservation({
             className="irx-back"
             onClick={() => setShowCheckout(false)}
           >
-            <span aria-hidden="true">←</span> Continue browsing
+            <span aria-hidden="true">←</span> {" "}{t("Continue browsing")}
           </button>
         </div>
 
         <div className="irx-checkout">
           {/* ITEMS */}
 
-          <section className="irx-panel" aria-label="Reserved items">
+          <section className="irx-panel" aria-label={t("Reserved items")}>
             <div className="irx-panel__head">
-              <h2>Your items</h2>
+              <h2>{t("Your items")}</h2>
 
               <button
                 type="button"
@@ -823,14 +833,14 @@ export default function ItemReservation({
                   setQuantity(1);
                 }}
               >
-                + Add more items
+                {t("+ Add more items")}
               </button>
             </div>
 
             {cart.length === 0 ? (
               <div className="irx-empty">
-                <strong>Your reservation is empty</strong>
-                <p>Add an item to continue.</p>
+                <strong>{t("Your reservation is empty")}</strong>
+                <p>{t("Add an item to continue.")}</p>
               </div>
             ) : (
               <div className="irx-lines">
@@ -849,10 +859,10 @@ export default function ItemReservation({
                     </span>
 
                     <div className="irx-line__copy">
-                      <strong>{item.itemName}</strong>
+                      <strong>{t(getItemDisplayName(item.itemName))}</strong>
                       <small>
                         {item.size !== "N/A"
-                          ? `Size ${sizeLabel(item.size)} · `
+                          ? `${t("Size")} ${sizeLabel(item.size)} · `
                           : ""}
                         {item.quantity} ×{" "}
                         {formatPrice(item.price)}
@@ -867,8 +877,8 @@ export default function ItemReservation({
                       type="button"
                       className="irx-icon-btn"
                       onClick={() => removeFromCart(item.inventoryId)}
-                      aria-label={`Remove ${item.itemName}`}
-                      title="Remove"
+                      aria-label={t("Remove {item}", { item: t(getItemDisplayName(item.itemName)) })}
+                      title={t("Remove")}
                     >
                       ×
                     </button>
@@ -879,11 +889,11 @@ export default function ItemReservation({
 
             <div className="irx-total">
               <span>
-                Total
+                {t("Total")}
                 {cartCount > 0 && (
                   <small>
                     {" "}
-                    · {cartCount} item{cartCount === 1 ? "" : "s"}
+                    · {cartCount} {" "}{t("item")}{cartCount === 1 ? "" : "s"}
                   </small>
                 )}
               </span>
@@ -893,14 +903,14 @@ export default function ItemReservation({
 
           {/* STUDENT */}
 
-          <section className="irx-panel" aria-label="Student details">
+          <section className="irx-panel" aria-label={t("Student details")}>
             <div className="irx-panel__head">
-              <h2>Your details</h2>
+              <h2>{t("Your details")}</h2>
             </div>
 
             <div className="irx-form">
               <div className="irx-field">
-                <label htmlFor="irx-name">Full name</label>
+                <label htmlFor="irx-name">{t("Full name")}</label>
                 <input
                   id="irx-name"
                   type="text"
@@ -908,12 +918,12 @@ export default function ItemReservation({
                   onChange={(event) =>
                     setFullName(event.target.value)
                   }
-                  placeholder="Enter your full name"
+                  placeholder={t("Enter your full name")}
                 />
               </div>
 
               <div className="irx-field">
-                <label htmlFor="irx-student-id">Student ID</label>
+                <label htmlFor="irx-student-id">{t("Student ID")}</label>
                 <input
                   id="irx-student-id"
                   type="text"
@@ -923,7 +933,7 @@ export default function ItemReservation({
               </div>
 
               <div className="irx-field">
-                <label htmlFor="irx-mobile">Mobile number</label>
+                <label htmlFor="irx-mobile">{t("Mobile number")}</label>
                 <input
                   id="irx-mobile"
                   type="tel"
@@ -931,12 +941,12 @@ export default function ItemReservation({
                   onChange={(event) =>
                     setMobileNumber(event.target.value)
                   }
-                  placeholder="Enter mobile number"
+                  placeholder={t("Enter mobile number")}
                 />
               </div>
 
               <div className="irx-field">
-                <label htmlFor="irx-program">Program</label>
+                <label htmlFor="irx-program">{t("Program")}</label>
                 <input
                   id="irx-program"
                   type="text"
@@ -944,15 +954,13 @@ export default function ItemReservation({
                   onChange={(event) =>
                     setProgram(event.target.value)
                   }
-                  placeholder="e.g. BSIT"
+                  placeholder={t("e.g. BSIT")}
                 />
               </div>
             </div>
 
             <p className="irx-note">
-              Once approved, your items must be claimed within seven (7)
-              days, or the reservation is cancelled and the items go back
-              to stock.
+              {t("Once approved, your items must be claimed within seven (7) days, or the reservation is cancelled and the items go back to stock.")}
             </p>
 
             <button
@@ -961,7 +969,7 @@ export default function ItemReservation({
               onClick={handleReserve}
               disabled={reserving || cart.length === 0}
             >
-              {reserving ? "Reserving..." : "Reserve items"}
+              {reserving ? t("Reserving...") : t("Reserve items")}
             </button>
           </section>
         </div>
@@ -1011,7 +1019,7 @@ export default function ItemReservation({
               setQuantity(1);
             }}
           >
-            <span aria-hidden="true">←</span> All items
+            <span aria-hidden="true">←</span> {" "}{t("All items")}
           </button>
         </div>
 
@@ -1020,12 +1028,12 @@ export default function ItemReservation({
 
           <div className={`irx-hero irx-tone--${tone}`}>
             {totalOnline > 0 && totalOnline <= 5 && (
-              <span className="irx-ribbon irx-ribbon--tall">Few left</span>
+              <span className="irx-ribbon irx-ribbon--tall">{t("Few left")}</span>
             )}
 
             {totalOnline === 0 && (
               <span className="irx-ribbon irx-ribbon--tall irx-ribbon--muted">
-                Sold out
+                {t("Sold out")}
               </span>
             )}
 
@@ -1041,21 +1049,21 @@ export default function ItemReservation({
           <div className="irx-info">
             <div className="irx-info__title">
               <div>
-                <h1>{selectedItem}</h1>
-                <span>{category}</span>
+                <h1>{t(getItemDisplayName(selectedItem))}</h1>
+                <span>{t(category)}</span>
               </div>
 
               <strong className="irx-price">{displayPrice}</strong>
             </div>
 
             <div className="irx-block">
-              <h3>{hasRealSizes ? "Size" : "Availability"}</h3>
+              <h3>{hasRealSizes ? t("Size") : t("Availability")}</h3>
 
               {hasRealSizes ? (
                 <div
                   className="irx-sizes"
                   role="radiogroup"
-                  aria-label="Choose a size"
+                  aria-label={t("Choose a size")}
                 >
                   {sortedSelectedSizes.map((item) => {
                     const soldOut = item.availableOnline <= 0;
@@ -1075,11 +1083,11 @@ export default function ItemReservation({
                         }}
                         title={
                           soldOut
-                            ? "Out of stock"
-                            : `${item.availableOnline} left · ${formatPrice(item.price ?? 0)}`
+                            ? t("Out of stock")
+                            : `${t("{count} left", { count: item.availableOnline })} · ${formatPrice(item.price ?? 0)}`
                         }
                       >
-                        {item.size === "N/A" ? "One" : sizeLabel(item.size)}
+                        {item.size === "N/A" ? t("One") : sizeLabel(item.size)}
                       </button>
                     );
                   })}
@@ -1089,17 +1097,17 @@ export default function ItemReservation({
               <p className="irx-stock">
                 {selectedInventory
                   ? selectedInventory.availableOnline > 0
-                    ? `${selectedInventory.availableOnline} left for online reservation`
-                    : "Out of stock"
+                    ? t("{count} left for online reservation", { count: selectedInventory.availableOnline })
+                    : t("Out of stock")
                   : totalOnline > 0
-                    ? "Choose a size to see how many are left."
-                    : "This item is currently out of stock."}
+                    ? t("Choose a size to see how many are left.")
+                    : t("This item is currently out of stock.")}
               </p>
             </div>
 
             {selectedInventory && maxQuantity > 0 && (
               <div className="irx-block">
-                <h3>Quantity</h3>
+                <h3>{t("Quantity")}</h3>
 
                 <div className="irx-qty-row">
                   <div className="irx-qty">
@@ -1109,7 +1117,7 @@ export default function ItemReservation({
                       onClick={() =>
                         setQuantity(Math.max(1, quantity - 1))
                       }
-                      aria-label="Decrease quantity"
+                      aria-label={t("Decrease quantity")}
                     >
                       −
                     </button>
@@ -1124,13 +1132,13 @@ export default function ItemReservation({
                           Math.min(maxQuantity, quantity + 1)
                         )
                       }
-                      aria-label="Increase quantity"
+                      aria-label={t("Increase quantity")}
                     >
                       +
                     </button>
                   </div>
 
-                  <small>Max {maxQuantity} per item</small>
+                  <small>{t("Max")}{" "} {maxQuantity} {" "}{t("per item")}</small>
                 </div>
               </div>
             )}
@@ -1143,10 +1151,10 @@ export default function ItemReservation({
                 disabled={cart.length === 0}
                 aria-label={
                   cart.length
-                    ? `View reservation (${cartCount} items)`
-                    : "Reservation is empty"
+                    ? t("View reservation ({count} items)", { count: cartCount })
+                    : t("Reservation is empty")
                 }
-                title="View reservation"
+                title={t("View reservation")}
               >
                 <CartIcon />
                 {cartCount > 0 && (
@@ -1215,8 +1223,8 @@ export default function ItemReservation({
                 }}
               >
                 {!selectedInventory && hasRealSizes
-                  ? "Choose a size"
-                  : "Add to reservation"}
+                  ? t("Choose a size")
+                  : t("Add to reservation")}
               </button>
             </div>
           </div>
@@ -1235,13 +1243,13 @@ export default function ItemReservation({
 
       <div className="irx-search-row">
         <label className="irx-search">
-          <span className="irx-visually-hidden">Search items</span>
+          <span className="irx-visually-hidden">{t("Search items")}</span>
           <SearchIcon />
           <input
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search items"
+            placeholder={t("Search items")}
           />
         </label>
 
@@ -1252,13 +1260,13 @@ export default function ItemReservation({
           aria-pressed={availableOnly}
           title={
             availableOnly
-              ? "Showing available items only"
-              : "Show available items only"
+              ? t("Showing available items only")
+              : t("Show available items only")
           }
         >
           <FilterIcon />
           <span className="irx-visually-hidden">
-            Show available items only
+            {t("Show available items only")}
           </span>
         </button>
 
@@ -1268,17 +1276,15 @@ export default function ItemReservation({
             !
           </span>
           <p>
-            <strong>Claim Period: 7 Days After Approval</strong>
-            Once the General Office approves your reservation, pick up your
-            items within 7 days, or it's cancelled and the items go back to
-            stock.
+            <strong>{t("Claim Period: 7 Days After Approval")}</strong>
+            {t("Once the General Office approves your reservation, pick up your items within 7 days, or it's cancelled and the items go back to stock.")}
           </p>
         </div>
       </div>
 
       {/* FILTERS */}
 
-      <div className="irx-chips" role="tablist" aria-label="Categories">
+      <div className="irx-chips" role="tablist" aria-label={t("Categories")}>
         {categories.map((category) => (
           <button
             key={category}
@@ -1291,7 +1297,7 @@ export default function ItemReservation({
             {selectedCategory === category && (
               <span aria-hidden="true">✓</span>
             )}
-            {category}
+            {t(category)}
           </button>
         ))}
 
@@ -1304,12 +1310,12 @@ export default function ItemReservation({
             onClick={() => setSelectedCategory("Saved")}
           >
             <HeartIcon filled size={14} />
-            Saved ({favorites.length})
+            {t("Saved (")}{favorites.length})
           </button>
         )}
 
         {availableOnly && (
-          <span className="irx-chip irx-chip--note">Available only</span>
+          <span className="irx-chip irx-chip--note">{t("Available only")}</span>
         )}
       </div>
 
@@ -1317,13 +1323,13 @@ export default function ItemReservation({
 
       {products.length === 0 ? (
         <div className="irx-empty irx-empty--page">
-          <strong>No items found</strong>
+          <strong>{t("No items found")}</strong>
           <p>
             {selectedCategory === "Saved" && !search
-              ? "Tap the heart on an item to save it here."
+              ? t("Tap the heart on an item to save it here.")
               : search || availableOnly
-                ? "Try another search or turn off the available-only filter."
-                : "No items are available in this category."}
+                ? t("Try another search or turn off the available-only filter.")
+                : t("No items are available in this category.")}
           </p>
         </div>
       ) : (
@@ -1344,8 +1350,8 @@ export default function ItemReservation({
                   aria-pressed={saved}
                   aria-label={
                     saved
-                      ? `Remove ${product.itemName} from saved items`
-                      : `Save ${product.itemName}`
+                      ? t("Remove {item} from saved items", { item: t(product.displayName) })
+                      : t("Save {item}", { item: t(product.displayName) })
                   }
                 >
                   <HeartIcon filled={saved} />
@@ -1362,10 +1368,10 @@ export default function ItemReservation({
                 <span className="irx-card__body">
                   {product.totalAvailableOnline === 0 ? (
                     <span className="irx-badge irx-badge--muted">
-                      Sold out
+                      {t("Sold out")}
                     </span>
                   ) : product.totalAvailableOnline <= 5 ? (
-                    <span className="irx-badge">Few left</span>
+                    <span className="irx-badge">{t("Few left")}</span>
                   ) : null}
 
                   {/* This button covers the whole card (see CSS). */}
@@ -1373,21 +1379,20 @@ export default function ItemReservation({
                     type="button"
                     className="irx-card__open"
                     onClick={() => openItem(product.itemName)}
-                    title={product.itemName}
-                    aria-label={product.itemName}
+                    title={t(product.displayName)}
+                    aria-label={t(product.displayName)}
                   >
-                    {getCardTitle(product.itemName).title}
+                    {t(getCardTitle(product.itemName).title)}
                   </button>
 
                   <small>
-                    {getCardTitle(product.itemName).detail ??
-                      product.category}
+                    {t(getCardTitle(product.itemName).detail ?? product.category)}
                     {" · "}
                     {product.sizeCount > 1
-                      ? `${product.sizeCount} sizes`
+                      ? t("{count} sizes", { count: product.sizeCount })
                       : product.sizeCount === 1
-                        ? "1 size"
-                        : "One size"}
+                        ? t("1 size")
+                        : t("One size")}
                   </small>
 
                   <span className="irx-card__price">
@@ -1407,14 +1412,14 @@ export default function ItemReservation({
       {/* RESERVATION BAR */}
 
       {cart.length > 0 && (
-        <div className="irx-cartbar" role="region" aria-label="Your reservation">
+        <div className="irx-cartbar" role="region" aria-label={t("Your reservation")}>
           <span className="irx-cartbar__icon" aria-hidden="true">
             <CartIcon />
           </span>
 
           <span className="irx-cartbar__copy">
             <strong>
-              {cartCount} item{cartCount === 1 ? "" : "s"} reserved
+              {t(cartCount === 1 ? "{count} item reserved" : "{count} items reserved", { count: cartCount })}
             </strong>
             <small>{formatPrice(cartTotal)}</small>
           </span>
@@ -1424,7 +1429,7 @@ export default function ItemReservation({
             className="irx-btn irx-btn--light"
             onClick={() => setShowCheckout(true)}
           >
-            Review <span aria-hidden="true">→</span>
+            {t("Review")}{" "} <span aria-hidden="true">→</span>
           </button>
         </div>
       )}
@@ -1502,6 +1507,9 @@ function getCardTitle(itemName: string): {
   title: string;
   detail?: string;
 } {
+  const displayName = getItemDisplayName(itemName);
+  if (displayName !== itemName) return { title: displayName };
+
   const capitalize = (text: string) =>
     text.charAt(0).toUpperCase() + text.slice(1);
 

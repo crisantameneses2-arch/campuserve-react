@@ -1,3 +1,4 @@
+import { studentLocale, useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import { useEffect, useState } from "react";
 
 import { subscribeToDocumentRequestDetails } from "../../services/documentRequests";
@@ -45,6 +46,7 @@ export default function DigitalReceipt({
   receipt: ReceiptData;
   onClose: () => void;
 }) {
+  const { language, t } = useStudentTranslation();
   const [run, setRun] = useState(0); // bump to print again
   const [printed, setPrinted] = useState(false);
   const [lines, setLines] = useState<ReceiptLine[]>(receipt.lines ?? []);
@@ -55,7 +57,7 @@ export default function DigitalReceipt({
     setSaving(true);
     setSaveError("");
     try {
-      await downloadReceiptImage(receipt, lines, toDate(receipt.paidAt));
+      await downloadReceiptImage(receipt, lines, toDate(receipt.paidAt), language);
     } catch (error) {
       setSaveError(
         error instanceof Error ? error.message : "Couldn't download the receipt."
@@ -132,7 +134,7 @@ export default function DigitalReceipt({
         aria-labelledby="rcp-title"
       >
         <p className="rcp-status" aria-live="polite">
-          {printed ? "Payment received" : "Printing your receipt…"}
+          {printed ? t("Payment received") : t("Printing your receipt…")}
         </p>
 
         {/* ===== Printer ===== */}
@@ -150,19 +152,19 @@ export default function DigitalReceipt({
             <header className="rcp-paper__head">
               <strong>CAMPUSERVE</strong>
               <small>Pangasinan State University · Lingayen</small>
-              <h2 id="rcp-title">PAYMENT RECEIPT</h2>
+              <h2 id="rcp-title">{t("PAYMENT RECEIPT")}</h2>
             </header>
 
             <dl className="rcp-meta">
               <div>
-                <dt>Receipt no.</dt>
+                <dt>{t("Receipt no.")}</dt>
                 <dd>{receipt.receiptNumber || "—"}</dd>
               </div>
               <div>
-                <dt>Date</dt>
+                <dt>{t("Date")}</dt>
                 <dd>
                   {paidAt
-                    ? paidAt.toLocaleString("en-PH", {
+                    ? paidAt.toLocaleString(studentLocale(language), {
                         month: "short",
                         day: "numeric",
                         year: "numeric",
@@ -173,15 +175,15 @@ export default function DigitalReceipt({
                 </dd>
               </div>
               <div>
-                <dt>Received from</dt>
+                <dt>{t("Received from")}</dt>
                 <dd>{receipt.studentName}</dd>
               </div>
               <div>
-                <dt>Student ID</dt>
+                <dt>{t("Student ID")}</dt>
                 <dd>{receipt.studentId || "—"}</dd>
               </div>
               <div>
-                <dt>{isDocument ? "Request" : "Reservation"}</dt>
+                <dt>{isDocument ? t("Request") : t("Reservation")}</dt>
                 <dd>{receipt.referenceId}</dd>
               </div>
             </dl>
@@ -192,7 +194,7 @@ export default function DigitalReceipt({
               {lines.length === 0 ? (
                 <li>
                   <span>
-                    {isDocument ? "Document request" : "Item reservation"}
+                    {isDocument ? t("Document request") : t("Item reservation")}
                   </span>
                   <b>{peso(receipt.amount)}</b>
                 </li>
@@ -200,7 +202,7 @@ export default function DigitalReceipt({
                 lines.map((line, index) => (
                   <li key={`${line.label}-${index}`}>
                     <span>
-                      {line.label}
+                      {t(line.label)}
                       {line.detail && <small>{line.detail}</small>}
                     </span>
                     <b>{peso(line.amount)}</b>
@@ -212,30 +214,30 @@ export default function DigitalReceipt({
             <div className="rcp-rule" />
 
             <div className="rcp-total">
-              <span>TOTAL PAID</span>
+              <span>{t("TOTAL PAID")}</span>
               <strong>{peso(receipt.amount)}</strong>
             </div>
 
             <dl className="rcp-meta">
               <div>
-                <dt>Paid at</dt>
-                <dd>Cashier's Office</dd>
+                <dt>{t("Paid at")}</dt>
+                <dd>{t("Cashier's Office")}</dd>
               </div>
               {receipt.cashierName && (
                 <div>
-                  <dt>Received by</dt>
+                  <dt>{t("Received by")}</dt>
                   <dd>{receipt.cashierName}</dd>
                 </div>
               )}
               {receipt.paymentStubCode && (
                 <div>
-                  <dt>Payment stub</dt>
+                  <dt>{t("Payment stub")}</dt>
                   <dd>{receipt.paymentStubCode}</dd>
                 </div>
               )}
               {!isDocument && receipt.claimCode && (
                 <div>
-                  <dt>Claim code</dt>
+                  <dt>{t("Claim code")}</dt>
                   <dd>{receipt.claimCode}</dd>
                 </div>
               )}
@@ -245,21 +247,21 @@ export default function DigitalReceipt({
 
             <p className="rcp-next">
               {isDocument
-                ? "Your request is now in the Registrar's processing queue. We'll notify you when it's ready for claiming."
-                : "Your reservation is paid. Show your claim code when you pick up your items."}
+                ? t("Your request is now in the Registrar's processing queue. We'll notify you when it's ready for claiming.")
+                : t("Your reservation is paid. Show your claim code when you pick up your items.")}
             </p>
 
-            <p className="rcp-thanks">Thank you!</p>
+            <p className="rcp-thanks">{t("Thank you!")}</p>
 
             <span className="rcp-stamp" aria-hidden="true">
-              PAID
+              {t("PAID")}
             </span>
           </article>
         </div>
 
         {saveError && (
           <p className="rcp-error" role="alert">
-            {saveError}
+            {t(saveError)}
           </p>
         )}
 
@@ -270,7 +272,7 @@ export default function DigitalReceipt({
             onClick={() => setRun((value) => value + 1)}
             disabled={!printed}
           >
-            Print again
+            {t("Print again")}
           </button>
           <button
             type="button"
@@ -281,7 +283,7 @@ export default function DigitalReceipt({
             <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true">
               <path d="M10 3v9m0 0-3.5-3.5M10 12l3.5-3.5M4 15.5h12" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-            {saving ? "Saving…" : "Download"}
+            {saving ? t("Saving…") : t("Download")}
           </button>
           <button
             type="button"
@@ -289,7 +291,7 @@ export default function DigitalReceipt({
             onClick={onClose}
             autoFocus
           >
-            Done
+            {t("Done")}
           </button>
         </div>
       </section>

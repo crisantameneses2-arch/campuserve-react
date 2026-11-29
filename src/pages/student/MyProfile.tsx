@@ -1,3 +1,4 @@
+import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import { useState } from "react";
 import { logout } from "../../services/logout";
 import "./MyProfile.css";
@@ -55,18 +56,20 @@ function toTitle(value: string) {
 }
 
 function Row({ label, value }: { label: string; value?: string }) {
+  const { t } = useStudentTranslation();
   const shown = value?.trim();
 
   return (
     <div className="mpx-row">
       <dt>{label}</dt>
-      <dd className={shown ? "" : "is-empty"}>{shown || "Not set"}</dd>
+      <dd className={shown ? "" : "is-empty"}>{shown || t("Not set")}</dd>
     </div>
   );
 }
 
 export default function MyProfile({ account, stats, onNavigate }: MyProfileProps) {
-  const name = account.name?.trim() || "Student";
+  const { t } = useStudentTranslation();
+  const name = account.name?.trim() || t("Student");
   const [loggingOut, setLoggingOut] = useState(false);
   const isActive = !account.status || account.status === "active";
 
@@ -81,9 +84,9 @@ export default function MyProfile({ account, stats, onNavigate }: MyProfileProps
         </div>
 
         <div className="mpx-hero__copy">
-          <span className="mpx-eyebrow">STUDENT PROFILE</span>
+          <span className="mpx-eyebrow">{t("STUDENT PROFILE")}</span>
           <h2>{name}</h2>
-          <p>{account.email || "No email on file"}</p>
+          <p>{account.email || t("No email on file")}</p>
 
           <div className="mpx-chips">
             {account.student_id && (
@@ -91,7 +94,7 @@ export default function MyProfile({ account, stats, onNavigate }: MyProfileProps
             )}
             <span className={`mpx-chip ${isActive ? "mpx-chip--ok" : ""}`}>
               <i aria-hidden="true" />
-              {isActive ? "Active student" : toTitle(String(account.status))}
+              {isActive ? t("Active student") : toTitle(String(account.status))}
             </span>
             {account.campus && <span className="mpx-chip">{account.campus}</span>}
           </div>
@@ -100,14 +103,14 @@ export default function MyProfile({ account, stats, onNavigate }: MyProfileProps
 
       {/* ---------- Activity ---------- */}
       {stats && (
-        <section className="mpx-stats" aria-label="Your activity">
+        <section className="mpx-stats" aria-label={t("Your activity")}>
           <button
             type="button"
             className="mpx-stat"
             onClick={() => onNavigate?.("transactions")}
           >
             <strong>{stats.documents}</strong>
-            <span>Document requests</span>
+            <span>{t("Document requests")}</span>
           </button>
 
           <button
@@ -116,7 +119,7 @@ export default function MyProfile({ account, stats, onNavigate }: MyProfileProps
             onClick={() => onNavigate?.("transactions")}
           >
             <strong>{stats.items}</strong>
-            <span>Item reservations</span>
+            <span>{t("Item reservations")}</span>
           </button>
 
           <button
@@ -125,7 +128,7 @@ export default function MyProfile({ account, stats, onNavigate }: MyProfileProps
             onClick={() => onNavigate?.("claimStub")}
           >
             <strong>{stats.readyToClaim}</strong>
-            <span>Ready to claim</span>
+            <span>{t("Ready to claim")}</span>
           </button>
         </section>
       )}
@@ -134,16 +137,16 @@ export default function MyProfile({ account, stats, onNavigate }: MyProfileProps
         {/* ---------- Academic ---------- */}
         <section className="mpx-card">
           <header>
-            <h3>Academic information</h3>
+            <h3>{t("Academic information")}</h3>
           </header>
 
           <dl>
-            <Row label="Student ID" value={account.student_id} />
-            <Row label="College" value={account.college && toTitle(account.college)} />
-            <Row label="Program" value={account.program} />
-            <Row label="Year level" value={account.yearLevel} />
-            <Row label="Section" value={account.section} />
-            <Row label="Semester" value={account.semester} />
+            <Row label={t("Student ID")} value={account.student_id} />
+            <Row label={t("College")} value={account.college && toTitle(account.college)} />
+            <Row label={t("Program")} value={account.program} />
+            <Row label={t("Year level")} value={account.yearLevel} />
+            <Row label={t("Section")} value={account.section} />
+            <Row label={t("Semester")} value={account.semester} />
           </dl>
         </section>
 
@@ -151,24 +154,24 @@ export default function MyProfile({ account, stats, onNavigate }: MyProfileProps
         <div className="mpx-side">
           <section className="mpx-card">
             <header>
-              <h3>Contact details</h3>
+              <h3>{t("Contact details")}</h3>
             </header>
 
             <dl>
-              <Row label="Full name" value={account.name} />
+              <Row label={t("Full name")} value={account.name} />
               <Row label="Email" value={account.email} />
-              <Row label="Mobile" value={account.contactNumber} />
-              <Row label="Campus" value={account.campus} />
+              <Row label={t("Mobile")} value={account.contactNumber} />
+              <Row label={t("Campus")} value={account.campus} />
             </dl>
 
             <p className="mpx-note">
-              Something wrong? Your records are kept by the Registrar.{" "}
+              {t("Something wrong? Your records are kept by the Registrar.")}{" "}
               <button
                 type="button"
                 className="mpx-link"
                 onClick={() => onNavigate?.("messages")}
               >
-                Message the Registrar
+                {t("Message the Registrar")}
               </button>
             </p>
           </section>
@@ -187,7 +190,7 @@ export default function MyProfile({ account, stats, onNavigate }: MyProfileProps
                 }
               }}
             >
-              {loggingOut ? "Logging out…" : "Log out"}
+              {loggingOut ? t("Logging out…") : t("Log out")}
             </button>
           </section>
         </div>

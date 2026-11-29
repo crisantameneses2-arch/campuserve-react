@@ -1,3 +1,4 @@
+import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 
 import { useState } from "react";
 import OwlHelper from "../../components/owl/OwlHelper";
@@ -68,6 +69,7 @@ const faqs = [
 
 
 export default function HelpCenter() {
+  const { t } = useStudentTranslation();
     /* bumps each time a question is opened, so the owl goes "hmm" */
     const [ponder, setPonder] = useState(0);
     /* one answer open at a time; null = all closed */
@@ -87,9 +89,9 @@ export default function HelpCenter() {
             <section className="help-center-section">
                 <header className="help-center-hero">
                     <div className="help-center-hero-text">
-                        <h2>Frequently Asked Questions</h2>
+                        <h2>{t("Frequently Asked Questions")}</h2>
                         <p className="help-center-subtitle">
-                            Select a question to view its answer.
+                            {t("Select a question to view its answer.")}
                         </p>
                     </div>
                     <div className="help-center-owl">
@@ -106,7 +108,7 @@ export default function HelpCenter() {
                         return (
                             <div
                                 className={`help-center-faq${isOpen ? " is-open" : ""}`}
-                                key={faq.question}
+                                key={t(faq.question)}
                                 style={{ animationDelay: `${0.2 + index * 0.04}s` }}
                             >
                                 <h3 className="help-center-faq-heading">
@@ -122,7 +124,7 @@ export default function HelpCenter() {
                                             {String(index + 1).padStart(2, "0")}
                                         </span>
                                         <span className="help-center-faq-text">
-                                            {faq.question}
+                                            {t(faq.question)}
                                         </span>
                                         <span className="help-center-faq-icon" aria-hidden="true">
                                             <svg viewBox="0 0 20 20" width="14" height="14">
@@ -146,7 +148,7 @@ export default function HelpCenter() {
                                     className="help-center-faq-panel"
                                 >
                                     <div className="help-center-faq-panel-inner">
-                                        <p>{faq.answer}</p>
+                                        <p>{t(faq.answer)}</p>
                                     </div>
                                 </div>
                             </div>
@@ -157,15 +159,15 @@ export default function HelpCenter() {
 
             <div className="help-center-contact">
                 <div>
-                    <h3>Still need help?</h3>
+                    <h3>{t("Still need help?")}</h3>
                     <p>
-                        If you cannot find the answer you need, contact support.
+                        {t("If you cannot find the answer you need, contact support.")}
                     </p>
                 </div>
             </div>
 
             <small className="help-center-font-credit">
-                Uni Sans by <a href="https://www.fontfabric.com/">Fontfabric</a>.
+                {t("Uni Sans by")}{" "} <a href="https://www.fontfabric.com/">Fontfabric</a>.
             </small>
         </div>
     );

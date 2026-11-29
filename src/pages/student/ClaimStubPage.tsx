@@ -1,3 +1,4 @@
+import { studentLocale, useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import { useEffect, useMemo, useState } from "react";
 
 import {
@@ -38,6 +39,8 @@ type ReadyRequest = {
 type Props = { studentId: string; onBack?: () => void };
 
 export default function ClaimStubPage({ studentId }: Props) {
+  const { language, t } = useStudentTranslation();
+  const locale = studentLocale(language);
   const [requests, setRequests] = useState<Record<string, unknown>[]>([]);
   const [loading, setLoading] = useState(Boolean(studentId));
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -112,28 +115,27 @@ export default function ClaimStubPage({ studentId }: Props) {
     names[row.requestId] || "Document request";
 
   return (
-    <section className="cst" aria-label="Claim and release">
+    <section className="cst" aria-label={t("Claim and release")}>
       <div className="cst-grid">
         {/* ===== Ready list ===== */}
 
         <div className="cst-card cst-list">
           <div className="cst-list__head">
-            <h2>Ready to claim</h2>
+            <h2>{t("Ready to claim")}</h2>
             {!loading && (
               <span className="cst-chip">
-                {ready.length} document{ready.length === 1 ? "" : "s"}
+                {t(ready.length === 1 ? "{count} document" : "{count} documents", { count: ready.length })}
               </span>
             )}
           </div>
 
           {loading ? (
-            <p className="cst-muted">Loading your documents…</p>
+            <p className="cst-muted">{t("Loading your documents…")}</p>
           ) : ready.length === 0 ? (
             <div className="cst-empty">
-              <strong>Nothing to claim yet</strong>
+              <strong>{t("Nothing to claim yet")}</strong>
               <p>
-                When the Registrar marks one of your documents Ready for
-                Claiming, it will appear here with its claim code.
+                {t("When the Registrar marks one of your documents Ready for Claiming, it will appear here with its claim code.")}
               </p>
             </div>
           ) : (
@@ -151,18 +153,17 @@ export default function ClaimStubPage({ studentId }: Props) {
                     <strong>{titleFor(row)}</strong>
                     <small>
                       {row.requestId}
-                      {row.updatedAt ? ` · Ready ${formatDateTime(row.updatedAt)}` : ""}
+                      {row.updatedAt ? ` · ${t("Ready {date}", { date: formatDateTime(row.updatedAt, locale) })}` : ""}
                     </small>
                   </span>
-                  <span className="cst-chip cst-chip--ready">Ready</span>
+                  <span className="cst-chip cst-chip--ready">{t("Ready")}</span>
                 </button>
               ))}
             </div>
           )}
 
           <p className="cst-foot">
-            Documents still being reviewed, paid for or processed are not
-            listed here. Released documents move to your Transaction History.
+            {t("Documents still being reviewed, paid for or processed are not listed here. Released documents move to your Transaction History.")}
           </p>
         </div>
 
@@ -174,70 +175,67 @@ export default function ClaimStubPage({ studentId }: Props) {
               <span className="cst-placeholder__mark" aria-hidden="true">
                 CS
               </span>
-              <strong>Choose a ready document</strong>
+              <strong>{t("Choose a ready document")}</strong>
               <p>
-                Your claim stub will appear here with your claim code and
-                pickup schedule.
+                {t("Your claim stub will appear here with your claim code and pickup schedule.")}
               </p>
             </div>
           ) : (
-            <article className="cst-stub" aria-label="Claim stub">
+            <article className="cst-stub" aria-label={t("Claim stub")}>
               <header className="cst-stub__top">
-                <span>YOUR CLAIM STUB</span>
+                <span>{t("YOUR CLAIM STUB")}</span>
                 <h2>{titleFor(selected)}</h2>
                 <small>{selected.requestId}</small>
               </header>
 
               <div className="cst-stub__body">
-                <span className="cst-label">CLAIM CODE</span>
-                <div className="cst-code" aria-label={`Claim code ${selected.claimCode}`}>
+                <span className="cst-label">{t("CLAIM CODE")}</span>
+                <div className="cst-code" aria-label={t("Claim code {code}", { code: selected.claimCode })}>
                   {selected.claimCode}
                 </div>
                 <p className="cst-code-hint">
-                  Show this code to the Registrar when you claim your document.
+                  {t("Show this code to the Registrar when you claim your document.")}
                 </p>
 
                 <dl className="cst-rows">
                   <div>
-                    <dt>Status</dt>
-                    <dd>Ready for Claiming</dd>
+                    <dt>{t("Status")}</dt>
+                    <dd>{t("Ready for Claiming")}</dd>
                   </div>
                   <div>
-                    <dt>Pickup date</dt>
+                    <dt>{t("Pickup date")}</dt>
                     <dd>
                       {selected.pickupDate
-                        ? formatClaimDate(selected.pickupDate)
-                        : "To be set by the Registrar"}
+                        ? formatClaimDate(selected.pickupDate, locale)
+                        : t("To be set by the Registrar")}
                     </dd>
                   </div>
                   <div>
-                    <dt>Pickup time</dt>
+                    <dt>{t("Pickup time")}</dt>
                     <dd>
                       {selected.pickupPeriod
                         ? formatClaimTime(selected.pickupPeriod)
-                        : "To be set by the Registrar"}
+                        : t("To be set by the Registrar")}
                     </dd>
                   </div>
                   <div>
-                    <dt>Pickup office</dt>
-                    <dd>Registrar's Office</dd>
+                    <dt>{t("Pickup office")}</dt>
+                    <dd>{t("Registrar's Office")}</dd>
                   </div>
                   <div>
-                    <dt>Bring</dt>
-                    <dd>Valid student ID</dd>
+                    <dt>{t("Bring")}</dt>
+                    <dd>{t("Valid student ID")}</dd>
                   </div>
                   {selected.isGroup && (
                     <div>
-                      <dt>Request type</dt>
-                      <dd>Group request</dd>
+                      <dt>{t("Request type")}</dt>
+                      <dd>{t("Group request")}</dd>
                     </div>
                   )}
                 </dl>
 
                 <p className="cst-note">
-                  The pickup schedule is assigned by the Registrar. If you
-                  can't come on that date, message the Registrar Office from
-                  Messages.
+                  {t("The pickup schedule is assigned by the Registrar. If you can't come on that date, message the Registrar Office from Messages.")}
                 </p>
               </div>
             </article>

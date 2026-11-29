@@ -47,10 +47,10 @@ export function formatDate(value: unknown): string {
     : "—";
 }
 
-export function formatDateTime(value: unknown): string {
+export function formatDateTime(value: unknown, locale = "en-PH"): string {
   const d = toDate(value);
   return d
-    ? d.toLocaleString("en-PH", {
+    ? d.toLocaleString(locale, {
         dateStyle: "medium",
         timeStyle: "short",
       })
@@ -68,14 +68,14 @@ export function formatTimeShort(value: unknown): string {
 }
 
 /** "2026-10-05" -> "Mon, Oct 5, 2026" (date-only strings are parsed as local time). */
-export function formatClaimDate(dateString?: string | null): string {
+export function formatClaimDate(dateString?: string | null, locale = "en-PH"): string {
   if (!dateString) return "—";
 
   const d = new Date(`${dateString}T00:00:00`);
 
   if (Number.isNaN(d.getTime())) return dateString;
 
-  return d.toLocaleDateString("en-PH", {
+  return d.toLocaleDateString(locale, {
     weekday: "short",
     year: "numeric",
     month: "short",

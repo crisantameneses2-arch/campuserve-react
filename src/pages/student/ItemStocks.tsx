@@ -1,3 +1,4 @@
+import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import { useEffect, useMemo, useState } from "react";
 import {
   collection,
@@ -10,6 +11,7 @@ import { db } from "../../../firebase";
 
 import "./ItemStocks.css";
 import { isRetiredItem } from "../../components/items/retiredItems";
+import { getItemDisplayName, getItemDisplayOrder } from "../../components/items/itemDisplayName";
 
 type InventoryItem = {
   id: string;
@@ -58,6 +60,7 @@ function getCategory(itemName: string) {
 }
 
 export default function ItemStocks() {
+  const { t } = useStudentTranslation();
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [loading, setLoading] = useState(true);
@@ -95,20 +98,15 @@ export default function ItemStocks() {
   }, []);
 
   const filteredInventory = useMemo(() => {
-    if (selectedCategory === "All") {
-      return inventory;
-    }
-
-    return inventory.filter(
-      (item) =>
-        getCategory(item.itemName) === selectedCategory
-    );
+    return inventory
+      .filter((item) => selectedCategory === "All" || getCategory(item.itemName) === selectedCategory)
+      .sort((a, b) => getItemDisplayOrder(a.itemName) - getItemDisplayOrder(b.itemName));
   }, [inventory, selectedCategory]);
 
   if (loading) {
     return (
       <div className="item-stocks">
-        <p>Loading live stocks...</p>
+        <p>{t("Loading live stocks...")}</p>
       </div>
     );
   }
@@ -118,10 +116,9 @@ export default function ItemStocks() {
 
       <div className="item-stocks-header">
         <div>
-          <h2>Item Stocks</h2>
+          <h2>{t("Item Stocks")}</h2>
           <p>
-            Check the latest available stocks
-            before making a reservation.
+            {t("Check the latest available stocks before making a reservation.")}
           </p>
         </div>
       </div>
@@ -140,7 +137,7 @@ export default function ItemStocks() {
               setSelectedCategory(category)
             }
           >
-            {category}
+            {t(category)}
           </button>
         ))}
       </div>
@@ -148,7 +145,7 @@ export default function ItemStocks() {
       <div className="stock-list">
 
         {filteredInventory.length === 0 ? (
-          <p>No stocks available.</p>
+          <p>{t("No stocks available.")}</p>
         ) : (
           filteredInventory.map((item) => (
             <div
@@ -159,16 +156,16 @@ export default function ItemStocks() {
               <div className="stock-card-main">
 
                 <div>
-                  <h3>{item.itemName}</h3>
+                  <h3>{t(getItemDisplayName(item.itemName))}</h3>
 
                   <p className="stock-size">
-                    Size: {item.size}
+                    {t("Size:")}{" "} {item.size}
                   </p>
                 </div>
 
                 <div className="online-stock">
                   <span>
-                    Available Online
+                    {t("Available Online")}
                   </span>
 
                   <strong>
@@ -181,7 +178,7 @@ export default function ItemStocks() {
               <div className="stock-details">
 
                 <div>
-                  <span>Total</span>
+                  <span>{t("Total")}</span>
                   <strong>
                     {item.totalStock}
                   </strong>
@@ -195,14 +192,14 @@ export default function ItemStocks() {
                 </div>
 
                 <div>
-                  <span>Reserved</span>
+                  <span>{t("Reserved")}</span>
                   <strong>
                     {item.reservedQuantity}
                   </strong>
                 </div>
 
                 <div>
-                  <span>Walk-in</span>
+                  <span>{t("Walk-in")}</span>
                   <strong>
                     {item.availableWalkIn}
                   </strong>
@@ -213,7 +210,7 @@ export default function ItemStocks() {
               <div className="stock-status">
                 {item.availableOnline > 0
                   ? `${item.availableOnline} available online`
-                  : "Currently unavailable"}
+                  : t("Currently unavailable")}
               </div>
 
             </div>

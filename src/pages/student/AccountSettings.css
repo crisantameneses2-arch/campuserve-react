@@ -91,6 +91,17 @@
   line-height: 1.5;
 }
 
+.account-settings-select {
+  flex-shrink: 0;
+  padding: 7px 9px;
+  border: 1px solid currentColor;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
 .settings-switch {
   position: relative;
   display: inline-block;

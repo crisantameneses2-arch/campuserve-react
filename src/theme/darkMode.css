@@ -137,7 +137,7 @@ html.cs-dark .sdx .sdx-service strong {
   color: var(--svc-title);
 }
 
-html.cs-dark .sdx .sdx-service p {
+html.cs-dark .sdx .sdx-service__description {
   color: var(--svc-text);
 }
 

@@ -1,3 +1,4 @@
+import { studentText, studentLocale, useStudentTranslation, type StudentLanguage } from "../../dashboards/StudentDashboard/studentLanguage";
 import {
   useEffect,
   useMemo,
@@ -80,6 +81,7 @@ type Thread = {
 };
 
 export default function MessagesPanel(props: MessagesPanelProps) {
+  const { language, t } = useStudentTranslation();
   const isStudent = props.mode === "student";
   const side: "student" | "staff" = props.mode;
 
@@ -149,9 +151,9 @@ export default function MessagesPanel(props: MessagesPanelProps) {
           studentName,
           office: item,
           title: OFFICE_LABEL[item],
-          subtitle: OFFICE_HINT[item],
+          subtitle: t(OFFICE_HINT[item]),
           preview: conversation
-            ? `${conversation.lastSenderRole === "student" ? "You: " : ""}${conversation.lastMessage}`
+            ? `${conversation.lastSenderRole === "student" ? t("You: ") : ""}${conversation.lastMessage}`
             : "",
           lastAt: conversation?.lastAt,
           unread: conversation?.studentUnread ?? 0,
@@ -186,7 +188,7 @@ export default function MessagesPanel(props: MessagesPanelProps) {
     }
 
     return rows;
-  }, [isStudent, conversations, studentId, studentName, draftThread]);
+  }, [isStudent, conversations, studentId, studentName, draftThread, t]);
 
   /* ---------------- selection ---------------- */
 
@@ -428,7 +430,7 @@ export default function MessagesPanel(props: MessagesPanelProps) {
   /* ---------------- render ---------------- */
 
   const panelTitle = isStudent
-    ? "Messages"
+    ? t("Messages")
     : `${OFFICE_LABEL[office ?? "registrar"]} inbox`;
 
   return (
@@ -442,7 +444,7 @@ export default function MessagesPanel(props: MessagesPanelProps) {
         <div className="msx-list__head">
           <div>
             <span className="msx-eyebrow">
-              {isStudent ? "CONTACT AN OFFICE" : "STUDENT MESSAGES"}
+              {isStudent ? t("CONTACT AN OFFICE") : "STUDENT MESSAGES"}
             </span>
             <h2>{panelTitle}</h2>
           </div>
@@ -457,14 +459,14 @@ export default function MessagesPanel(props: MessagesPanelProps) {
               }}
               aria-expanded={newOpen}
             >
-              {newOpen ? "Cancel" : "+ New"}
+              {newOpen ? t("Cancel") : "+ New"}
             </button>
           )}
         </div>
 
         {!isStudent && newOpen && (
           <form className="msx-new" onSubmit={handleStartConversation}>
-            <label htmlFor="msx-new-student">Message a student</label>
+            <label htmlFor="msx-new-student">{t("Message a student")}</label>
 
             <div className="msx-new__row">
               <input
@@ -475,7 +477,7 @@ export default function MessagesPanel(props: MessagesPanelProps) {
                   setNewStudentId(event.target.value);
                   setNewError("");
                 }}
-                placeholder="Student ID"
+                placeholder={t("Student ID")}
                 disabled={newLoading}
                 autoFocus
               />
@@ -485,7 +487,7 @@ export default function MessagesPanel(props: MessagesPanelProps) {
                 className="msx-btn msx-btn--primary"
                 disabled={newLoading || !newStudentId.trim()}
               >
-                {newLoading ? "Finding…" : "Open"}
+                {newLoading ? t("Finding…") : t("Open")}
               </button>
             </div>
 
@@ -499,8 +501,8 @@ export default function MessagesPanel(props: MessagesPanelProps) {
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by name or Student ID"
-            aria-label="Search conversations"
+            placeholder={t("Search by name or Student ID")}
+            aria-label={t("Search conversations")}
           />
         )}
 
@@ -521,21 +523,21 @@ export default function MessagesPanel(props: MessagesPanelProps) {
 
               <span className="msx-thread__body">
                 <span className="msx-thread__top">
-                  <strong>Group Requests</strong>
+                  <strong>{t("Group Requests")}</strong>
                   {group.latest && (
-                    <small>{formatShortTime(group.latest.at)}</small>
+                    <small>{formatShortTime(group.latest.at, language)}</small>
                   )}
                 </span>
 
                 <span className="msx-thread__preview">
-                  {group.latest?.text || "Invitations from classmates"}
+                  {group.latest?.text || t("Invitations from classmates")}
                 </span>
               </span>
 
               {group.pendingCount > 0 && (
                 <span
                   className="msx-count"
-                  aria-label={`${group.pendingCount} pending invitations`}
+                  aria-label={t("{count} pending invitations", { count: group.pendingCount })}
                 >
                   {group.pendingCount > 9 ? "9+" : group.pendingCount}
                 </span>
@@ -544,18 +546,18 @@ export default function MessagesPanel(props: MessagesPanelProps) {
           )}
 
           {listLoading ? (
-            <p className="msx-muted msx-pad">Loading conversations…</p>
+            <p className="msx-muted msx-pad">{t("Loading conversations…")}</p>
           ) : listError ? (
             <p className="msx-error msx-pad">{listError}</p>
           ) : visibleThreads.length === 0 ? (
             <div className="msx-empty-list">
               <strong>
-                {search ? "No matching conversations" : "No messages yet"}
+                {search ? t("No matching conversations") : t("No messages yet")}
               </strong>
               <p>
                 {search
-                  ? "Try another name or Student ID."
-                  : "When students message this office, their conversations will appear here."}
+                  ? t("Try another name or Student ID.")
+                  : t("When students message this office, their conversations will appear here.")}
               </p>
             </div>
           ) : (
@@ -580,9 +582,9 @@ export default function MessagesPanel(props: MessagesPanelProps) {
 
                 <span className="msx-thread__body">
                   <span className="msx-thread__top">
-                    <strong>{thread.title}</strong>
+                    <strong>{isStudent ? t(thread.title) : thread.title}</strong>
                     {thread.lastAt !== undefined && (
-                      <small>{formatShortTime(thread.lastAt)}</small>
+                      <small>{formatShortTime(thread.lastAt, language)}</small>
                     )}
                   </span>
 
@@ -594,7 +596,7 @@ export default function MessagesPanel(props: MessagesPanelProps) {
                 {thread.unread > 0 && (
                   <span
                     className="msx-count"
-                    aria-label={`${thread.unread} unread`}
+                    aria-label={t("{count} unread", { count: thread.unread })}
                   >
                     {thread.unread > 9 ? "9+" : thread.unread}
                   </span>
@@ -615,7 +617,7 @@ export default function MessagesPanel(props: MessagesPanelProps) {
                 type="button"
                 className="msx-btn msx-btn--ghost msx-back"
                 onClick={() => setSelectedKey(null)}
-                aria-label="Back to conversations"
+                aria-label={t("Back to conversations")}
               >
                 ←
               </button>
@@ -625,8 +627,8 @@ export default function MessagesPanel(props: MessagesPanelProps) {
               </span>
 
               <div>
-                <strong>Group Requests</strong>
-                <small>Invitations from classmates</small>
+                <strong>{t("Group Requests")}</strong>
+                <small>{t("Invitations from classmates")}</small>
               </div>
             </header>
 
@@ -644,12 +646,12 @@ export default function MessagesPanel(props: MessagesPanelProps) {
               <ChatIcon />
             </span>
             <strong>
-              {isStudent ? "Choose an office" : "Choose a conversation"}
+              {isStudent ? t("Choose an office") : t("Choose a conversation")}
             </strong>
             <p>
               {isStudent
-                ? "Pick the office you want to talk to. Questions about documents go to the Registrar; item reservations go to the General Office."
-                : "Select a student on the left to read and reply."}
+                ? t("Pick the office you want to talk to. Questions about documents go to the Registrar; item reservations go to the General Office.")
+                : t("Select a student on the left to read and reply.")}
             </p>
           </div>
         ) : (
@@ -659,7 +661,7 @@ export default function MessagesPanel(props: MessagesPanelProps) {
                 type="button"
                 className="msx-btn msx-btn--ghost msx-back"
                 onClick={() => setSelectedKey(null)}
-                aria-label="Back to conversations"
+                aria-label={t("Back to conversations")}
               >
                 ←
               </button>
@@ -673,21 +675,21 @@ export default function MessagesPanel(props: MessagesPanelProps) {
               </span>
 
               <div>
-                <strong>{selected.title}</strong>
+                <strong>{isStudent ? t(selected.title) : selected.title}</strong>
                 <small>{selected.subtitle}</small>
               </div>
             </header>
 
             <div className="msx-messages" aria-live="polite">
               {messagesLoading && messages.length === 0 ? (
-                <p className="msx-muted msx-center">Loading messages…</p>
+                <p className="msx-muted msx-center">{t("Loading messages…")}</p>
               ) : messages.length === 0 ? (
                 <div className="msx-start">
-                  <strong>Start the conversation</strong>
+                  <strong>{t("Start the conversation")}</strong>
                   <p>
                     {isStudent
-                      ? `Send your question to the ${selected.title}. Staff will reply here, and you'll get a notification.`
-                      : `Send a message to ${selected.title}. They'll be notified on their dashboard.`}
+                      ? t("Send your question to the {office}. Staff will reply here, and you'll get a notification.", { office: t(selected.title) })
+                      : t("Send a message to {person}. They'll be notified on their dashboard.", { person: selected.title })}
                   </p>
                 </div>
               ) : (
@@ -702,7 +704,7 @@ export default function MessagesPanel(props: MessagesPanelProps) {
                     <div key={message.id} className="msx-msg-wrap">
                       {showDay && (
                         <div className="msx-day">
-                          <span>{formatDay(message.createdAt)}</span>
+                          <span>{formatDay(message.createdAt, language)}</span>
                         </div>
                       )}
 
@@ -724,11 +726,11 @@ export default function MessagesPanel(props: MessagesPanelProps) {
 
                         {message.related && (
                           <span className="msx-msg__ref">
-                            About {message.related.label || message.related.id}
+                            {t("About")}{" "} {message.related.label || message.related.id}
                           </span>
                         )}
 
-                        <time>{formatTime(message.createdAt)}</time>
+                        <time>{formatTime(message.createdAt, language)}</time>
                       </div>
                     </div>
                   );
@@ -739,24 +741,24 @@ export default function MessagesPanel(props: MessagesPanelProps) {
             </div>
 
             <form className="msx-composer" onSubmit={handleSend}>
-              {sendError && <p className="msx-error">{sendError}</p>}
+              {sendError && <p className="msx-error">{t(sendError)}</p>}
 
               {(pendingImage || preparingImage) && (
                 <div className="msx-attach-preview">
                   {pendingImage ? (
-                    <img src={pendingImage.dataUrl} alt="Photo to send" />
+                    <img src={pendingImage.dataUrl} alt={t("Photo to send")} />
                   ) : (
                     <span className="msx-attach-preview__busy" aria-hidden="true" />
                   )}
                   <span className="msx-attach-preview__label">
-                    {preparingImage ? "Preparing photo…" : "Photo ready to send"}
+                    {preparingImage ? t("Preparing photo…") : t("Photo ready to send")}
                   </span>
                   {pendingImage && (
                     <button
                       type="button"
                       className="msx-attach-preview__remove"
                       onClick={() => setPendingImage(null)}
-                      aria-label="Remove photo"
+                      aria-label={t("Remove photo")}
                       disabled={sending}
                     >
                       ×
@@ -781,14 +783,14 @@ export default function MessagesPanel(props: MessagesPanelProps) {
                   className="msx-attach"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={sending || preparingImage}
-                  aria-label="Add a photo"
-                  title="Add a photo"
+                  aria-label={t("Add a photo")}
+                  title={t("Add a photo")}
                 >
                   <PhotoIcon />
                 </button>
 
                 <label className="msx-visually-hidden" htmlFor="msx-text">
-                  Message
+                  {t("Message")}
                 </label>
 
                 <textarea
@@ -797,7 +799,7 @@ export default function MessagesPanel(props: MessagesPanelProps) {
                   value={text}
                   onChange={(event) => setText(event.target.value)}
                   onKeyDown={handleComposerKeyDown}
-                  placeholder="Type your message…"
+                  placeholder={t("Type your message…")}
                   rows={1}
                   maxLength={2000}
                   disabled={sending}
@@ -810,12 +812,12 @@ export default function MessagesPanel(props: MessagesPanelProps) {
                     sending || preparingImage || (!text.trim() && !pendingImage)
                   }
                 >
-                  {sending ? "Sending…" : "Send"}
+                  {sending ? t("Sending…") : t("Send")}
                 </button>
               </div>
 
               <small className="msx-hint">
-                Press Enter to send · Shift + Enter for a new line
+                {t("Press Enter to send · Shift + Enter for a new line")}
               </small>
             </form>
           </>
@@ -827,18 +829,18 @@ export default function MessagesPanel(props: MessagesPanelProps) {
           className="msx-viewer"
           role="dialog"
           aria-modal="true"
-          aria-label="Photo"
+          aria-label={t("Photo")}
           onClick={() => setViewerSrc(null)}
           onKeyDown={(event) => {
             if (event.key === "Escape") setViewerSrc(null);
           }}
         >
-          <img src={viewerSrc} alt="Shared photo" />
+          <img src={viewerSrc} alt={t("Shared photo")} />
           <button
             type="button"
             className="msx-viewer__close"
             onClick={() => setViewerSrc(null)}
-            aria-label="Close photo"
+            aria-label={t("Close photo")}
             autoFocus
           >
             ×
@@ -858,6 +860,7 @@ function ChatPhoto({
   image: { id: string; width: number; height: number };
   onOpen: (src: string) => void;
 }) {
+  const { t } = useStudentTranslation();
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -883,7 +886,7 @@ function ChatPhoto({
       : "4 / 3";
 
   if (failed) {
-    return <span className="msx-photo msx-photo--failed">Photo unavailable</span>;
+    return <span className="msx-photo msx-photo--failed">{t("Photo unavailable")}</span>;
   }
 
   return (
@@ -893,9 +896,9 @@ function ChatPhoto({
       style={{ aspectRatio: ratio }}
       onClick={() => src && onOpen(src)}
       disabled={!src}
-      aria-label="Open photo"
+      aria-label={t("Open photo")}
     >
-      {src ? <img src={src} alt="Shared photo" loading="lazy" /> : <span className="msx-photo__loading" />}
+      {src ? <img src={src} alt={t("Shared photo")} loading="lazy" /> : <span className="msx-photo__loading" />}
     </button>
   );
 }
@@ -936,38 +939,38 @@ function dayKey(value: unknown) {
   return date.toDateString();
 }
 
-function formatDay(value: unknown) {
+function formatDay(value: unknown, language: StudentLanguage) {
   const date = toDate(value) ?? new Date();
   const today = new Date();
   const yesterday = new Date();
 
   yesterday.setDate(today.getDate() - 1);
 
-  if (date.toDateString() === today.toDateString()) return "Today";
-  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  if (date.toDateString() === today.toDateString()) return studentText(language, "Today");
+  if (date.toDateString() === yesterday.toDateString()) return studentText(language, "Yesterday");
 
-  return date.toLocaleDateString("en-PH", {
+  return date.toLocaleDateString(studentLocale(language), {
     weekday: "short",
     month: "short",
     day: "numeric",
   });
 }
 
-function formatTime(value: unknown) {
+function formatTime(value: unknown, language: StudentLanguage) {
   const date = toDate(value) ?? new Date();
 
-  return date.toLocaleTimeString("en-PH", {
+  return date.toLocaleTimeString(studentLocale(language), {
     hour: "numeric",
     minute: "2-digit",
   });
 }
 
-function formatShortTime(value: unknown) {
+function formatShortTime(value: unknown, language: StudentLanguage) {
   const date = toDate(value) ?? new Date();
 
   return date.toDateString() === new Date().toDateString()
-    ? formatTime(value)
-    : date.toLocaleDateString("en-PH", { month: "short", day: "numeric" });
+    ? formatTime(value, language)
+    : date.toLocaleDateString(studentLocale(language), { month: "short", day: "numeric" });
 }
 
 function OfficeIcon({ office }: { office: Office }) {

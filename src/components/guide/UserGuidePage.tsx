@@ -1,3 +1,4 @@
+import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import { GUIDE_TOPICS, type GuideTopic } from "./guideSteps";
 import "./StudentGuide.css";
 
@@ -11,17 +12,17 @@ export default function UserGuidePage({
 }: {
   onStart: (topic: GuideTopic) => void;
 }) {
+  const { t } = useStudentTranslation();
   const [tour, ...topics] = GUIDE_TOPICS;
 
   return (
     <div className="ugx">
       <section className="ugx-hero">
         <div className="ugx-hero__copy">
-          <span className="ugx-eyebrow">USER GUIDE</span>
-          <h2>What would you like to do?</h2>
+          <span className="ugx-eyebrow">{t("USER GUIDE")}</span>
+          <h2>{t("What would you like to do?")}</h2>
           <p>
-            Pick a topic and we'll show you exactly where to tap, step by
-            step, on your own dashboard.
+            {t("Pick a topic and we'll show you exactly where to tap, step by step, on your own dashboard.")}
           </p>
         </div>
 
@@ -30,14 +31,14 @@ export default function UserGuidePage({
             <TopicIcon name="tour" />
           </span>
           <span>
-            <strong>{tour.title}</strong>
-            <small>{tour.hint}</small>
+            <strong>{t(tour.title)}</strong>
+            <small>{t(tour.hint)}</small>
           </span>
           <span className="ugx-arrow" aria-hidden="true">→</span>
         </button>
       </section>
 
-      <h3 className="ugx-heading">How do I…</h3>
+      <h3 className="ugx-heading">{t("How do I…")}</h3>
 
       <div className="ugx-grid">
         {topics.map((topic) => (
@@ -51,10 +52,10 @@ export default function UserGuidePage({
               <TopicIcon name={topic.icon} />
             </span>
             <span className="ugx-topic__copy">
-              <strong>{topic.title}</strong>
-              <small>{topic.hint}</small>
+              <strong>{t(topic.title)}</strong>
+              <small>{t(topic.hint)}</small>
             </span>
-            <span className="ugx-topic__go">Show me</span>
+            <span className="ugx-topic__go">{t("Show me")}</span>
           </button>
         ))}
       </div>

@@ -1,3 +1,4 @@
+import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import { Fragment } from "react";
 
 interface StepProgressProps {
@@ -18,12 +19,13 @@ export default function StepProgress({
   furthestStep = currentStep,
   onStepClick,
 }: StepProgressProps) {
+  const { t } = useStudentTranslation();
   const reachable = Math.max(currentStep, furthestStep);
 
   return (
     <nav
       className="rwx-stepper"
-      aria-label="Document request steps"
+      aria-label={t("Document request steps")}
     >
       {steps.map((step, index) => {
         const stepNumber = index + 1;
@@ -50,7 +52,7 @@ export default function StepProgress({
                 }
               }}
               disabled={stepNumber > reachable}
-              title={isVisited ? `Return to ${step}` : undefined}
+              title={isVisited ? t("Return to {step}", { step: t(step) }) : undefined}
               aria-current={isCurrent ? "step" : undefined}
             >
               <span className="rwx-step-number">
@@ -59,7 +61,7 @@ export default function StepProgress({
                   : String(stepNumber).padStart(2, "0")}
               </span>
 
-              <span className="rwx-step-label">{step}</span>
+              <span className="rwx-step-label">{t(step)}</span>
             </button>
           </Fragment>
         );

@@ -1,13 +1,25 @@
+import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import "./AccountSettings.css";
 import { useDarkMode } from "../../theme/darkMode";
+import type { StudentLanguage } from "../../dashboards/StudentDashboard/studentLanguage";
 import {
   saveNotificationPreferences,
   subscribeToNotificationPreferences,
 } from "../../services/notificationPreferences";
 
-export default function AccountSettings({ studentId = "" }: { studentId?: string }) {
+export default function AccountSettings({
+  studentId = "",
+  studentLanguage,
+  onStudentLanguageChange,
+}: {
+  studentId?: string;
+  studentLanguage: StudentLanguage;
+  onStudentLanguageChange: (language: StudentLanguage) => void;
+}) {
+  const { t } = useStudentTranslation();
+  const languageId = useId();
   // Saved per student; the email sender checks it before every email.
   const [emailNotifications, setEmailNotifications] = useState(true);
   const [emailSaveError, setEmailSaveError] = useState("");
@@ -41,45 +53,62 @@ export default function AccountSettings({ studentId = "" }: { studentId?: string
       <section className="account-settings-section">
         <div className="account-settings-section-heading">
           <div>
-            <h3>Appearance</h3>
-            <p>Choose how CampuServe looks on this device.</p>
+            <h3>{t("Appearance")}</h3>
+            <p>{t("Choose your display and language preferences on this device.")}</p>
           </div>
         </div>
 
         <div className="account-settings-option">
           <div>
-            <strong>Dark Mode</strong>
-            <p>Use dark colours, easier on the eyes at night.</p>
+            <strong>{t("Dark Mode")}</strong>
+            <p>{t("Use dark colours, easier on the eyes at night.")}</p>
           </div>
           <label className="settings-switch">
             <input
               type="checkbox"
               checked={darkMode}
               onChange={(e) => setDarkMode(e.target.checked)}
-              aria-label="Dark mode"
+              aria-label={t("Dark mode")}
             />
             <span className="settings-slider" />
           </label>
+        </div>
+
+        <div className="account-settings-option">
+          <div>
+            <strong><label htmlFor={languageId}>{t("Language")}</label></strong>
+            <p id={`${languageId}-description`}>{t("Choose the language for the student portal.")}</p>
+          </div>
+          <select
+            className="account-settings-select"
+            id={languageId}
+            aria-describedby={`${languageId}-description`}
+            value={studentLanguage}
+            onChange={(event) => onStudentLanguageChange(event.target.value === "fil" ? "fil" : "en")}
+          >
+            <option value="en" lang="en">English</option>
+            <option value="fil" lang="fil">Filipino</option>
+          </select>
         </div>
       </section>
 
       <section className="account-settings-section">
         <div className="account-settings-section-heading">
           <div>
-            <h3>Notification Preferences</h3>
-            <p>Choose which notifications you want to receive.</p>
+            <h3>{t("Notification Preferences")}</h3>
+            <p>{t("Choose which notifications you want to receive.")}</p>
           </div>
         </div>
 
         <div className="account-settings-option">
           <div>
-            <strong>Email Notifications</strong>
+            <strong>{t("Email Notifications")}</strong>
             <p>
-              Get your CampuServe notifications in your institutional email.
+              {t("Get your CampuServe notifications in your institutional email.")}
             </p>
             {emailSaveError && (
               <p role="alert" style={{ color: "#c0392b" }}>
-                {emailSaveError}
+                {t(emailSaveError)}
               </p>
             )}
           </div>
@@ -88,7 +117,7 @@ export default function AccountSettings({ studentId = "" }: { studentId?: string
               type="checkbox"
               checked={emailNotifications}
               onChange={(e) => changeEmailNotifications(e.target.checked)}
-              aria-label="Email notifications"
+              aria-label={t("Email notifications")}
             />
             <span className="settings-slider" />
           </label>
@@ -96,8 +125,8 @@ export default function AccountSettings({ studentId = "" }: { studentId?: string
 
         <div className="account-settings-option">
           <div>
-            <strong>System Notifications</strong>
-            <p>Receive notifications inside your CampuServe account.</p>
+            <strong>{t("System Notifications")}</strong>
+            <p>{t("Receive notifications inside your CampuServe account.")}</p>
           </div>
           <label className="settings-switch">
             <input
@@ -113,38 +142,35 @@ export default function AccountSettings({ studentId = "" }: { studentId?: string
       <section className="account-settings-section">
         <div className="account-settings-section-heading">
           <div>
-            <h3>Security</h3>
-            <p>Manage your account password.</p>
+            <h3>{t("Security")}</h3>
+            <p>{t("Manage your account password.")}</p>
           </div>
         </div>
 
         <div className="account-settings-option">
           <div>
             <strong>Password</strong>
-            <p>For your security, update your password through the password reset process.</p>
+            <p>{t("For your security, update your password through the password reset process.")}</p>
           </div>
           <button
             type="button"
             className="account-settings-action"
             onClick={() => setShowPassword(!showPassword)}
           >
-            {showPassword ? "Hide instructions" : "View instructions"}
+            {showPassword ? t("Hide instructions") : t("View instructions")}
           </button>
         </div>
 
         {showPassword && (
           <div className="account-settings-password-info">
-            To change your password, log out and select <strong>Forgot Password</strong>
-            on the CampuServe login page. Follow the instructions sent to your
-            registered email address.
+            {t("To change your password, log out and select")}{" "} <strong>{t("Forgot Password")}</strong>
+            {t("on the CampuServe login page. Follow the instructions sent to your registered email address.")}
           </div>
         )}
       </section>
 
       <div className="account-settings-note">
-        <strong>Note:</strong> These notification preferences are currently
-        interface-only. They will not change actual notification delivery
-        until connected to your account settings in Firebase.
+        <strong>{t("Note:")}</strong> {" "}{t("These notification preferences are currently interface-only. They will not change actual notification delivery until connected to your account settings in Firebase.")}
       </div>
     </div>
   );

@@ -1,3 +1,5 @@
+import { StudentLanguageContext, studentText, readStudentLanguage, saveStudentLanguage, studentLocale, useStudentTranslation, type StudentLanguage } from "./studentLanguage";
+import { studentNotificationCopy } from "./studentNotificationCopy";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   collection,
@@ -154,6 +156,13 @@ export default function StudentDashboard({
 
   const [activePage, setActivePage] =
     useState<DashboardPage>("dashboard");
+  const [language, setStudentLanguage] = useState(readStudentLanguage);
+  const t = (english: string) => studentText(language, english);
+
+  function changeStudentLanguage(next: StudentLanguage) {
+    setStudentLanguage(next);
+    saveStudentLanguage(next);
+  }
   const [selectedDraftRequestId, setSelectedDraftRequestId] =
     useState<string | null>(null);
 
@@ -815,7 +824,9 @@ export default function StudentDashboard({
   }, [menuOpen]);
 
   return (
+    <StudentLanguageContext.Provider value={language}>
     <div
+      lang={language}
       className={`sdx ${menuOpen ? "sdx--menu-open" : ""} ${fullView ? "sdx--full" : ""} ${activePage === "messages" ? "sdx--messages" : ""}`}
     >
       <StudentSidebar
@@ -831,14 +842,14 @@ export default function StudentDashboard({
         <button
           type="button"
           className="sdx-backdrop"
-          aria-label="Close navigation menu"
+          aria-label={t("Close navigation menu")}
           onClick={() => setMenuOpen(false)}
         />
       )}
 
       <div className="sdx-app">
         <StudentTopbar
-          title={pageTitle}
+          title={t(pageTitle)}
           studentName={studentName}
           unreadNotifications={unreadNotifications}
           unreadMessages={unreadMessages}
@@ -865,19 +876,16 @@ export default function StudentDashboard({
                   </span>
 
                   <span className="sdx-invite__body">
-                    <span className="sdx-tag">GROUP DOCUMENT REQUEST</span>
+                    <span className="sdx-tag">{t("GROUP DOCUMENT REQUEST")}</span>
                     <strong>
-                      You have {pendingInvites.length} invitation
-                      {pendingInvites.length === 1 ? "" : "s"} waiting
+                      {language === "fil"
+                        ? `May ${pendingInvites.length} kang imbitasyong naghihintay ng tugon`
+                        : `You have ${pendingInvites.length} invitation${pendingInvites.length === 1 ? "" : "s"} waiting`}
                     </strong>
-                    <small>
-                      Classmates added you to a group request. Review and
-                      respond to continue.
-                    </small>
+                    <small>{t("Classmates added you to a group request. Review and respond to continue.")}</small>
                   </span>
 
-                  <span className="sdx-invite__cta">
-                    Review <span aria-hidden="true">↗</span>
+                  <span className="sdx-invite__cta">{t("Review")} <span aria-hidden="true">↗</span>
                   </span>
                 </button>
               )}
@@ -889,24 +897,13 @@ export default function StudentDashboard({
                 <div className="sdx-welcome">
                   {isNewStudent ? (
                     <>
-                      <h2>
-                        We're glad you're here!
-                      </h2>
-                      <p>
-                        Explore a more convenient way to manage your campus
-                        needs, track your requests, and stay connected with
-                        university services.
-                      </p>
+                      <h2>{t("We're glad you're here!")}</h2>
+                      <p>{t("Explore a more convenient way to manage your campus needs, track your requests, and stay connected with university services.")}</p>
                     </>
                   ) : (
                     <>
-                      <h2>
-                        Welcome back!
-                      </h2>
-                      <p>
-                        We're here to make your campus experience easier,
-                        smoother, and more convenient every step of the way.
-                      </p>
+                      <h2>{t("Welcome back!")}</h2>
+                      <p>{t("We're here to make your campus experience easier, smoother, and more convenient every step of the way.")}</p>
                     </>
                   )}
                 </div>
@@ -925,28 +922,28 @@ export default function StudentDashboard({
                       className="sdx-track__live"
                       aria-hidden="true"
                     />
-                    <h2 id="sdx-track-title">Live tracking</h2>
+                    <h2 id="sdx-track-title">{t("Live tracking")}</h2>
                   </div>
                 </div>
 
                 <div className="sdx-track__grid">
                   <TrackingBox
                     variant="document"
-                    title="Document requests"
+                    title={t("Document requests")}
                     loading={transactionsLoading}
                     transactions={documentTrackingTransactions}
-                    emptyTitle="No active document requests"
-                    emptyText="Requests you submit will be tracked here."
+                    emptyTitle={t("No active document requests")}
+                    emptyText={t("Requests you submit will be tracked here.")}
                     onSelect={setSelectedTransaction}
                   />
 
                   <TrackingBox
                     variant="item"
-                    title="Item reservations"
+                    title={t("Item reservations")}
                     loading={transactionsLoading}
                     transactions={itemTrackingTransactions}
-                    emptyTitle="No active item reservations"
-                    emptyText="Reservations you make will be tracked here."
+                    emptyTitle={t("No active item reservations")}
+                    emptyText={t("Reservations you make will be tracked here.")}
                     onSelect={setSelectedTransaction}
                   />
                 </div>
@@ -957,39 +954,39 @@ export default function StudentDashboard({
 
               <section className="sdx-section">
                 <div className="sdx-heading">
-                  <span className="sdx-tag">YOUR STUDENT SERVICES</span>
-                  <h2>Your campus, simplified.</h2>
-                  <p>Three simple ways to get things done on campus.</p>
+                  <span className="sdx-tag">{t("YOUR STUDENT SERVICES")}</span>
+                  <h2>{t("Your campus, simplified.")}</h2>
+                  <p>{t("Three simple ways to get things done on campus.")}</p>
                 </div>
 
                 <div className="sdx-services" data-tour="services">
                   <ServiceCard
                     tone="blue"
                     art="document"
-                    eyebrow="Registrar"
-                    title="Document Request"
-                    text="Certificates, records, and forms—without the long lines."
-                    action="Start request"
+                    eyebrow={t("Registrar")}
+                    title={t("Document Request")}
+                    text={t("Certificates, records, and forms—without the long lines.")}
+                    action={t("Start request")}
                     onClick={() => go("request")}
                   />
 
                   <ServiceCard
                     tone="green"
                     art="bag"
-                    eyebrow="Campus items"
-                    title="Item Reservation"
-                    text="Find and book campus items for when you need them."
-                    action="Browse items"
+                    eyebrow={t("Campus items")}
+                    title={t("Item Reservation")}
+                    text={t("Find and book campus items for when you need them.")}
+                    action={t("Browse items")}
                     onClick={() => go("itemReservation")}
                   />
 
                   <ServiceCard
                     tone="sun"
                     art="ticket"
-                    eyebrow="Pick-up"
-                    title="Claim and Release"
-                    text="Have a claim stub? You're one step closer."
-                    action="Open claim stub"
+                    eyebrow={t("Pick-up")}
+                    title={t("Claim and Release")}
+                    text={t("Have a claim stub? You're one step closer.")}
+                    action={t("Open claim stub")}
                     onClick={() => go("claimStub")}
                   />
                 </div>
@@ -999,19 +996,17 @@ export default function StudentDashboard({
 
               <div className="sdx-bottom">
                 <section className="sdx-panel sdx-compact">
-                  <span className="sdx-tag">READY FOR YOU</span>
-                  <h3>Upcoming pick-up</h3>
-                  <p className="sdx-panel-note">
-                    Claiming dates are set by the Registrar.
-                  </p>
+                  <span className="sdx-tag">{t("READY FOR YOU")}</span>
+                  <h3>{t("Upcoming pick-up")}</h3>
+                  <p className="sdx-panel-note">{t("Claiming dates are set by the Registrar.")}</p>
 
                   {transactionsLoading ? (
                     <DashboardLoading />
                   ) : upcomingTransactions.length === 0 ? (
                     <EmptyWidget
                       icon="calendar"
-                      title="Nothing scheduled yet"
-                      text="Approved requests with a claiming date will appear here."
+                      title={t("Nothing scheduled yet")}
+                      text={t("Approved requests with a claiming date will appear here.")}
                     />
                   ) : (
                     <div className="sdx-events">
@@ -1029,7 +1024,7 @@ export default function StudentDashboard({
                               {getDayNumber(transaction.date)}
                             </strong>
                             <small>
-                              {getMonthName(transaction.date).toUpperCase()}
+                              {getMonthName(transaction.date, language).toLocaleUpperCase(language)}
                             </small>
                           </span>
 
@@ -1037,7 +1032,7 @@ export default function StudentDashboard({
                             <strong>{transaction.title}</strong>
                             <small>
                               {formatClaimTime(transaction.time)} ·{" "}
-                              {getKindLabel(transaction.kind)}
+                              {t(getKindLabel(transaction.kind))}
                             </small>
                           </span>
 
@@ -1051,16 +1046,16 @@ export default function StudentDashboard({
                 </section>
 
                 <section className="sdx-panel sdx-compact">
-                  <span className="sdx-tag">RECENT ACTIVITY</span>
-                  <h3>Latest transactions</h3>
+                  <span className="sdx-tag">{t("RECENT ACTIVITY")}</span>
+                  <h3>{t("Latest transactions")}</h3>
 
                   {transactionsLoading ? (
                     <DashboardLoading />
                   ) : transactions.length === 0 ? (
                     <EmptyWidget
                       icon="clock"
-                      title="No transactions yet"
-                      text="Your requests and reservations will appear here."
+                      title={t("No transactions yet")}
+                      text={t("Your requests and reservations will appear here.")}
                     />
                   ) : (
                     <div className="sdx-activity">
@@ -1175,7 +1170,13 @@ export default function StudentDashboard({
                 />
               )}
 
-              {activePage === "settings" && <AccountSettings studentId={studentId} />}
+              {activePage === "settings" && (
+                <AccountSettings
+                  studentId={studentId}
+                  studentLanguage={language}
+                  onStudentLanguageChange={changeStudentLanguage}
+                />
+              )}
             </div>
           )}
         </main>
@@ -1199,15 +1200,15 @@ export default function StudentDashboard({
           >
             <div className="sdx-modal__header">
               <div>
-                <span className="sdx-tag">LIVE INVENTORY</span>
-                <h2>Item Stocks</h2>
+                <span className="sdx-tag">{t("LIVE INVENTORY")}</span>
+                <h2>{t("Item Stocks")}</h2>
               </div>
 
               <button
                 type="button"
                 className="sdx-modal__close"
                 onClick={() => setStocksOpen(false)}
-                aria-label="Close inventory"
+                aria-label={t("Close inventory")}
               >
                 ×
               </button>
@@ -1248,12 +1249,10 @@ export default function StudentDashboard({
           <div className="sgd-ask__card">
             <div className="sgd-ask__art" aria-hidden="true">🦉</div>
             <h2 id="sgd-ask-title">
-              Welcome{account.name ? `, ${account.name.trim().split(" ")[0]}` : ""}!
+              {t("Welcome")}{account.name ? `, ${account.name.trim().split(" ")[0]}` : ""}!
             </h2>
             <p>
-              Want a quick walkthrough of your dashboard? We'll show you
-              where to request documents, reserve items, and track
-              everything.
+              {t("Want a quick walkthrough of your dashboard? We'll show you where to request documents, reserve items, and track everything.")}
             </p>
 
             <div className="sgd-ask__actions">
@@ -1267,19 +1266,21 @@ export default function StudentDashboard({
                   setGuideSteps(DASHBOARD_TOUR);
                 }}
               >
-                Yes, show me around
+                {t("Yes, show me around")}
               </button>
               <button
                 type="button"
                 className="sgd-btn sgd-btn--ghost"
                 onClick={() => rememberGuideAnswer("LATER")}
               >
-                No thanks
+                {t("No thanks")}
               </button>
             </div>
 
             <p className="sgd-ask__note">
-              You can open it any time from <b>User Guide</b> in the menu.
+              {language === "fil"
+                ? t("You can open it any time from User Guide in the menu.")
+                : <>{t("You can open it any time from")}{" "} <b>{t("User Guide")}</b> {" "}{t("in the menu.")}</>}
             </p>
           </div>
         </div>
@@ -1296,6 +1297,7 @@ export default function StudentDashboard({
         />
       )}
     </div>
+    </StudentLanguageContext.Provider>
   );
 }
 
@@ -1380,10 +1382,11 @@ function StudentSidebar({
   unreadMessages: number;
   onNavigate: (page: DashboardPage) => void;
 }) {
+  const { t } = useStudentTranslation();
   return (
     <aside
       className={`sdx-side ${open ? "is-open" : ""}`}
-      aria-label="Student navigation"
+      aria-label={t("Student navigation")}
     >
       <button
         type="button"
@@ -1416,14 +1419,14 @@ function StudentSidebar({
 
         <span className="sdx-brand__text">
           <strong>CampuServe</strong>
-          <small>STUDENT WORKSPACE</small>
+          <small>{t("STUDENT WORKSPACE")}</small>
         </span>
       </button>
 
-      <nav className="sdx-nav" aria-label="Student workspace navigation">
+      <nav className="sdx-nav" aria-label={t("Student workspace navigation")}>
         {NAV_SECTIONS.map((section) => (
           <div className="sdx-nav__group" key={section.title}>
-            <div className="sdx-kicker">{section.title}</div>
+            <div className="sdx-kicker">{t(section.title)}</div>
 
             {section.items.map((item) => {
               const active =
@@ -1449,7 +1452,7 @@ function StudentSidebar({
                     <Icon name={item.icon} size={16} />
                   </span>
 
-                  <span className="sdx-link__label">{item.label}</span>
+                  <span className="sdx-link__label">{t(item.label)}</span>
 
                   {showMark && (
                     <i className="sdx-link__mark" aria-hidden="true" />
@@ -1462,12 +1465,8 @@ function StudentSidebar({
       </nav>
 
       <div className="sdx-side-foot">
-        <strong>
-          Less waiting.
-          <br />
-          More doing.
-        </strong>
-        <p>All the little campus things, in one lovely place.</p>
+        <strong>{t("Less waiting.")}<br />{t("More doing.")}</strong>
+        <p>{t("All the little campus things, in one lovely place.")}</p>
         <small>PSU · LINGAYEN</small>
       </div>
     </aside>
@@ -1499,6 +1498,7 @@ function StudentTopbar({
   onToggleMenu: () => void;
   onNavigate: (page: DashboardPage) => void;
 }) {
+  const { language, t } = useStudentTranslation();
   return (
     <header className="sdx-topbar">
       <div className="sdx-topbar__left">
@@ -1507,7 +1507,7 @@ function StudentTopbar({
           className="sdx-menu-btn"
           data-tour="menu"
           onClick={onToggleMenu}
-          aria-label="Open navigation"
+          aria-label={t("Open navigation")}
           aria-expanded={menuOpen}
         >
           <Icon name="menu" size={18} />
@@ -1518,8 +1518,8 @@ function StudentTopbar({
           className="sdx-full-btn"
           onClick={onToggleFullView}
           aria-pressed={fullView}
-          aria-label={fullView ? "Show the menu" : "Full view (hide the menu)"}
-          title={fullView ? "Show the menu" : "Full view"}
+          aria-label={fullView ? t("Show the menu") : t("Full view (hide the menu)")}
+          title={fullView ? t("Show the menu") : t("Full view")}
         >
           <Icon name="menu" size={18} />
         </button>
@@ -1537,8 +1537,8 @@ function StudentTopbar({
           onClick={() => onNavigate("messages")}
           aria-label={
             unreadMessages > 0
-              ? `Open messages (${unreadMessages} unread)`
-              : "Open messages"
+              ? `${t("Open messages")} (${unreadMessages} ${language === "fil" ? "ang hindi pa nababasa" : "unread"})`
+              : t("Open messages")
           }
         >
           <Icon name="chat" size={19} />
@@ -1557,8 +1557,8 @@ function StudentTopbar({
           onClick={() => onNavigate("notifications")}
           aria-label={
             unreadNotifications > 0
-              ? `Open notifications (${unreadNotifications} unread)`
-              : "Open notifications"
+              ? `${t("Open notifications")} (${unreadNotifications} ${language === "fil" ? "ang hindi pa nababasa" : "unread"})`
+              : t("Open notifications")
           }
         >
           <Icon name="bell" size={19} />
@@ -1576,14 +1576,14 @@ function StudentTopbar({
           className="sdx-account"
           data-tour="account"
           onClick={() => onNavigate("profile")}
-          aria-label="Open my profile"
-          title="My profile"
+          aria-label={t("Open my profile")}
+          title={t("My profile")}
         >
           <span className="sdx-avatar">{getInitials(studentName)}</span>
 
           <span className="sdx-account__copy">
             <strong>{studentName}</strong>
-            <small>My profile</small>
+            <small>{t("My profile")}</small>
           </span>
         </button>
       </div>
@@ -1612,6 +1612,7 @@ function TrackingBox({
   emptyText: string;
   onSelect: (transaction: StudentTransaction) => void;
 }) {
+  const { language, t } = useStudentTranslation();
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
 
@@ -1721,7 +1722,7 @@ function TrackingBox({
     >
       <div className="sdx-box-head">
         <strong>{title}</strong>
-        <span>{loading ? "…" : `${count} active`}</span>
+        <span>{loading ? "…" : `${count} ${language === "fil" ? "kasalukuyan" : "active"}`}</span>
       </div>
 
       {loading ? (
@@ -1764,7 +1765,7 @@ function TrackingBox({
                   onSelect(current);
                 }
               }}
-              aria-label={`View details for ${current.title}`}
+              aria-label={`${t("View details for")} ${current.title}`}
             >
               <TrackingContent
                 transaction={current}
@@ -1788,6 +1789,7 @@ function TrackingContent({
   transaction: StudentTransaction;
   position?: { index: number; count: number };
 }) {
+  const { language, t } = useStudentTranslation();
   const status = normalizeStatus(transaction.status);
   const paymentStatus = normalizeStatus(transaction.payment_status);
 
@@ -1894,7 +1896,7 @@ function TrackingContent({
       : stageKey(currentSteps[activeIndex]);
 
   const schedule = transaction.date
-    ? `${formatClaimDate(transaction.date)}${transaction.time ? ` · ${formatClaimTime(transaction.time)}` : ""}`
+    ? `${formatClaimDate(transaction.date, language === "fil" ? "fil-PH" : "en-PH")}${transaction.time ? ` · ${formatClaimTime(transaction.time)}` : ""}`
     : "";
 
   const lastUpdate = latestUpdateTime(transaction);
@@ -1906,7 +1908,7 @@ function TrackingContent({
       <div className="sdx-tl__head">
         <div className="sdx-tl__tab">
           <span className="sdx-row-eyebrow">
-            {isDocument ? "DOCUMENT" : "ITEM"} · {transaction.id}
+            {t(isDocument ? "DOCUMENT" : "ITEM")} · {transaction.id}
           </span>
           <h3 title={transaction.title}>{transaction.title}</h3>
         </div>
@@ -1914,7 +1916,7 @@ function TrackingContent({
         {position && position.count > 1 && (
           <span
             className="sdx-tl__count"
-            aria-label={`${position.index} of ${position.count}`}
+            aria-label={`${position.index} ${language === "fil" ? "sa" : "of"} ${position.count}`}
           >
             {position.index}/{position.count}
           </span>
@@ -1926,20 +1928,22 @@ function TrackingContent({
       <div
         className="sdx-tl__stage"
         role="img"
-        aria-label={`Status: ${currentLabel}. Step ${Math.min(activeIndex + 1, currentSteps.length)} of ${currentSteps.length}.`}
+        aria-label={language === "fil"
+          ? `Katayuan: ${t(currentLabel)}. Hakbang ${activeIndex + 1} sa ${currentSteps.length}.`
+          : `Status: ${currentLabel}. Step ${activeIndex + 1} of ${currentSteps.length}.`}
       >
         <div className="sdx-tl__side is-prev" aria-hidden="true">
           <span className="sdx-tl__mini">
             <StageArt stage={stageKey(previousLabel)} />
           </span>
-          <small>{previousLabel}</small>
+          <small>{t(previousLabel)}</small>
         </div>
 
         <div className="sdx-tl__now" aria-hidden="true">
           <span className={`sdx-tl__hero is-${currentStage}`} key={currentStage}>
             <StageArt stage={currentStage} animated />
           </span>
-          <strong>{currentLabel}</strong>
+          <strong>{t(currentLabel)}</strong>
         </div>
 
         <div
@@ -1951,14 +1955,14 @@ function TrackingContent({
               <span className="sdx-tl__mini">
                 <StageArt stage={stageKey(nextLabel)} />
               </span>
-              <small>{nextLabel}</small>
+              <small>{t(nextLabel)}</small>
             </>
           ) : (
             <>
               <span className="sdx-tl__mini sdx-tl__mini--flag">
                 <StageArt stage="claimed" />
               </span>
-              <small>{isStopped ? "—" : "Finished"}</small>
+              <small>{isStopped ? "—" : t("Finished")}</small>
             </>
           )}
         </div>
@@ -1974,7 +1978,7 @@ function TrackingContent({
           {schedule && <span>{schedule}</span>}
           {transaction.claimCode && (
             <span>
-              Code <b>{transaction.claimCode}</b>
+              {t("Code")} <b>{transaction.claimCode}</b>
             </span>
           )}
         </p>
@@ -2366,7 +2370,7 @@ function ServiceCard({
       <span className="sdx-service__copy">
         <small className="sdx-service__eyebrow">{eyebrow}</small>
         <strong>{title}</strong>
-        <p>{text}</p>
+        <span className="sdx-service__description">{text}</span>
 
         <span className="sdx-service__chip">
           {action}
@@ -2534,6 +2538,7 @@ function TransactionRow({
   onSelect: (transaction: StudentTransaction) => void;
   compact?: boolean;
 }) {
+  const { t } = useStudentTranslation();
   const status = normalizeStatus(transaction.status);
 
   return (
@@ -2548,7 +2553,7 @@ function TransactionRow({
           onSelect(transaction);
         }
       }}
-      aria-label={`View details for ${transaction.title}`}
+      aria-label={`${t("View details for")} ${transaction.title}`}
     >
       <span className="sdx-tx-row__icon">
         <Icon
@@ -2561,7 +2566,7 @@ function TransactionRow({
         <strong>{transaction.title}</strong>
 
         <small>
-          {getKindLabel(transaction.kind)} · ID {transaction.id}
+          {t(getKindLabel(transaction.kind))} · ID {transaction.id}
           {!compact && transaction.claimCode
             ? ` · Claiming code: ${transaction.claimCode}`
             : ""}
@@ -2609,6 +2614,7 @@ function TransactionHistory({
   loading: boolean;
   onSelect: (transaction: StudentTransaction) => void;
 }) {
+  const { language, t } = useStudentTranslation();
   const [typeFilter, setTypeFilter] = useState<TxTypeFilter>("ALL");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
 
@@ -2673,8 +2679,8 @@ function TransactionHistory({
     <>
       <section className="sdx-panel">
         {!loading && transactions.length > 0 && (
-          <div className="sdx-txf" role="group" aria-label="Filter transactions">
-            <div className="sdx-txf__types" role="tablist" aria-label="Type">
+          <div className="sdx-txf" role="group" aria-label={t("Filter transactions")}>
+            <div className="sdx-txf__types" role="tablist" aria-label={t("Type")}>
               {(
                 [
                   ["ALL", "All transactions", "grid"],
@@ -2689,8 +2695,8 @@ function TransactionHistory({
                   aria-selected={typeFilter === key}
                   className={`sdx-txf__type ${typeFilter === key ? "is-on" : ""}`}
                   onClick={() => setTypeFilter(key)}
-                  aria-label={`${label} (${typeCounts[key]})`}
-                  title={`${label} (${typeCounts[key]})`}
+                  aria-label={`${t(label)} (${typeCounts[key]})`}
+                  title={`${t(label)} (${typeCounts[key]})`}
                 >
                   <Icon name={icon} size={17} />
                 </button>
@@ -2700,7 +2706,7 @@ function TransactionHistory({
             <div
               ref={statusRow}
               className={`sdx-txf__statuses ${edges.left ? "has-left" : ""} ${edges.right ? "has-right" : ""}`}
-              aria-label="Status"
+              aria-label={t("Status")}
               onScroll={updateEdges}
               onPointerDown={(event) => {
                 if (event.pointerType !== "mouse" || event.button !== 0) return;
@@ -2731,7 +2737,7 @@ function TransactionHistory({
                 aria-pressed={statusFilter === "ALL"}
                 onClick={() => setStatusFilter("ALL")}
               >
-                All
+                {t("All")}
               </button>
 
               {TX_STATUS_FILTERS.map((filter) => (
@@ -2748,7 +2754,7 @@ function TransactionHistory({
                     )
                   }
                 >
-                  {filter.label}
+                  {t(filter.label)}
                   <span className="sdx-txf__count">{statusCounts[filter.key]}</span>
                 </button>
               ))}
@@ -2761,18 +2767,17 @@ function TransactionHistory({
         ) : transactions.length === 0 ? (
           <EmptyWidget
             icon="clock"
-            title="No transactions yet"
-            text="Your requests and reservations will appear here."
+            title={t("No transactions yet")}
+            text={t("Your requests and reservations will appear here.")}
           />
         ) : visible.length === 0 ? (
           <div className="sdx-txf__empty">
             <strong>
-              No {activeStatusLabel ? `${activeStatusLabel.toLowerCase()} ` : ""}
-              {typeFilter === "DOCUMENT"
-                ? "document requests"
-                : typeFilter === "ITEM"
-                  ? "item reservations"
-                  : "transactions"}
+              {language === "fil"
+                ? t("No transactions match these filters.")
+                : `No ${activeStatusLabel ? `${activeStatusLabel.toLowerCase()} ` : ""}${typeFilter === "DOCUMENT"
+                    ? "document requests"
+                    : typeFilter === "ITEM" ? "item reservations" : "transactions"}`}
             </strong>
             <button
               type="button"
@@ -2781,7 +2786,7 @@ function TransactionHistory({
                 setStatusFilter("ALL");
               }}
             >
-              Clear filters
+              {t("Clear filters")}
             </button>
           </div>
         ) : (
@@ -2815,6 +2820,7 @@ function TransactionDetailsModal({
   onClose: () => void;
   onViewReceipt?: () => void;
 }) {
+  const { language, t } = useStudentTranslation();
   const details = transaction.details || {};
   const isDocument = transaction.kind === "DOCUMENT";
 
@@ -2942,7 +2948,7 @@ function TransactionDetailsModal({
     label: string;
     value: unknown;
   }) {
-    const formatted = formatTransactionDate(value);
+    const formatted = formatTransactionDate(value, studentLocale(language));
 
     if (!formatted) return null;
 
@@ -2981,24 +2987,24 @@ function TransactionDetailsModal({
                 letterSpacing: "1px",
               }}
             >
-              {isDocument ? "DOCUMENT REQUEST" : "ITEM RESERVATION"}
+              {t(isDocument ? "DOCUMENT REQUEST" : "ITEM RESERVATION")}
             </div>
 
             <h2
               id="transaction-details-title"
               style={{ margin: "6px 0", fontSize: "22px" }}
             >
-              Transaction Details
+              {t("Transaction Details")}
             </h2>
 
             <div style={{ color: "#6f8b7a", fontSize: "13px" }}>
-              Transaction ID: {transaction.id}
+              {t("Transaction ID:")}{" "} {transaction.id}
             </div>
           </div>
 
           <button
             type="button"
-            aria-label="Close transaction details"
+            aria-label={t("Close transaction details")}
             onClick={onClose}
             style={{
               border: 0,
@@ -3051,7 +3057,7 @@ function TransactionDetailsModal({
                 cursor: "pointer",
               }}
             >
-              🧾 View receipt
+              {t("🧾 View receipt")}
             </button>
           )}
         </div>
@@ -3072,7 +3078,7 @@ function TransactionDetailsModal({
               fontWeight: 600,
             }}
           >
-            Your request has been cancelled.
+            {t("Your request has been cancelled.")}
           </div>
         )}
 
@@ -3097,8 +3103,7 @@ function TransactionDetailsModal({
                 }}
               >
                 <div style={{ fontSize: "13px", color: "#7a4a44" }}>
-                  You can still cancel this request because it hasn't been
-                  paid yet.
+                  {t("You can still cancel this request because it hasn't been paid yet.")}
                 </div>
                 <button
                   type="button"
@@ -3117,7 +3122,7 @@ function TransactionDetailsModal({
                     cursor: "pointer",
                   }}
                 >
-                  Cancel request
+                  {t("Cancel request")}
                 </button>
               </div>
             ) : (
@@ -3129,11 +3134,10 @@ function TransactionDetailsModal({
                     color: "#7a2a20",
                   }}
                 >
-                  Cancel this request?
+                  {t("Cancel this request?")}
                 </div>
                 <div style={{ fontSize: "13px", color: "#7a4a44" }}>
-                  This can't be undone. You'll need to submit a new request
-                  if you change your mind.
+                  {t("This can't be undone. You'll need to submit a new request if you change your mind.")}
                 </div>
                 <label
                   style={{
@@ -3143,13 +3147,13 @@ function TransactionDetailsModal({
                     color: "#7a4a44",
                   }}
                 >
-                  Reason (optional)
+                  {t("Reason (optional)")}
                   <textarea
                     value={cancelReason}
                     onChange={(event) => setCancelReason(event.target.value)}
                     rows={2}
                     maxLength={300}
-                    placeholder="e.g. I no longer need this document"
+                    placeholder={t("e.g. I no longer need this document")}
                     style={{
                       font: "inherit",
                       fontSize: "13px",
@@ -3169,7 +3173,7 @@ function TransactionDetailsModal({
                       fontWeight: 600,
                     }}
                   >
-                    {cancelError}
+                    {t(cancelError)}
                   </div>
                 )}
                 <div
@@ -3198,7 +3202,7 @@ function TransactionDetailsModal({
                       cursor: "pointer",
                     }}
                   >
-                    Keep request
+                    {t("Keep request")}
                   </button>
                   <button
                     type="button"
@@ -3216,7 +3220,7 @@ function TransactionDetailsModal({
                       opacity: cancelBusy ? 0.7 : 1,
                     }}
                   >
-                    {cancelBusy ? "Cancelling…" : "Yes, cancel it"}
+                    {cancelBusy ? t("Cancelling…") : t("Yes, cancel it")}
                   </button>
                 </div>
               </div>
@@ -3236,8 +3240,7 @@ function TransactionDetailsModal({
                 color: "#6f8b7a",
               }}
             >
-              This request is already paid, so it can no longer be cancelled.
-              For concerns, message the Registrar Office.
+              {t("This request is already paid, so it can no longer be cancelled. For concerns, message the Registrar Office.")}
             </div>
           )}
 
@@ -3245,22 +3248,22 @@ function TransactionDetailsModal({
 
         <div style={sectionStyle}>
           <h3 style={{ margin: "0 0 14px", fontSize: "15px" }}>
-            Transaction Information
+            {t("Transaction Information")}
           </h3>
 
           <div style={gridStyle}>
             <Detail
-              label="Description"
+              label={t("Description")}
               value={transaction.title}
             />
 
             <Detail
-              label="Transaction Type"
-              value={getKindLabel(transaction.kind)}
+              label={t("Transaction Type")}
+              value={t(getKindLabel(transaction.kind))}
             />
 
             <Detail
-              label="Student ID"
+              label={t("Student ID")}
               value={
                 isDocument
                   ? details.student_id
@@ -3269,7 +3272,7 @@ function TransactionDetailsModal({
             />
 
             <DateDetail
-              label="Date Created"
+              label={t("Date Created")}
               value={
                 isDocument
                   ? details.created_at
@@ -3278,7 +3281,7 @@ function TransactionDetailsModal({
             />
 
             <DateDetail
-              label="Last Updated"
+              label={t("Last Updated")}
               value={
                 isDocument
                   ? details.updated_at
@@ -3294,37 +3297,37 @@ function TransactionDetailsModal({
           <>
             <div style={sectionStyle}>
               <h3 style={{ margin: "0 0 14px", fontSize: "15px" }}>
-                Request Details
+                {t("Request Details")}
               </h3>
 
               <div style={gridStyle}>
                 <Detail
-                  label="Purpose"
+                  label={t("Purpose")}
                   value={details.purpose}
                 />
 
                 <Detail
-                  label="Number of Copies"
+                  label={t("Number of Copies")}
                   value={details.number_of_copies}
                 />
 
                 <Detail
-                  label="Request Method"
+                  label={t("Request Method")}
                   value={details.request_method}
                 />
 
                 <Detail
-                  label="Requested Date"
+                  label={t("Requested Date")}
                   value={details.requested_date}
                 />
 
                 <Detail
-                  label="Requested Time"
+                  label={t("Requested Time")}
                   value={details.requested_time}
                 />
 
                 <Detail
-                  label="Total Amount"
+                  label={t("Total Amount")}
                   value={
                     details.total_amount != null
                       ? `₱${Number(details.total_amount).toFixed(2)}`
@@ -3335,12 +3338,12 @@ function TransactionDetailsModal({
 
 
                 <Detail
-                  label="Payment Stub Code"
+                  label={t("Payment Stub Code")}
                   value={details.payment_stub_code}
                 />
 
                 <Detail
-                  label="Claim Code"
+                  label={t("Claim Code")}
                   value={details.claim_code}
                 />
               </div>
@@ -3348,32 +3351,32 @@ function TransactionDetailsModal({
 
             <div style={sectionStyle}>
               <h3 style={{ margin: "0 0 14px", fontSize: "15px" }}>
-                Processing Information
+                {t("Processing Information")}
               </h3>
 
               <div style={gridStyle}>
                 <DateDetail
-                  label="Submitted At"
+                  label={t("Submitted At")}
                   value={details.submitted_at}
                 />
 
                 <DateDetail
-                  label="Payment Confirmed At"
+                  label={t("Payment Confirmed At")}
                   value={details.payment_confirmed_at}
                 />
 
                 <Detail
-                  label="Payment Confirmed By"
+                  label={t("Payment Confirmed By")}
                   value={details.payment_confirmed_by}
                 />
 
                 <DateDetail
-                  label="Approved At"
+                  label={t("Approved At")}
                   value={details.approved_at}
                 />
 
                 <Detail
-                  label="Approved By"
+                  label={t("Approved By")}
                   value={
                     details.approved_by_name ||
                     details.approved_by
@@ -3381,12 +3384,12 @@ function TransactionDetailsModal({
                 />
 
                 <DateDetail
-                  label="Processing Started At"
+                  label={t("Processing Started At")}
                   value={details.processing_started_at}
                 />
 
                 <Detail
-                  label="Processing Started By"
+                  label={t("Processing Started By")}
                   value={
                     details.processing_started_by_name ||
                     details.processing_started_by
@@ -3394,12 +3397,12 @@ function TransactionDetailsModal({
                 />
 
                 <DateDetail
-                  label="Ready for Pickup At"
+                  label={t("Ready for Pickup At")}
                   value={details.ready_for_pickup_at}
                 />
 
                 <Detail
-                  label="Ready for Pickup By"
+                  label={t("Ready for Pickup By")}
                   value={
                     details.ready_for_pickup_by_name ||
                     details.ready_for_pickup_by
@@ -3414,37 +3417,37 @@ function TransactionDetailsModal({
 
             <div style={sectionStyle}>
               <h3 style={{ margin: "0 0 14px", fontSize: "15px" }}>
-                Reservation Details
+                {t("Reservation Details")}
               </h3>
 
               <div style={gridStyle}>
                 <Detail
-                  label="Full Name"
+                  label={t("Full Name")}
                   value={details.fullName}
                 />
 
                 <Detail
-                  label="Mobile Number"
+                  label={t("Mobile Number")}
                   value={details.mobileNumber}
                 />
 
                 <Detail
-                  label="Program"
+                  label={t("Program")}
                   value={details.program}
                 />
 
                 <Detail
-                  label="Pickup Date"
+                  label={t("Pickup Date")}
                   value={details.pickupDate}
                 />
 
                 <Detail
-                  label="Claim Stub ID"
+                  label={t("Claim Stub ID")}
                   value={details.claimStubId}
                 />
 
                 <Detail
-                  label="Total Amount"
+                  label={t("Total Amount")}
                   value={
                     details.totalAmount != null
                       ? `₱${Number(details.totalAmount).toFixed(2)}`
@@ -3453,17 +3456,17 @@ function TransactionDetailsModal({
                 />
 
                 <DateDetail
-                  label="Payment Confirmed At"
+                  label={t("Payment Confirmed At")}
                   value={details.payment_confirmed_at}
                 />
 
                 <Detail
-                  label="Payment Confirmed By"
+                  label={t("Payment Confirmed By")}
                   value={details.payment_confirmed_by}
                 />
 
                 <DateDetail
-                  label="Claimed At"
+                  label={t("Claimed At")}
                   value={details.claimedAt}
                 />
               </div>
@@ -3474,7 +3477,7 @@ function TransactionDetailsModal({
             {items.length > 0 && (
               <div style={sectionStyle}>
                 <h3 style={{ margin: "0 0 14px", fontSize: "15px" }}>
-                  Reserved Items
+                  {t("Reserved Items")}
                 </h3>
 
                 <div style={{ display: "grid", gap: "10px" }}>
@@ -3493,22 +3496,22 @@ function TransactionDetailsModal({
                           marginBottom: "8px",
                         }}
                       >
-                        {item.itemName || "Reserved Item"}
+                        {item.itemName || t("Reserved Item")}
                       </strong>
 
                       <div style={gridStyle}>
                         <Detail
-                          label="Size"
+                          label={t("Size")}
                           value={item.size}
                         />
 
                         <Detail
-                          label="Quantity"
+                          label={t("Quantity")}
                           value={item.quantity}
                         />
 
                         <Detail
-                          label="Unit Price"
+                          label={t("Unit Price")}
                           value={
                             item.price != null
                               ? `₱${Number(item.price).toFixed(2)}`
@@ -3553,7 +3556,7 @@ function TransactionDetailsModal({
               cursor: "pointer",
             }}
           >
-            Close
+            {t("Close")}
           </button>
         </div>
       </section>
@@ -3565,7 +3568,7 @@ function TransactionDetailsModal({
    DATE FORMATTER
 ========================================= */
 
-function formatTransactionDate(value: unknown): string {
+function formatTransactionDate(value: unknown, locale = "en-PH"): string {
   if (value === undefined || value === null || value === "") {
     return "";
   }
@@ -3591,7 +3594,7 @@ function formatTransactionDate(value: unknown): string {
     return String(value);
   }
 
-  return date.toLocaleString("en-PH", {
+  return date.toLocaleString(locale, {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -3619,6 +3622,7 @@ function NotificationPage({
   ) => Promise<void>;
   onReadAll: () => void;
 }) {
+  const { language, t } = useStudentTranslation();
   const [openId, setOpenId] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "unread">("all");
 
@@ -3638,13 +3642,13 @@ function NotificationPage({
         ) : notifications.length === 0 ? (
           <EmptyWidget
             icon="bell"
-            title="You're all caught up"
-            text="New updates will appear here."
+            title={t("You're all caught up")}
+            text={t("New updates will appear here.")}
           />
         ) : (
           <>
             <div className="sdx-nt__bar">
-              <div className="sdx-nt__tabs" role="tablist" aria-label="Filter notifications">
+              <div className="sdx-nt__tabs" role="tablist" aria-label={t("Filter notifications")}>
                 <button
                   type="button"
                   role="tab"
@@ -3652,7 +3656,7 @@ function NotificationPage({
                   className={filter === "all" ? "is-active" : ""}
                   onClick={() => setFilter("all")}
                 >
-                  All <span>{notifications.length}</span>
+                  {t("All")}{" "} <span>{notifications.length}</span>
                 </button>
                 <button
                   type="button"
@@ -3661,7 +3665,7 @@ function NotificationPage({
                   className={filter === "unread" ? "is-active" : ""}
                   onClick={() => setFilter("unread")}
                 >
-                  Unread <span>{unreadCount}</span>
+                  {t("Unread")}{" "} <span>{unreadCount}</span>
                 </button>
               </div>
 
@@ -3681,21 +3685,21 @@ function NotificationPage({
                     strokeLinejoin="round"
                   />
                 </svg>
-                Read All
+                {t("Read All")}
               </button>
             </div>
 
             {groups.length === 0 ? (
               <div className="sdx-nt__empty">
                 <Icon name="bell" size={22} />
-                <strong>No unread notifications</strong>
-                <span>You've read everything. Nice!</span>
+                <strong>{t("No unread notifications")}</strong>
+                <span>{t("You've read everything. Nice!")}</span>
               </div>
             ) : (
               groups.map((group) => (
                 <div className="sdx-nt__group" key={group.label}>
                   <h2 className="sdx-nt__day">
-                    <span>{group.label}</span>
+                    <span>{t(group.label)}</span>
                     <small>{group.items.length}</small>
                   </h2>
 
@@ -3704,6 +3708,7 @@ function NotificationPage({
                       const unread = isUnread(notification);
                       const open = openId === notification.id;
                       const look = notificationLook(notification);
+                      const copy = studentNotificationCopy(notification, language);
 
                       return (
                         <li key={notification.id}>
@@ -3722,13 +3727,13 @@ function NotificationPage({
 
                             <span className="sdx-nt__body">
                               <span className="sdx-nt__head">
-                                <strong>{notification.title}</strong>
+                                <strong>{copy.title}</strong>
                                 <small>
-                                  {notificationTime(notification.createdAt, group.label)}
+                                  {notificationTime(notification.createdAt, group.label, language)}
                                 </small>
                               </span>
                               <span className="sdx-nt__text">
-                                {notification.message}
+                                {copy.message}
                               </span>
                             </span>
 
@@ -3831,23 +3836,26 @@ function groupNotifications(items: AppNotification[]) {
 }
 
 /* "11 minutes ago" today, "Yesterday, 2:14pm", then "Wednesday, 12:21pm" / "Nov 3, 9:05am". */
-function notificationTime(value: unknown, group: NotificationGroupLabel) {
+function notificationTime(value: unknown, group: NotificationGroupLabel, language: StudentLanguage) {
   const date = toDate(value);
+  const locale = studentLocale(language);
 
-  if (group === "Today" || !date) return timeAgo(value);
+  if (group === "Today" || !date) {
+    return language === "en" ? timeAgo(value) : formatFilipinoRelative(date?.getTime() ?? Date.now(), Date.now());
+  }
 
   const time = date
-    .toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })
+    .toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })
     .replace(/\s/g, "")
     .toLowerCase();
 
-  if (group === "Yesterday") return `Yesterday, ${time}`;
+  if (group === "Yesterday") return `${studentText(language, "Yesterday")}, ${time}`;
 
   if (group === "This Week") {
-    return `${date.toLocaleDateString("en-PH", { weekday: "long" })}, ${time}`;
+    return `${date.toLocaleDateString(locale, { weekday: "long" })}, ${time}`;
   }
 
-  return `${date.toLocaleDateString("en-PH", { month: "short", day: "numeric" })}, ${time}`;
+  return `${date.toLocaleDateString(locale, { month: "short", day: "numeric" })}, ${time}`;
 }
 
 /* =========================================
@@ -3882,10 +3890,11 @@ function EmptyWidget({
 ========================================= */
 
 function DashboardLoading() {
+  const { t } = useStudentTranslation();
   return (
     <div className="sdx-loading" role="status">
       <span className="sdx-spinner" />
-      <span>Loading...</span>
+      <span>{t("Loading...")}</span>
     </div>
   );
 }
@@ -3920,6 +3929,7 @@ function StatusBadge({
   status: string;
   large?: boolean;
 }) {
+  const { t } = useStudentTranslation();
   const tone = GREEN_STATUSES.includes(status)
     ? "green"
     : BLUE_STATUSES.includes(status)
@@ -3932,7 +3942,7 @@ function StatusBadge({
     <span
       className={`sdx-badge sdx-badge--${tone} ${large ? "sdx-badge--large" : ""}`}
     >
-      {toTitle(status.replace(/_/g, " "))}
+      {t(toTitle(status.replace(/_/g, " ")))}
     </span>
   );
 }
@@ -4055,8 +4065,18 @@ function formatRelative(time: number, now: number): string {
   return "";
 }
 
+function formatFilipinoRelative(time: number, now: number): string {
+  const minutes = Math.max(0, Math.floor((now - time) / 60_000));
+  if (minutes < 1) return studentText("fil", "just now");
+  if (minutes < 60) return `${minutes} minuto ang nakalipas`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} oras ang nakalipas`;
+  if (minutes < 10080) return `${Math.floor(minutes / 1440)} araw ang nakalipas`;
+  return "";
+}
+
 /** "Updated 5 min ago · Nov 27, 1:36 AM" — refreshes every minute. */
 function LastUpdated({ time }: { time: number }) {
+  const { language, t } = useStudentTranslation();
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -4065,19 +4085,20 @@ function LastUpdated({ time }: { time: number }) {
   }, []);
 
   const date = new Date(time);
-  const exact = date.toLocaleString("en-PH", {
+  const locale = studentLocale(language);
+  const exact = date.toLocaleString(locale, {
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
   });
-  const relative = formatRelative(time, now);
+  const relative = language === "fil" ? formatFilipinoRelative(time, now) : formatRelative(time, now);
 
   return (
     <p className="sdx-tl__updated">
       <span className="sdx-tl__updated-dot" aria-hidden="true" />
-      Updated{" "}
-      <time dateTime={date.toISOString()} title={date.toLocaleString("en-PH")}>
+      {t("Updated")}{" "}
+      <time dateTime={date.toISOString()} title={date.toLocaleString(locale)}>
         {relative ? `${relative} · ${exact}` : exact}
       </time>
     </p>
@@ -4139,14 +4160,14 @@ function getDayNumber(date: string): string {
     : String(parsed.getDate());
 }
 
-function getMonthName(date: string): string {
+function getMonthName(date: string, language: StudentLanguage): string {
   if (!date) return "";
 
   const parsed = new Date(`${date}T00:00:00`);
 
   return Number.isNaN(parsed.getTime())
     ? ""
-    : parsed.toLocaleDateString("en-US", {
+    : parsed.toLocaleDateString(language === "fil" ? "fil-PH" : "en-US", {
       month: "short",
     });
 }

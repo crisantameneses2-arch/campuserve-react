@@ -1,3 +1,4 @@
+import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import {
   useEffect,
   useMemo,
@@ -74,6 +75,7 @@ export default function DocumentRequestWizard({
   studentId,
   draftRequestId = null,
 }: DocumentRequestWizardProps) {
+  const { t } = useStudentTranslation();
   /* =======================================================
      WIZARD STATE
   ======================================================= */
@@ -467,7 +469,7 @@ export default function DocumentRequestWizard({
 
     if (activeInvites >= MAX_GROUP_INVITES) {
       setError(
-        `You can invite up to ${MAX_GROUP_INVITES} students in one group request.`
+        t("You can invite up to {count} students in one group request.", { count: MAX_GROUP_INVITES })
       );
       return;
     }
@@ -1312,11 +1314,11 @@ export default function DocumentRequestWizard({
   const footerHint =
     currentStep === 1
       ? requestMethod === "WITH_OTHERS"
-        ? `Group request · ${groupMembers.length} invited · ${acceptedCount} accepted`
-        : "Solo request"
+        ? `${t("Group request")} · ${groupMembers.length} ${t("invited")} · ${acceptedCount} ${t("accepted")}`
+        : t("Solo request")
       : selectedDocuments.length === 0
-        ? "No documents selected yet"
-        : `${selectedDocuments.length} document${selectedDocuments.length === 1 ? "" : "s"} · ${numberOfCopies} cop${numberOfCopies === 1 ? "y" : "ies"} · ${formatPeso(totalAmount)}`;
+        ? t("No documents selected yet")
+        : `${t(selectedDocuments.length === 1 ? "{count} document" : "{count} documents", { count: selectedDocuments.length })} · ${t(numberOfCopies === 1 ? "{count} copy" : "{count} copies", { count: numberOfCopies })} · ${formatPeso(totalAmount)}`;
 
   /* =======================================================
      SUCCESS SCREEN
@@ -1341,17 +1343,15 @@ export default function DocumentRequestWizard({
             </span>
 
             <span className="rwx-eyebrow rwx-success__in" style={{ animationDelay: "0.3s" }}>
-              REQUEST SUBMITTED
+              {t("REQUEST SUBMITTED")}
             </span>
 
             <h2 className="rwx-success__in" style={{ animationDelay: "0.4s" }}>
-              Successfully sent!
+              {t("Successfully sent!")}
             </h2>
 
             <p className="rwx-success__in" style={{ animationDelay: "0.5s" }}>
-              Your document request has been submitted to the
-              Registrar. You can follow its progress from your
-              dashboard.
+              {t("Your document request has been submitted to the Registrar. You can follow its progress from your dashboard.")}
             </p>
 
             </div>
@@ -1374,7 +1374,7 @@ export default function DocumentRequestWizard({
                   className="rwx-success__skip"
                   onClick={() => setSuccessPhase("details")}
                 >
-                  Skip
+                  {t("Skip")}
                 </button>
               </div>
             )}
@@ -1382,38 +1382,38 @@ export default function DocumentRequestWizard({
             {successPhase === "details" && (
             <div className="rwx-success__rest">
             <div className="rwx-success__ref">
-              <span>REQUEST ID</span>
+              <span>{t("REQUEST ID")}</span>
               <strong>{successRequestId}</strong>
             </div>
 
             <dl className="rwx-success__details">
               <div>
-                <dt>Student ID</dt>
+                <dt>{t("Student ID")}</dt>
                 <dd>{studentId}</dd>
               </div>
 
               <div>
-                <dt>Status</dt>
+                <dt>{t("Status")}</dt>
                 <dd>
                   <span className="rwx-status rwx-status--pending">
-                    Pending
+                    {t("Pending")}
                   </span>
                 </dd>
               </div>
 
               <div>
-                <dt>Request type</dt>
+                <dt>{t("Request type")}</dt>
                 <dd>
                   {requestMethod === "WITH_OTHERS"
-                    ? "Group request"
-                    : "Solo request"}
+                    ? t("Group request")
+                    : t("Solo request")}
                 </dd>
               </div>
             </dl>
 
             {requestMethod === "WITH_OTHERS" && (
               <div className="rwx-members rwx-members--success">
-                <h3>Group members</h3>
+                <h3>{t("Group members")}</h3>
 
                 {groupMembers.map((member) => (
                   <div
@@ -1427,7 +1427,7 @@ export default function DocumentRequestWizard({
                     <span
                       className={`rwx-status rwx-status--${member.invitation_status.toLowerCase()}`}
                     >
-                      {getMemberStatusLabel(member.invitation_status)}
+                      {t(getMemberStatusLabel(member.invitation_status))}
                     </span>
                   </div>
                 ))}
@@ -1439,7 +1439,7 @@ export default function DocumentRequestWizard({
               className="rwx-btn rwx-btn--primary"
               onClick={resetForm}
             >
-              Create another request
+              {t("Create another request")}
             </button>
             </div>
             )}
@@ -1468,7 +1468,7 @@ export default function DocumentRequestWizard({
 
           {error && (
             <div className="rwx-notice rwx-notice--error" role="alert">
-              {error}
+              {t(error)}
             </div>
           )}
 
@@ -1495,7 +1495,7 @@ export default function DocumentRequestWizard({
                 groupMembers.length > 0 && (
                   <div className="rwx-group-status">
                     <div className="rwx-group-status__head">
-                      <h3>Group request</h3>
+                      <h3>{t("Group request")}</h3>
 
                       <span className="rwx-chip">
                         {String(groupRequestStatus).replace(/_/g, " ")}
@@ -1503,17 +1503,16 @@ export default function DocumentRequestWizard({
                     </div>
 
                     {sendingInvitation && (
-                      <p className="rwx-busy">Sending invitation...</p>
+                      <p className="rwx-busy">{t("Sending invitation...")}</p>
                     )}
 
                     {creatingGroupRequest && (
-                      <p className="rwx-busy">Creating group request...</p>
+                      <p className="rwx-busy">{t("Creating group request...")}</p>
                     )}
 
                     {hasPendingMembers && (
                       <p>
-                        Waiting for invited students to respond
-                        through CampuServe.
+                        {t("Waiting for invited students to respond through CampuServe.")}
                       </p>
                     )}
 
@@ -1521,9 +1520,8 @@ export default function DocumentRequestWizard({
                       hasAcceptedMembers &&
                       !showGroupConfirmation && (
                         <p>
-                          All invitations have been answered. Click{" "}
-                          <strong>Next</strong> to review the group
-                          before continuing.
+                          {t("All invitations have been answered. Click")}{" "}
+                          <strong>{t("Next")}</strong> {" "}{t("to review the group before continuing.")}
                         </p>
                       )}
                   </div>
@@ -1533,13 +1531,12 @@ export default function DocumentRequestWizard({
 
               {showGroupConfirmation && (
                 <div className="rwx-confirm">
-                  <span className="rwx-eyebrow">ALMOST THERE</span>
+                  <span className="rwx-eyebrow">{t("ALMOST THERE")}</span>
 
-                  <h2>Confirm group request</h2>
+                  <h2>{t("Confirm group request")}</h2>
 
                   <p>
-                    Please review the students included in this
-                    group request before continuing.
+                    {t("Please review the students included in this group request before continuing.")}
                   </p>
 
                   <div className="rwx-members">
@@ -1566,12 +1563,12 @@ export default function DocumentRequestWizard({
                   <div className="rwx-confirm__counts">
                     <div>
                       <strong>{acceptedCount}</strong>
-                      <small>Accepted</small>
+                      <small>{t("Accepted")}</small>
                     </div>
 
                     <div>
                       <strong>{declinedCount}</strong>
-                      <small>Declined</small>
+                      <small>{t("Declined")}</small>
                     </div>
                   </div>
 
@@ -1581,7 +1578,7 @@ export default function DocumentRequestWizard({
                       className="rwx-btn rwx-btn--secondary"
                       onClick={() => setShowGroupConfirmation(false)}
                     >
-                      Back
+                      {t("Back")}
                     </button>
 
                     <button
@@ -1589,7 +1586,7 @@ export default function DocumentRequestWizard({
                       className="rwx-btn rwx-btn--primary"
                       onClick={continueFromGroupConfirmation}
                     >
-                      Confirm &amp; continue{" "}
+                      {t("Confirm &amp; continue")}{" "}
                       <span aria-hidden="true">→</span>
                     </button>
                   </div>
@@ -1640,7 +1637,7 @@ export default function DocumentRequestWizard({
                 creatingGroupRequest
               }
             >
-              <span aria-hidden="true">←</span> Back
+              <span aria-hidden="true">←</span> {" "}{t("Back")}
             </button>
 
             <span className="rwx-footer__hint">{footerHint}</span>
@@ -1656,7 +1653,7 @@ export default function DocumentRequestWizard({
                   creatingGroupRequest
                 }
               >
-                Next <span aria-hidden="true">→</span>
+                {t("Next")}{" "} <span aria-hidden="true">→</span>
               </button>
             )}
 
@@ -1667,7 +1664,7 @@ export default function DocumentRequestWizard({
                 onClick={handleSubmit}
                 disabled={loading}
               >
-                {loading ? "Submitting..." : "Submit request"}
+                {loading ? t("Submitting...") : t("Submit request")}
               </button>
             )}
           </div>

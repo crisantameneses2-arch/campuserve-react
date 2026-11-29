@@ -1,3 +1,4 @@
+import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { GuidePage, GuideStep } from "./guideSteps";
 import "./StudentGuide.css";
@@ -25,6 +26,7 @@ export default function StudentGuide({
   /** Open (true) or close (false) the sidebar menu on phones. */
   onMenu: (open: boolean) => void;
 }) {
+  const { t } = useStudentTranslation();
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState<Rect | null>(null);
   const [ready, setReady] = useState(false);
@@ -238,7 +240,7 @@ export default function StudentGuide({
               aria-hidden="true"
             >
               <span className="sgd-tap__hand">👆</span>
-              Tap here
+              {t("Tap here")}
             </span>
           )}
         </div>
@@ -257,15 +259,15 @@ export default function StudentGuide({
       >
         <div className="sgd-card__top">
           <span className="sgd-step">
-            {steps.length > 1 ? `Step ${index + 1} of ${steps.length}` : "Guide"}
+            {steps.length > 1 ? `Step ${index + 1} of ${steps.length}` : t("Guide")}
           </span>
-          <button type="button" className="sgd-x" onClick={finish} aria-label="Close guide">
+          <button type="button" className="sgd-x" onClick={finish} aria-label={t("Close guide")}>
             ×
           </button>
         </div>
 
-        <h3 id="sgd-title">{step.title}</h3>
-        <p>{step.text}</p>
+        <h3 id="sgd-title">{t(step.title)}</h3>
+        <p>{t(step.text)}</p>
 
         {steps.length > 1 && (
           <div className="sgd-dots" aria-hidden="true">
@@ -278,11 +280,11 @@ export default function StudentGuide({
         <div className="sgd-actions">
           {index > 0 ? (
             <button type="button" className="sgd-btn sgd-btn--ghost" onClick={() => setIndex(index - 1)}>
-              Back
+              {t("Back")}
             </button>
           ) : (
             <button type="button" className="sgd-btn sgd-btn--ghost" onClick={finish}>
-              Skip
+              {t("Skip")}
             </button>
           )}
           <button
@@ -291,7 +293,7 @@ export default function StudentGuide({
             onClick={() => (isLast ? finish() : setIndex(index + 1))}
             autoFocus
           >
-            {isLast ? "Done" : "Next"}
+            {isLast ? t("Done") : t("Next")}
           </button>
         </div>
       </div>

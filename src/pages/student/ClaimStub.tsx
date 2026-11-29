@@ -1,3 +1,4 @@
+import { useStandaloneStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import { useEffect, useState } from "react";
 import {
   Link,
@@ -26,6 +27,7 @@ interface DetailData {
 }
 
 export default function ClaimStub() {
+  const { language, t } = useStandaloneStudentTranslation();
   const { requestId } = useParams<{
     requestId: string;
   }>();
@@ -97,18 +99,18 @@ export default function ClaimStub() {
    */
   if (!requestId) {
     return (
-      <div style={styles.page}>
+      <div lang={language} style={styles.page}>
         <div style={styles.card}>
           <h1 className="student-page-heading">
-            Claim Stub Not Found
+            {t("Claim Stub Not Found")}
           </h1>
 
           <p>
-            No request ID was provided.
+            {t("No request ID was provided.")}
           </p>
 
           <Link to="/student/requests">
-            ← Back to My Requests
+            {t("← Back to My Requests")}
           </Link>
         </div>
       </div>
@@ -120,10 +122,10 @@ export default function ClaimStub() {
    */
   if (loading) {
     return (
-      <div style={styles.page}>
+      <div lang={language} style={styles.page}>
         <div style={styles.card}>
           <p>
-            Loading claim stub...
+            {t("Loading claim stub...")}
           </p>
         </div>
       </div>
@@ -135,19 +137,18 @@ export default function ClaimStub() {
    */
   if (!request) {
     return (
-      <div style={styles.page}>
+      <div lang={language} style={styles.page}>
         <div style={styles.card}>
           <h1 className="student-page-heading">
-            Claim Stub Not Found
+            {t("Claim Stub Not Found")}
           </h1>
 
           <p>
-            {error ||
-              "The request could not be found."}
+            {t(error || "The request could not be found.")}
           </p>
 
           <Link to="/student/requests">
-            ← Back to My Requests
+            {t("← Back to My Requests")}
           </Link>
         </div>
       </div>
@@ -163,27 +164,26 @@ export default function ClaimStub() {
     "READY_FOR_PICKUP"
   ) {
     return (
-      <div style={styles.page}>
+      <div lang={language} style={styles.page}>
         <div style={styles.card}>
           <Link
             to={`/student/requests/${request.request_id}`}
           >
-            ← Request Details
+            {t("← Request Details")}
           </Link>
 
           <h1 className="student-page-heading">
-            Claim Stub Not Available
+            {t("Claim Stub Not Available")}
           </h1>
 
           <p>
-            This request is not yet ready
-            for pickup.
+            {t("This request is not yet ready for pickup.")}
           </p>
 
           <p>
-            Current status:{" "}
+            {t("Current status:")}{" "}
             <strong>
-              {request.status}
+              {t(request.status.charAt(0).toUpperCase() + request.status.slice(1).toLowerCase().replace(/_/g, " "))}
             </strong>
           </p>
         </div>
@@ -192,7 +192,7 @@ export default function ClaimStub() {
   }
 
   return (
-    <div style={styles.page}>
+    <div lang={language} style={styles.page}>
       <div style={styles.container}>
 
         {/* Back */}
@@ -200,7 +200,7 @@ export default function ClaimStub() {
           to={`/student/requests/${request.request_id}`}
           style={styles.backLink}
         >
-          ← Request Details
+          {t("← Request Details")}
         </Link>
 
         {/* Claim Stub */}
@@ -213,23 +213,23 @@ export default function ClaimStub() {
             </h1>
 
             <h2 className="student-page-heading" style={styles.claimTitle}>
-              CLAIM STUB
+              {t("CLAIM STUB")}
             </h2>
 
             <p style={styles.readyText}>
-              READY FOR PICKUP
+              {t("READY FOR PICKUP")}
             </p>
           </div>
 
           {/* Student Information */}
           <div style={styles.section}>
             <h3 className="student-page-heading">
-              Request Information
+              {t("Request Information")}
             </h3>
 
             <div style={styles.infoRow}>
               <strong>
-                Student ID
+                {t("Student ID")}
               </strong>
 
               <span>
@@ -239,7 +239,7 @@ export default function ClaimStub() {
 
             <div style={styles.infoRow}>
               <strong>
-                Request ID
+                {t("Request ID")}
               </strong>
 
               <span>
@@ -251,7 +251,7 @@ export default function ClaimStub() {
           {/* Claim Code */}
           <div style={styles.codeBox}>
             <p style={styles.codeLabel}>
-              CLAIM CODE
+              {t("CLAIM CODE")}
             </p>
 
             <h1 style={styles.claimCode}>
@@ -263,12 +263,12 @@ export default function ClaimStub() {
           {/* Documents */}
           <div style={styles.section}>
             <h3 className="student-page-heading">
-              Documents
+              {t("Documents")}
             </h3>
 
             {details.length === 0 ? (
               <p>
-                No document details found.
+                {t("No document details found.")}
               </p>
             ) : (
               details.map(
@@ -299,12 +299,12 @@ export default function ClaimStub() {
           {/* Schedule */}
           <div style={styles.section}>
             <h3 className="student-page-heading">
-              Claiming Schedule
+              {t("Claiming Schedule")}
             </h3>
 
             <div style={styles.infoRow}>
               <strong>
-                Date
+                {t("Date")}
               </strong>
 
               <span>
@@ -314,7 +314,7 @@ export default function ClaimStub() {
 
             <div style={styles.infoRow}>
               <strong>
-                Time
+                {t("Time")}
               </strong>
 
               <span>
@@ -326,13 +326,11 @@ export default function ClaimStub() {
           {/* Notice */}
           <div style={styles.notice}>
             <strong>
-              Important
+              {t("Important")}
             </strong>
 
             <p>
-              Present this claim stub and
-              your claim code when claiming
-              your requested documents.
+              {t("Present this claim stub and your claim code when claiming your requested documents.")}
             </p>
           </div>
 
@@ -343,7 +341,7 @@ export default function ClaimStub() {
             </p>
 
             <p>
-              Digital Claim Stub
+              {t("Digital Claim Stub")}
             </p>
           </div>
         </div>
@@ -357,7 +355,7 @@ export default function ClaimStub() {
               type="button"
               style={styles.secondaryButton}
             >
-              Back to Request
+              {t("Back to Request")}
             </button>
           </Link>
 
@@ -366,7 +364,7 @@ export default function ClaimStub() {
               type="button"
               style={styles.button}
             >
-              My Requests
+              {t("My Requests")}
             </button>
           </Link>
         </div>

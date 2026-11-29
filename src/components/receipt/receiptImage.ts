@@ -1,4 +1,5 @@
 import type { ReceiptData, ReceiptLine } from "./DigitalReceipt";
+import { studentText, studentLocale, type StudentLanguage } from "../../dashboards/StudentDashboard/studentLanguage";
 
 /*
  * Draws the digital receipt as a PNG and downloads it.
@@ -39,9 +40,9 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
   return lines.length ? lines : [""];
 }
 
-function formatDate(value: Date | null) {
+function formatDate(value: Date | null, locale: string) {
   if (!value) return "—";
-  return value.toLocaleString("en-PH", {
+  return value.toLocaleString(locale, {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -53,8 +54,10 @@ function formatDate(value: Date | null) {
 export function drawReceipt(
   receipt: ReceiptData,
   lines: ReceiptLine[],
-  paidAt: Date | null
+  paidAt: Date | null,
+  language: StudentLanguage = "en"
 ): HTMLCanvasElement {
+  const t = (text: string) => studentText(language, text);
   // Draw on a tall scratch canvas, then crop to the used height.
   const scratch = document.createElement("canvas");
   scratch.width = W;
@@ -106,13 +109,14 @@ export function drawReceipt(
     ctx.font = `24px ${MONO}`;
     ctx.fillStyle = MUTED;
     ctx.textAlign = "left";
-    ctx.fillText(label, PAD, y);
+    const labelLines = wrap(ctx, t(label), (right - PAD) * 0.40);
+    labelLines.forEach((line, index) => ctx.fillText(line, PAD, y + index * 32));
 
     ctx.fillStyle = INK;
     ctx.textAlign = "right";
     const valueLines = wrap(ctx, value, (right - PAD) * 0.58);
     valueLines.forEach((line, index) => ctx.fillText(line, right, y + index * 32));
-    y += Math.max(1, valueLines.length) * 32 + 8;
+    y += Math.max(labelLines.length, valueLines.length) * 32 + 8;
   };
 
   // ---- header ----
@@ -122,7 +126,7 @@ export function drawReceipt(
   y += 44;
 
   ctx.font = `26px ${MONO}`;
-  const title = "PAYMENT RECEIPT";
+  const title = t("PAYMENT RECEIPT");
   const titleWidth = ctx.measureText(title).width + 60;
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3;
@@ -132,7 +136,7 @@ export function drawReceipt(
 
   // ---- meta ----
   row("Receipt no.", receipt.receiptNumber || "—");
-  row("Date", formatDate(paidAt));
+  row("Date", formatDate(paidAt, studentLocale(language)));
   row("Received from", receipt.studentName || "—");
   row("Student ID", receipt.studentId || "—");
   row(isDocument ? "Request" : "Reservation", receipt.referenceId || "—");
@@ -148,7 +152,7 @@ export function drawReceipt(
     ctx.font = `25px ${MONO}`;
     ctx.fillStyle = INK;
     ctx.textAlign = "left";
-    const labelLines = wrap(ctx, line.label, (right - PAD) * 0.66);
+    const labelLines = wrap(ctx, t(line.label), (right - PAD) * 0.66);
     labelLines.forEach((text, index) => ctx.fillText(text, PAD, y + index * 32));
 
     ctx.textAlign = "right";
@@ -171,13 +175,13 @@ export function drawReceipt(
   ctx.font = `26px ${MONO}`;
   ctx.fillStyle = INK;
   ctx.textAlign = "left";
-  ctx.fillText("TOTAL PAID", PAD, y + 8);
+  ctx.fillText(t("TOTAL PAID"), PAD, y + 8);
   ctx.font = `bold 40px ${MONO}`;
   ctx.textAlign = "right";
   ctx.fillText(peso(receipt.amount), right, y);
   y += 66;
 
-  row("Paid at", "Cashier's Office");
+  row("Paid at", t("Cashier's Office"));
   if (receipt.cashierName) row("Received by", receipt.cashierName);
   if (receipt.paymentStubCode) row("Payment stub", receipt.paymentStubCode);
   if (!isDocument && receipt.claimCode) row("Claim code", receipt.claimCode);
@@ -192,12 +196,12 @@ export function drawReceipt(
   const note = isDocument
     ? "Your request is now in the Registrar's processing queue. We'll notify you when it's ready for claiming."
     : "Your reservation is paid. Show your claim code when you pick up your items.";
-  for (const line of wrap(ctx, note, right - PAD)) {
+  for (const line of wrap(ctx, t(note), right - PAD)) {
     ctx.fillText(line, W / 2, y);
     y += 30;
   }
   y += 18;
-  center("Thank you!", `bold 28px ${MONO}`, INK, 2);
+  center(t("Thank you!"), `bold 28px ${MONO}`, INK, 2);
   y += 60;
 
   // ---- PAID stamp ----
@@ -208,11 +212,13 @@ export function drawReceipt(
   ctx.strokeStyle = "#c0392b";
   ctx.fillStyle = "#c0392b";
   ctx.lineWidth = 5;
-  ctx.strokeRect(-92, -38, 184, 76);
   ctx.font = `bold 50px ${MONO}`;
+  const stamp = t("PAID");
+  const stampWidth = Math.max(184, ctx.measureText(stamp).width + 24);
+  ctx.strokeRect(-stampWidth / 2, -38, stampWidth, 76);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("PAID", 0, 2);
+  ctx.fillText(stamp, 0, 2);
   ctx.restore();
 
   // ---- crop + torn edge ----
@@ -242,9 +248,10 @@ export function drawReceipt(
 export async function downloadReceiptImage(
   receipt: ReceiptData,
   lines: ReceiptLine[],
-  paidAt: Date | null
+  paidAt: Date | null,
+  language: StudentLanguage = "en"
 ) {
-  const canvas = drawReceipt(receipt, lines, paidAt);
+  const canvas = drawReceipt(receipt, lines, paidAt, language);
 
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, "image/png")

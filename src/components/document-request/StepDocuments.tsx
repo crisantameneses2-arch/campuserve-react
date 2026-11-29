@@ -1,3 +1,4 @@
+import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import { DOCUMENTS } from "../../constants/documents";
 import { formatPeso } from "./formatPeso";
 
@@ -29,25 +30,25 @@ export default function StepDocuments({
   onQuantityChange,
   onCustomNameChange,
 }: StepDocumentsProps) {
+  const { t } = useStudentTranslation();
   return (
     <section className="rwx-screen">
       <div className="rwx-screen-heading">
         <div>
           <span className="rwx-eyebrow">
-            STEP 02 · DOCUMENT SELECTION
+            {t("STEP 02 · DOCUMENT SELECTION")}
           </span>
 
-          <h2>What documents do you need?</h2>
+          <h2>{t("What documents do you need?")}</h2>
 
           <p>
-            Select one or more documents. Each document can have 1
-            to 5 copies.
+            {t("Select one or more documents. Each document can have 1 to 5 copies.")}
           </p>
         </div>
 
         {selectedDocuments.length > 0 && (
           <span className="rwx-chip">
-            {selectedDocuments.length} SELECTED
+            {selectedDocuments.length} {" "}{t("SELECTED")}
           </span>
         )}
       </div>
@@ -81,12 +82,12 @@ export default function StepDocuments({
                 </span>
 
                 <span className="rwx-doc__copy">
-                  <strong>{document.name}</strong>
+                  <strong>{t(document.name)}</strong>
 
                   <small>
                     {document.price !== null
                       ? `${formatPeso(document.price)} per copy`
-                      : "Specify a document not listed here"}
+                      : t("Specify a document not listed here")}
                   </small>
                 </span>
 
@@ -100,7 +101,7 @@ export default function StepDocuments({
                   {document.id === "others" && (
                     <div className="rwx-field rwx-field--compact">
                       <label htmlFor={`${inputId}-name`}>
-                        Document name
+                        {t("Document name")}
                       </label>
 
                       <input
@@ -117,18 +118,18 @@ export default function StepDocuments({
                             event.target.value
                           )
                         }
-                        placeholder="Example: Certificate of Enrollment"
+                        placeholder={t("Example: Certificate of Enrollment")}
                       />
                     </div>
                   )}
 
                   <div className="rwx-qty-row">
-                    <span className="rwx-qty-label">Copies</span>
+                    <span className="rwx-qty-label">{t("Copies")}</span>
 
                     <div
                       className="rwx-qty"
                       role="group"
-                      aria-label={`Copies of ${document.name}`}
+                      aria-label={t("Copies of {document}", { document: t(document.name) })}
                     >
                       <button
                         type="button"
@@ -142,7 +143,7 @@ export default function StepDocuments({
                           )
                         }
                         disabled={selected.quantity <= 1}
-                        aria-label="Fewer copies"
+                        aria-label={t("Fewer copies")}
                       >
                         −
                       </button>
@@ -163,7 +164,7 @@ export default function StepDocuments({
                           )
                         }
                         disabled={selected.quantity >= 5}
-                        aria-label="More copies"
+                        aria-label={t("More copies")}
                       >
                         +
                       </button>
@@ -172,7 +173,7 @@ export default function StepDocuments({
                     <span className="rwx-qty-subtotal">
                       {selected.subtotal !== null
                         ? formatPeso(selected.subtotal)
-                        : "Price set by registrar"}
+                        : t("Price set by registrar")}
                     </span>
                   </div>
                 </div>
