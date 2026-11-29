@@ -469,7 +469,7 @@ body.sdx-body {
   place-items: center;
   border: 2px solid #fff;
   border-radius: 10px;
-  background: #e7cd83;
+  background: #f5de57;
   color: var(--sdx-forest);
   font-size: calc(9.5px * var(--student-text-scale, 1));
   font-weight: 850;
