@@ -291,23 +291,23 @@
   align-items: center;
   gap: 18px;
   padding: 22px 24px;
-  border: 1.5px solid #d7e6ef;
+  border: 1.5px solid #e9ddb4;
   border-radius: 17px;
-  background: linear-gradient(145deg, #fff, #f4f9fc);
-  color: #1e5b80;
+  background: linear-gradient(145deg, #fff, #fcf8ed);
+  color: #6f5315;
   transition: border-color 0.18s, box-shadow 0.18s, transform 0.18s;
 }
 
 .rwx .rwx-choice:hover {
-  border-color: #72b4d2;
+  border-color: #be9b44;
   transform: translateY(-2px);
-  box-shadow: 0 12px 28px rgba(30, 104, 150, 0.1);
+  box-shadow: 0 12px 28px rgba(130, 96, 30, 0.1);
 }
 
 .rwx .rwx-choice[aria-pressed="true"] {
-  border-color: #2d83b1;
-  background: linear-gradient(145deg, #edf7fc, #e3f1f8);
-  box-shadow: 0 0 0 3px rgba(57, 143, 189, 0.13);
+  border-color: #a47c25;
+  background: linear-gradient(145deg, #faf4de, #f7eac0);
+  box-shadow: 0 0 0 3px rgba(164, 124, 37, 0.15);
 }
 
 .rwx .rwx-choice__art {
@@ -317,8 +317,8 @@
   height: 62px;
   flex: 0 0 62px;
   border-radius: 17px;
-  background: #e2f0f8;
-  color: var(--rwx-blue-700);
+  background: #f4e8c1;
+  color: #8b6317;
 }
 
 .rwx .rwx-choice__art svg {
@@ -335,12 +335,12 @@
 
 .rwx .rwx-choice__copy strong {
   font-size: calc(17px * var(--student-text-scale, 1));
-  color: #1c557a;
+  color: #684d15;
 }
 
 .rwx .rwx-choice__copy small {
   font-size: calc(12px * var(--student-text-scale, 1));
-  color: #7893a7;
+  color: #6b6046;
 }
 
 .rwx .rwx-radio {
@@ -348,12 +348,12 @@
   width: 20px;
   height: 20px;
   flex: 0 0 20px;
-  border: 1.7px solid #b7cedd;
+  border: 1.7px solid #cbb782;
   border-radius: 50%;
 }
 
 .rwx .rwx-choice[aria-pressed="true"] .rwx-radio {
-  border-color: var(--rwx-blue-700);
+  border-color: #8b6317;
 }
 
 .rwx .rwx-choice[aria-pressed="true"] .rwx-radio::after {
@@ -361,7 +361,7 @@
   position: absolute;
   inset: 4px;
   border-radius: 50%;
-  background: var(--rwx-blue-700);
+  background: #8b6317;
 }
 
 .rwx .rwx-note {
@@ -769,25 +769,25 @@
 }
 
 .rwx .rwx-doc {
-  border: 1px solid #dce8ef;
+  border: 1px solid #e9ddb4;
   border-radius: 13px;
   background: #fff;
   transition: border-color 0.16s, background 0.16s, box-shadow 0.16s;
 }
 
 .rwx .rwx-doc:hover {
-  border-color: #80b9d3;
-  background: #f9fcfe;
+  border-color: #be9b44;
+  background: #fdfaf0;
 }
 
 .rwx .rwx-doc.is-selected {
-  border-color: #398fbd;
-  background: #eff7fb;
-  box-shadow: 0 0 0 2px rgba(57, 143, 189, 0.11);
+  border-color: #a47c25;
+  background: #faf4de;
+  box-shadow: 0 0 0 2px rgba(164, 124, 37, 0.14);
 }
 
 .rwx .rwx-doc:focus-within {
-  outline: 2px solid #72b4d2;
+  outline: 2px solid #9f7828;
   outline-offset: 2px;
 }
 
@@ -807,8 +807,8 @@
   height: 42px;
   flex: 0 0 42px;
   border-radius: 11px;
-  background: #e8f3f9;
-  color: var(--rwx-blue-700);
+  background: #f4e8c1;
+  color: #8b6317;
 }
 
 .rwx .rwx-doc__symbol svg {
@@ -826,12 +826,12 @@
 .rwx .rwx-doc__copy strong {
   font-size: calc(12.5px * var(--student-text-scale, 1));
   line-height: 1.35;
-  color: #245a7a;
+  color: #684d15;
 }
 
 .rwx .rwx-doc__copy small {
   font-size: calc(10.5px * var(--student-text-scale, 1));
-  color: #839bac;
+  color: #6b6046;
 }
 
 .rwx .rwx-doc__check {
@@ -840,7 +840,7 @@
   width: 22px;
   height: 22px;
   flex: 0 0 22px;
-  border: 1px solid #cfdfe8;
+  border: 1px solid #cbb782;
   border-radius: 50%;
   color: transparent;
   font-size: calc(12px * var(--student-text-scale, 1));
@@ -849,8 +849,8 @@
 }
 
 .rwx .rwx-doc.is-selected .rwx-doc__check {
-  background: var(--rwx-blue-700);
-  border-color: var(--rwx-blue-700);
+  background: #8b6317;
+  border-color: #8b6317;
   color: #fff;
 }
 
@@ -885,14 +885,14 @@
 .rwx .rwx-qty-label {
   font-size: calc(11px * var(--student-text-scale, 1));
   font-weight: 800;
-  color: #285a78;
+  color: #684d15;
 }
 
 .rwx .rwx-qty {
   display: flex;
   align-items: center;
   overflow: hidden;
-  border: 1px solid #cfe1ec;
+  border: 1px solid #e1d1a3;
   border-radius: 10px;
   background: #fff;
 }
@@ -903,15 +903,15 @@
   width: 34px;
   height: 34px;
   padding: 0;
-  background: #e8f3f9;
-  color: #216b96;
+  background: #f4e8c1;
+  color: #805c16;
   font-size: calc(17px * var(--student-text-scale, 1));
   font-weight: 700;
   text-align: center;
 }
 
 .rwx .rwx-qty button:hover:not(:disabled) {
-  background: #d8ebf5;
+  background: #eddb9f;
 }
 
 .rwx .rwx-qty button:disabled {
@@ -931,7 +931,7 @@
   margin-left: auto;
   font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 800;
-  color: var(--rwx-blue-800);
+  color: #805c16;
 }
 
 /* ---------- Details ---------- */

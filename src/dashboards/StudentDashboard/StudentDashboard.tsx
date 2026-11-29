@@ -52,6 +52,7 @@ import {
 } from "../../services/documentRequests";
 
 import {
+  dayGroup,
   formatClaimDate,
   formatClaimTime,
   normalizeStatus,
@@ -859,6 +860,7 @@ export default function StudentDashboard({
       <div className="sdx-app">
         <StudentTopbar
           title={t(pageTitle)}
+          splitItemTitle={activePage === "itemReservation" && language === "en"}
           studentName={studentName}
           unreadNotifications={unreadNotifications}
           unreadMessages={unreadMessages}
@@ -974,7 +976,7 @@ export default function StudentDashboard({
                     art="document"
                     eyebrow={t("Registrar")}
                     title={t("Document Request")}
-                    text={t("Certificates, records, and forms—without the long lines.")}
+                    text={t("Request certificates, records, and other school documents.")}
                     action={t("Start request")}
                     onClick={() => go("request")}
                   />
@@ -984,7 +986,7 @@ export default function StudentDashboard({
                     art="bag"
                     eyebrow={t("Campus items")}
                     title={t("Item Reservation")}
-                    text={t("Find and book campus items for when you need them.")}
+                    text={t("Browse university uniforms, PE gear, and ID laces.")}
                     action={t("Browse items")}
                     onClick={() => go("itemReservation")}
                   />
@@ -994,7 +996,7 @@ export default function StudentDashboard({
                     art="ticket"
                     eyebrow={t("Pick-up")}
                     title={t("Claim and Release")}
-                    text={t("Have a claim stub? You're one step closer.")}
+                    text={t("Open your claim stub to see when and where to pick up.")}
                     action={t("Open claim stub")}
                     onClick={() => go("claimStub")}
                   />
@@ -1490,6 +1492,7 @@ function StudentSidebar({
 
 function StudentTopbar({
   title,
+  splitItemTitle,
   studentName,
   unreadNotifications,
   unreadMessages,
@@ -1500,6 +1503,7 @@ function StudentTopbar({
   onNavigate,
 }: {
   title: string;
+  splitItemTitle: boolean;
   studentName: string;
   unreadNotifications: number;
   unreadMessages: number;
@@ -1536,7 +1540,7 @@ function StudentTopbar({
         </button>
 
         <div className="sdx-topbar__title">
-          <strong>{title}</strong>
+          <strong>{splitItemTitle ? <>Item{" "}<span className="sdx-topbar__item-break">Reservation</span></> : title}</strong>
         </div>
       </div>
 
@@ -2603,6 +2607,29 @@ function TransactionRow({
 
 type TxTypeFilter = "ALL" | "DOCUMENT" | "ITEM";
 
+const transactionDateGroups = ["Today", "Yesterday", "This Week", "This Month", "Earlier"] as const;
+
+function groupTransactionHistory(transactions: StudentTransaction[]) {
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const groups = new Map<(typeof transactionDateGroups)[number], StudentTransaction[]>();
+
+  for (const transaction of transactions) {
+    const date = toDate(transaction.createdAt);
+    let label: (typeof transactionDateGroups)[number] = date ? dayGroup(date) : "Earlier";
+    if (label === "Earlier" && date && date >= monthStart) label = "This Month";
+
+    const group = groups.get(label) ?? [];
+    group.push(transaction);
+    groups.set(label, group);
+  }
+
+  return transactionDateGroups.flatMap((label) => {
+    const items = groups.get(label);
+    return items ? [{ label, items }] : [];
+  });
+}
+
 /* Status filters. Each one matches the status badge shown on the row. */
 const TX_STATUS_FILTERS: { key: string; label: string; matches: string[] }[] = [
   { key: "PENDING", label: "Pending", matches: ["PENDING", "DRAFT"] },
@@ -2802,12 +2829,20 @@ function TransactionHistory({
           </div>
         ) : (
           <div className="sdx-activity" data-tour="tx-list">
-            {visible.map((transaction) => (
-              <TransactionRow
-                key={transaction.key}
-                transaction={transaction}
-                onSelect={onSelect}
-              />
+            {groupTransactionHistory(visible).map(({ label, items }) => (
+              <section className="sdx-history__group" key={label}>
+                <h2 className="sdx-nt__day">
+                  <span>{t(label)}</span>
+                  <small>{items.length}</small>
+                </h2>
+                {items.map((transaction) => (
+                  <TransactionRow
+                    key={transaction.key}
+                    transaction={transaction}
+                    onSelect={onSelect}
+                  />
+                ))}
+              </section>
             ))}
           </div>
         )}
@@ -4072,8 +4107,7 @@ function formatRelative(time: number, now: number): string {
   const hours = Math.round(minutes / 60);
   if (hours < 24) return `${hours} hr${hours === 1 ? "" : "s"} ago`;
   const days = Math.round(hours / 24);
-  if (days < 7) return `${days} day${days === 1 ? "" : "s"} ago`;
-  return "";
+  return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
 function formatFilipinoRelative(time: number, now: number): string {
@@ -4081,11 +4115,10 @@ function formatFilipinoRelative(time: number, now: number): string {
   if (minutes < 1) return studentText("fil", "just now");
   if (minutes < 60) return `${minutes} minuto ang nakalipas`;
   if (minutes < 1440) return `${Math.floor(minutes / 60)} oras ang nakalipas`;
-  if (minutes < 10080) return `${Math.floor(minutes / 1440)} araw ang nakalipas`;
-  return "";
+  return `${Math.floor(minutes / 1440)} araw ang nakalipas`;
 }
 
-/** "Updated 5 min ago · Nov 27, 1:36 AM" — refreshes every minute. */
+/** Refresh the relative update time every minute. */
 function LastUpdated({ time }: { time: number }) {
   const { language, t } = useStudentTranslation();
   const [now, setNow] = useState(() => Date.now());
@@ -4096,21 +4129,14 @@ function LastUpdated({ time }: { time: number }) {
   }, []);
 
   const date = new Date(time);
-  const locale = studentLocale(language);
-  const exact = date.toLocaleString(locale, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
   const relative = language === "fil" ? formatFilipinoRelative(time, now) : formatRelative(time, now);
 
   return (
     <p className="sdx-tl__updated">
       <span className="sdx-tl__updated-dot" aria-hidden="true" />
       {t("Updated")}{" "}
-      <time dateTime={date.toISOString()} title={date.toLocaleString(locale)}>
-        {relative ? `${relative} · ${exact}` : exact}
+      <time dateTime={date.toISOString()}>
+        {relative}
       </time>
     </p>
   );

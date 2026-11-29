@@ -469,7 +469,7 @@ body.sdx-body {
   place-items: center;
   border: 2px solid #fff;
   border-radius: 10px;
-  background: #f0e4bd;
+  background: #e7cd83;
   color: var(--sdx-forest);
   font-size: calc(9.5px * var(--student-text-scale, 1));
   font-weight: 850;
@@ -1639,7 +1639,9 @@ body.sdx-body {
   margin: 6px 0 0;
   font-size: calc(11.5px * var(--student-text-scale, 1));
   line-height: 1.5;
-  color: var(--svc-text);
+  color: var(--svc-title);
+  font-weight: 640;
+  text-shadow: 0 1px 2px var(--svc-bg-from), 0 0 6px var(--svc-bg-from);
 }
 
 .sdx .sdx-service__chip {
@@ -1746,6 +1748,10 @@ body.sdx-body {
 
 .sdx .sdx-activity {
   margin-bottom: 16px;
+}
+
+.sdx .sdx-history__group + .sdx-history__group {
+  margin-top: 24px;
 }
 
 .sdx .sdx-event {
@@ -2541,6 +2547,9 @@ body.sdx-body {
 }
 
 @media (max-width: 600px) {
+  .sdx .sdx-topbar__item-break {
+    display: block;
+  }
   .sdx .sdx-topbar__title small {
     font-size: calc(8px * var(--student-text-scale, 1));
   }

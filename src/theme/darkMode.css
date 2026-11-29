@@ -138,19 +138,24 @@ html.cs-dark .sdx .sdx-service strong {
 }
 
 html.cs-dark .sdx .sdx-service__description {
-  color: var(--svc-text);
+  color: var(--svc-title);
+}
+
+html.cs-dark .sdx .sdx-avatar {
+  border-color: #557d73;
+  background: #24413d;
 }
 
 /* User Guide topic buttons. */
 html.cs-dark .ugx .ugx-topic {
-  border-color: #3c7a60;
-  background: #19382e;
+  border-color: #355a50;
+  background: #162e29;
   color: #e9f7ef;
 }
 
 html.cs-dark .ugx .ugx-topic:hover {
-  border-color: var(--sdx-leaf);
-  background: #21463a;
+  border-color: #53776c;
+  background: #1c3932;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
 }
 
@@ -159,13 +164,69 @@ html.cs-dark .ugx .ugx-topic small {
 }
 
 html.cs-dark .ugx :is(.ugx-topic__icon, .ugx-topic__go) {
-  background: #254a3a;
-  color: var(--sdx-leaf);
+  background: #244138;
+  color: #9abeb0;
 }
 
 html.cs-dark .ugx .ugx-topic:focus-visible {
-  outline: 2px solid var(--sdx-leaf);
+  outline: 2px solid #9abeb0;
   outline-offset: 3px;
+}
+
+/* Yellow selection colors for the student document request cards. */
+html.cs-dark .sdx .rwx :is(.rwx-choice, .rwx-doc) {
+  border-color: #665633;
+  background: #28251e;
+}
+
+html.cs-dark .sdx .rwx :is(.rwx-choice, .rwx-doc):hover {
+  border-color: #a28a52;
+  background: #322b20;
+}
+
+html.cs-dark .sdx .rwx :is(.rwx-choice[aria-pressed="true"], .rwx-doc.is-selected) {
+  border-color: #c7a752;
+  background: #3d3220;
+  box-shadow: 0 0 0 2px #5b4826;
+}
+
+html.cs-dark .sdx .rwx :is(.rwx-choice__copy, .rwx-doc__copy) strong {
+  color: #f4e5b8;
+}
+
+html.cs-dark .sdx .rwx :is(.rwx-choice__copy, .rwx-doc__copy) small {
+  color: #cabc9f;
+}
+
+html.cs-dark .sdx .rwx :is(.rwx-choice__art, .rwx-doc__symbol, .rwx-qty button) {
+  background: #504026;
+  color: #ecd08b;
+}
+
+html.cs-dark .sdx .rwx :is(.rwx-radio, .rwx-doc__check, .rwx-qty) {
+  border-color: #8d7646;
+}
+
+html.cs-dark .sdx .rwx .rwx-qty {
+  background: #28251e;
+}
+
+html.cs-dark .sdx .rwx :is(.rwx-choice[aria-pressed="true"] .rwx-radio, .rwx-doc.is-selected .rwx-doc__check) {
+  border-color: #e4c578;
+}
+
+html.cs-dark .sdx .rwx .rwx-choice[aria-pressed="true"] .rwx-radio::after,
+html.cs-dark .sdx .rwx .rwx-doc.is-selected .rwx-doc__check {
+  background: #e4c578;
+  color: #2d2211;
+}
+
+html.cs-dark .sdx .rwx :is(.rwx-qty-label, .rwx-qty-subtotal) {
+  color: #ecd08b;
+}
+
+html.cs-dark .sdx .rwx .rwx-qty button:hover:not(:disabled) {
+  background: #69522e;
 }
 
 /* Item Reservation reminder card: a card surface, not the page colour. */

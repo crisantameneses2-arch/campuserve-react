@@ -1933,25 +1933,50 @@
 /* Phone: the whole item page fits the visible screen — no page scroll.
    The details column scrolls on its own only if it ever has to. */
 @media (max-width: 900px) {
-  .sdx:has(.irx--item-view) .sdx-content {
+  .sdx:has(.irx--item-view) {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
     overflow: hidden;
   }
 
-  /* Card = exactly the space under "All items". The details keep
-     their natural height and the photo takes whatever is left. */
+  .sdx:has(.irx--item-view) :is(.sdx-app, .sdx-content, .sdx-subpage, .irx--item-view) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .sdx:has(.irx--item-view) .sdx-topbar,
+  .irx.irx--item-view .irx-topline {
+    flex-shrink: 0;
+  }
+
+  .sdx:has(.irx--item-view) .sdx-content {
+    overflow: hidden;
+    width: 100%;
+    padding-block: 0;
+  }
+
+  .irx.irx--item-view .irx-topline {
+    margin-block: 4px;
+  }
+
   .irx.irx--item-view .irx-detail {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    height: calc(100vh - 71px - 24px - 38px);
-    height: calc(100dvh - 71px - 24px - 38px);
+    height: auto;
+    min-height: 0;
     max-height: none;
     overflow: hidden;
   }
 
   .irx.irx--item-view .irx-hero {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     height: auto;
-    min-height: 110px;
+    min-height: 0;
   }
 
   .irx.irx--item-view .irx-info {
@@ -1959,6 +1984,7 @@
     min-height: 0;
     max-height: 72%;
     overflow-y: auto;
+    overscroll-behavior-y: contain;
   }
 
   .irx.irx--item-view .irx-info h2,
