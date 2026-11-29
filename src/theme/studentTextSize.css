@@ -1,0 +1,67 @@
+[data-student-text-size="large"] {
+  --student-text-scale: 1.25;
+}
+
+[data-student-text-size="extra-large"] {
+  --student-text-scale: 1.5;
+}
+
+/* Give larger text room to wrap without scaling icons or artwork. */
+.sdx[data-student-text-size]:not([data-student-text-size="standard"]) {
+  overflow-wrap: anywhere;
+}
+
+.sdx[data-student-text-size]:not([data-student-text-size="standard"]) .sdx-topbar {
+  height: auto;
+  min-height: 61px;
+  padding-block: 8px;
+}
+
+.sdx[data-student-text-size]:not([data-student-text-size="standard"]) .sdx-topbar__title strong {
+  display: block;
+  white-space: normal;
+}
+
+.sdx[data-student-text-size]:not([data-student-text-size="standard"]) .sdx-service {
+  height: auto;
+  min-height: 178px;
+}
+
+.sdx[data-student-text-size]:not([data-student-text-size="standard"]) .sdx-service--sun {
+  min-height: 120px;
+}
+
+.sdx[data-student-text-size]:not([data-student-text-size="standard"]) .sdx-service__chip {
+  white-space: normal;
+}
+
+.sdx[data-student-text-size]:not([data-student-text-size="standard"]) .sdx-service__description {
+  margin-bottom: 8px;
+}
+
+.sdx[data-student-text-size]:not([data-student-text-size="standard"]) .irx .irx-card__open {
+  display: block;
+  overflow: visible;
+}
+
+.sdx[data-student-text-size]:not([data-student-text-size="standard"]) .sgd-card {
+  max-height: 85dvh;
+  overflow-y: auto;
+}
+
+@media (max-width: 800px) {
+  .sdx[data-student-text-size]:not([data-student-text-size="standard"]) .sdx-topbar {
+    min-height: 71px;
+  }
+}
+
+@media (max-width: 600px) {
+  .sdx[data-student-text-size]:not([data-student-text-size="standard"]) .account-settings-option,
+  .sdx[data-student-text-size]:not([data-student-text-size="standard"]) .sdx-box-head {
+    flex-wrap: wrap;
+  }
+
+  .sdx[data-student-text-size]:not([data-student-text-size="standard"]) .sdx-services {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

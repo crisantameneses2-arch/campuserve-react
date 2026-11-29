@@ -11,14 +11,14 @@
 
 .help-center-eyebrow {
   color: #64748b;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 700;
   letter-spacing: 1px;
 }
 
 .help-center-header h1 {
   margin: 8px 0;
-  font-size: 28px;
+  font-size: calc(28px * var(--student-text-scale, 1));
   font-weight: 700;
 }
 
@@ -34,7 +34,7 @@
 
 .help-center-section h2 {
   margin-bottom: 6px;
-  font-size: 20px;
+  font-size: calc(20px * var(--student-text-scale, 1));
 }
 
 .help-center-subtitle {
@@ -107,7 +107,7 @@
   background: none;
   color: #1f2937;
   font: inherit;
-  font-size: 15px;
+  font-size: calc(15px * var(--student-text-scale, 1));
   font-weight: 600;
   line-height: 1.4;
   text-align: left;
@@ -129,7 +129,7 @@
   border-radius: 10px;
   background: #f1f5f9;
   color: #64748b;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   transition: background 0.25s ease, color 0.25s ease;
@@ -207,7 +207,7 @@
   margin: 0;
   padding: 0 22px 18px 64px;
   color: #556677;
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
   line-height: 1.7;
   opacity: 0;
   transform: translateY(-6px);
@@ -283,7 +283,7 @@
   margin: 0 0 6px;
   /* same pairing as the dashboard welcome: headline font,
      Karla italic line underneath */
-  font-size: 26px;
+  font-size: calc(26px * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: -0.04em;
   line-height: 1.15;
@@ -294,7 +294,7 @@
   margin: 0;
   font-family: var(--sdx-font-body, "Karla", "Segoe UI", system-ui, sans-serif);
   font-style: italic;
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
   line-height: 1.55;
   color: #557085;
 }
@@ -335,11 +335,11 @@
   }
 
   .help-center-section .help-center-hero h2 {
-    font-size: 19px;
+    font-size: calc(19px * var(--student-text-scale, 1));
   }
 
   .help-center-hero .help-center-subtitle {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--student-text-scale, 1));
   }
 
   .help-center-owl {
@@ -349,18 +349,18 @@
   .help-center-faq-question {
     gap: 10px;
     padding: 14px 14px;
-    font-size: 14px;
+    font-size: calc(14px * var(--student-text-scale, 1));
   }
 
   .help-center-faq-number {
     width: 28px;
     height: 28px;
-    font-size: 11px;
+    font-size: calc(11px * var(--student-text-scale, 1));
   }
 
   .help-center-faq-panel p {
     padding: 0 16px 16px 52px;
-    font-size: 13.5px;
+    font-size: calc(13.5px * var(--student-text-scale, 1));
   }
 }
 

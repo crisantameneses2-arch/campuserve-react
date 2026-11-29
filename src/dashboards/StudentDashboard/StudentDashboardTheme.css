@@ -54,7 +54,7 @@ body.sdx-body {
   color: var(--sdx-forest);
   font-family: var(--sdx-font-body);
   font-synthesis: none;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   line-height: 1.5;
   text-align: left;
 }
@@ -154,7 +154,7 @@ body.sdx-body {
 
 .sdx .sdx-brand__text strong {
   display: block;
-  font-size: 23px;
+  font-size: calc(23px * var(--student-text-scale, 1));
   font-weight: 850;
   line-height: 1;
   letter-spacing: -1.1px;
@@ -164,7 +164,7 @@ body.sdx-body {
 .sdx .sdx-brand__text small {
   display: block;
   margin-top: 6px;
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
   font-weight: 770;
   letter-spacing: 1.45px;
   color: #7f93a6;
@@ -185,7 +185,7 @@ body.sdx-body {
 
 .sdx .sdx-kicker {
   margin: 14px 17px 9px;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: 1.8px;
   color: #879c8c;
@@ -202,7 +202,7 @@ body.sdx-body {
   border: 1px solid transparent;
   border-radius: 12px;
   color: #536e5a;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--student-text-scale, 1));
   font-weight: 700;
   transition: color 0.2s, background 0.2s, transform 0.2s;
 }
@@ -278,7 +278,7 @@ body.sdx-body {
 .sdx .sdx-side-foot strong {
   display: block;
   font-family: var(--sdx-font-display);
-  font-size: 20px;
+  font-size: calc(20px * var(--student-text-scale, 1));
   font-style: normal;
   font-weight: 400;
   line-height: 1.08;
@@ -287,13 +287,13 @@ body.sdx-body {
 
 .sdx .sdx-side-foot p {
   margin: 10px 0;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   line-height: 1.5;
   color: #d7ebdd;
 }
 
 .sdx .sdx-side-foot small {
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: 1.5px;
   color: #a8dcc7;
@@ -345,7 +345,7 @@ body.sdx-body {
   white-space: nowrap;
   text-overflow: ellipsis;
   margin-bottom: 5px;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: 1.5px;
   color: #7f93a6;
@@ -356,7 +356,7 @@ body.sdx-body {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 22px;
+  font-size: calc(22px * var(--student-text-scale, 1));
   font-weight: 830;
   letter-spacing: -0.65px;
   line-height: 1.15;
@@ -433,7 +433,7 @@ body.sdx-body {
 }
 
 .sdx .sdx-top-actions__school {
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 830;
   letter-spacing: 1.3px;
   color: #81978a;
@@ -471,7 +471,7 @@ body.sdx-body {
   border-radius: 10px;
   background: #f0e4bd;
   color: var(--sdx-forest);
-  font-size: 9.5px;
+  font-size: calc(9.5px * var(--student-text-scale, 1));
   font-weight: 850;
   line-height: 1;
 }
@@ -517,7 +517,7 @@ body.sdx-body {
   border: 1px solid #c8e4d9;
   background: linear-gradient(135deg, #dceaf6, #dceff8);
   color: var(--sdx-forest);
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 850;
 }
 
@@ -531,13 +531,13 @@ body.sdx-body {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   color: var(--sdx-forest);
 }
 
 .sdx .sdx-account__copy small {
   display: block;
-  font-size: 9.5px;
+  font-size: calc(9.5px * var(--student-text-scale, 1));
   color: #809586;
 }
 
@@ -553,7 +553,7 @@ body.sdx-body {
 
 .sdx .sdx-tag {
   display: block;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 850;
   letter-spacing: 1.45px;
   color: #78917f;
@@ -601,14 +601,14 @@ body.sdx-body {
 }
 
 .sdx .sdx-invite__body strong {
-  font-size: 18px;
+  font-size: calc(18px * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: -0.3px;
   color: var(--sdx-forest);
 }
 
 .sdx .sdx-invite__body small {
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   color: #5a7890;
 }
 
@@ -618,7 +618,7 @@ body.sdx-body {
   border-radius: 11px;
   background: linear-gradient(125deg, var(--sdx-blue-deep), var(--sdx-blue));
   color: #fff;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   font-weight: 800;
   white-space: nowrap;
   box-shadow: 0 7px 16px rgba(30, 104, 150, 0.15);
@@ -680,7 +680,7 @@ body.sdx-body {
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 850;
   letter-spacing: 1.85px;
   color: #d7f0e4;
@@ -703,7 +703,7 @@ body.sdx-body {
 .sdx .sdx-track__head h1 {
   margin: 9px 0 7px;
   font-family: var(--sdx-font-display);
-  font-size: clamp(25px, 2.8vw, 33px);
+  font-size: calc(clamp(25px, 2.8vw, 33px) * var(--student-text-scale, 1));
   font-weight: 400;
   line-height: 1.13;
   letter-spacing: 0.01em;
@@ -720,7 +720,7 @@ body.sdx-body {
 
 .sdx .sdx-track__head p {
   margin: 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   line-height: 1.5;
   color: #d6e9df;
 }
@@ -765,7 +765,7 @@ body.sdx-body {
 }
 
 .sdx .sdx-box-head strong {
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 820;
   color: var(--sdx-forest);
 }
@@ -776,7 +776,7 @@ body.sdx-body {
   border-radius: 99px;
   background: #e5f3e9;
   color: var(--sdx-green);
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 700;
   white-space: nowrap;
 }
@@ -855,7 +855,7 @@ body.sdx-body {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: 1.15px;
   color: #718c79;
@@ -872,7 +872,7 @@ body.sdx-body {
 .sdx .sdx-title-line h3 {
   min-width: 0;
   margin: 0;
-  font-size: 18px;
+  font-size: calc(18px * var(--student-text-scale, 1));
   font-weight: 830;
   line-height: 1.25;
   letter-spacing: -0.5px;
@@ -882,7 +882,7 @@ body.sdx-body {
 
 .sdx .sdx-doc-row p {
   margin: 0;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   line-height: 1.6;
   color: #6c8296;
 }
@@ -943,7 +943,7 @@ body.sdx-body {
   gap: 8px;
   min-height: 32px;
   margin-top: 4px;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   color: #7e9585;
 }
 
@@ -962,7 +962,7 @@ body.sdx-body {
   border-radius: 10px;
   background: #fcfffc;
   color: var(--sdx-green);
-  font-size: 15px;
+  font-size: calc(15px * var(--student-text-scale, 1));
   transition: background 0.18s;
 }
 
@@ -1005,13 +1005,13 @@ body.sdx-body {
 
 .sdx .sdx-track-empty strong {
   display: block;
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
   color: var(--sdx-forest);
 }
 
 .sdx .sdx-track-empty p {
   margin: 4px 0 12px;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   line-height: 1.55;
   color: #6c8296;
 }
@@ -1032,7 +1032,7 @@ body.sdx-body {
 
 .sdx .sdx-track--compact .sdx-track__eyebrow h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: calc(15px * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: -0.2px;
   color: #fbfff8;
@@ -1052,12 +1052,12 @@ body.sdx-body {
 }
 
 .sdx .sdx-track--compact .sdx-box-head strong {
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
 }
 
 .sdx .sdx-track--compact .sdx-box-head span {
   padding: 3px 8px;
-  font-size: 9.5px;
+  font-size: calc(9.5px * var(--student-text-scale, 1));
 }
 
 .sdx .sdx-track--compact .sdx-track-empty {
@@ -1087,7 +1087,7 @@ body.sdx-body {
 }
 
 .sdx .sdx-tl__tab .sdx-row-eyebrow {
-  font-size: 8.5px;
+  font-size: calc(8.5px * var(--student-text-scale, 1));
 }
 
 .sdx .sdx-tl__tab h3 {
@@ -1095,7 +1095,7 @@ body.sdx-body {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 820;
   letter-spacing: -0.2px;
   color: var(--sdx-forest);
@@ -1107,7 +1107,7 @@ body.sdx-body {
   border: 1.5px solid #dfe9e1;
   border-radius: 8px;
   background: #fff;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--student-text-scale, 1));
   font-weight: 850;
   color: var(--sdx-forest);
 }
@@ -1130,7 +1130,7 @@ body.sdx-body {
 }
 
 .sdx .sdx-tl__side small {
-  font-size: 9.5px;
+  font-size: calc(9.5px * var(--student-text-scale, 1));
   font-weight: 650;
   line-height: 1.2;
   text-align: center;
@@ -1171,7 +1171,7 @@ body.sdx-body {
 }
 
 .sdx .sdx-tl__now strong {
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
   font-weight: 850;
   letter-spacing: -0.3px;
   color: var(--sdx-forest);
@@ -1205,7 +1205,7 @@ body.sdx-body {
   justify-content: center;
   gap: 4px 10px;
   margin: 6px 0 0;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--student-text-scale, 1));
   color: #4c705a;
 }
 
@@ -1225,7 +1225,7 @@ body.sdx-body {
   width: 26px;
   height: 26px;
   border-radius: 8px;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
 }
 
 
@@ -1486,7 +1486,7 @@ body.sdx-body {
 .sdx .sdx-heading h2 {
   margin: 7px 0;
   font-family: var(--sdx-font-display);
-  font-size: clamp(24px, 2.35vw, 31px);
+  font-size: calc(clamp(24px, 2.35vw, 31px) * var(--student-text-scale, 1));
   font-weight: 400;
   line-height: 1.2;
   letter-spacing: 0.01em;
@@ -1495,7 +1495,7 @@ body.sdx-body {
 
 .sdx .sdx-heading p {
   margin: 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   color: #718477;
 }
 
@@ -1618,7 +1618,7 @@ body.sdx-body {
 }
 
 .sdx .sdx-service__eyebrow {
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--student-text-scale, 1));
   font-weight: 700;
   letter-spacing: 0.3px;
   color: var(--svc-accent);
@@ -1627,7 +1627,7 @@ body.sdx-body {
 .sdx .sdx-service strong {
   margin-top: 3px;
   font-family: var(--sdx-font-display);
-  font-size: 19px;
+  font-size: calc(19px * var(--student-text-scale, 1));
   font-weight: 840;
   line-height: 1.15;
   letter-spacing: -0.5px;
@@ -1637,7 +1637,7 @@ body.sdx-body {
 .sdx .sdx-service__description {
   max-width: 54%;
   margin: 6px 0 0;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   line-height: 1.5;
   color: var(--svc-text);
 }
@@ -1651,7 +1651,7 @@ body.sdx-body {
   border-radius: 999px;
   background: var(--svc-accent);
   color: var(--svc-chip-text);
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   font-weight: 800;
   white-space: nowrap;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
@@ -1728,7 +1728,7 @@ body.sdx-body {
 
 .sdx .sdx-compact h3 {
   margin: 8px 0 12px;
-  font-size: 20px;
+  font-size: calc(20px * var(--student-text-scale, 1));
   font-weight: 780;
   --sdx-heading-letter-spacing: 0.09em;
   color: var(--sdx-forest);
@@ -1740,7 +1740,7 @@ body.sdx-body {
 
 .sdx .sdx-panel-note {
   margin: 0 0 10px;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   color: #7f93a6;
 }
 
@@ -1776,13 +1776,13 @@ body.sdx-body {
 
 .sdx .sdx-date-box strong {
   display: block;
-  font-size: 17px;
+  font-size: calc(17px * var(--student-text-scale, 1));
   line-height: 1.1;
 }
 
 .sdx .sdx-date-box small {
   display: block;
-  font-size: 8px;
+  font-size: calc(8px * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: 1px;
 }
@@ -1801,7 +1801,7 @@ body.sdx-body {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   color: #1f4462;
   transition: color 0.15s;
 }
@@ -1811,7 +1811,7 @@ body.sdx-body {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--student-text-scale, 1));
   color: #92a396;
 }
 
@@ -1844,7 +1844,7 @@ body.sdx-body {
 }
 
 .sdx .sdx-tx-row__date {
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--student-text-scale, 1));
   color: #7f93a6;
   white-space: nowrap;
 }
@@ -1857,7 +1857,7 @@ body.sdx-body {
   flex-shrink: 0;
   padding: 5px 9px;
   border-radius: 30px;
-  font-size: 9.5px;
+  font-size: calc(9.5px * var(--student-text-scale, 1));
   font-weight: 850;
   line-height: 1.2;
   white-space: nowrap;
@@ -1885,7 +1885,7 @@ body.sdx-body {
 
 .sdx .sdx-badge--large {
   padding: 7px 12px;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
 }
 
 /* ---------- Empty / loading ---------- */
@@ -1910,14 +1910,14 @@ body.sdx-body {
 
 .sdx .sdx-empty strong {
   display: block;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--student-text-scale, 1));
   color: var(--sdx-forest);
 }
 
 .sdx .sdx-empty small {
   display: block;
   margin-top: 3px;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   color: #7f93a6;
 }
 
@@ -1926,7 +1926,7 @@ body.sdx-body {
   align-items: center;
   gap: 10px;
   padding: 18px 0;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   color: #6c8296;
 }
 
@@ -1962,7 +1962,7 @@ body.sdx-body {
   border-radius: 10px;
   background: #f0f7fa;
   color: var(--sdx-blue-deep);
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   font-weight: 800;
   transition: background 0.18s;
 }
@@ -1978,7 +1978,7 @@ body.sdx-body {
 .sdx .sdx-page-head h1 {
   margin: 9px 0 6px;
   font-family: var(--sdx-font-display);
-  font-size: clamp(28px, 3vw, 36px);
+  font-size: calc(clamp(28px, 3vw, 36px) * var(--student-text-scale, 1));
   font-weight: 400;
   line-height: 1.15;
   letter-spacing: 0.01em;
@@ -1987,7 +1987,7 @@ body.sdx-body {
 
 .sdx .sdx-page-head p {
   margin: 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   line-height: 1.65;
   color: #6e8374;
 }
@@ -2040,7 +2040,7 @@ body.sdx-body {
   border-radius: 9px;
   background: transparent;
   color: var(--sdx-muted);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--student-text-scale, 1));
   font-weight: 750;
   cursor: pointer;
   transition: background 0.18s, color 0.18s, box-shadow 0.18s;
@@ -2052,7 +2052,7 @@ body.sdx-body {
   border-radius: 20px;
   background: #d6e5f0;
   color: var(--sdx-green);
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--student-text-scale, 1));
   font-weight: 800;
   text-align: center;
 }
@@ -2077,7 +2077,7 @@ body.sdx-body {
   border-radius: 10px;
   background: #fff;
   color: var(--sdx-green);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--student-text-scale, 1));
   font-weight: 800;
   cursor: pointer;
   transition: background 0.18s, border-color 0.18s;
@@ -2111,7 +2111,7 @@ body.sdx-body {
   margin: 0 0 12px;
   color: var(--sdx-forest);
   font-family: var(--sdx-font-display);
-  font-size: 19px;
+  font-size: calc(19px * var(--student-text-scale, 1));
   font-weight: 400;
 }
 
@@ -2130,7 +2130,7 @@ body.sdx-body {
   background: #eaf2f8;
   color: var(--sdx-muted);
   font-family: var(--sdx-font-body);
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--student-text-scale, 1));
   font-weight: 800;
 }
 
@@ -2222,7 +2222,7 @@ body.sdx-body {
 
 .sdx .sdx-nt__head strong {
   color: #3a5266;
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--student-text-scale, 1));
   font-weight: 700;
 }
 
@@ -2233,13 +2233,13 @@ body.sdx-body {
 
 .sdx .sdx-nt__head small {
   color: #8aa0b1;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--student-text-scale, 1));
   font-weight: 600;
 }
 
 .sdx .sdx-nt__text {
   color: #5d7488;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   line-height: 1.55;
   white-space: nowrap;
   overflow: hidden;
@@ -2296,12 +2296,12 @@ body.sdx-body {
 .sdx .sdx-nt__empty strong {
   margin-top: 6px;
   color: var(--sdx-forest);
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
 }
 
 .sdx .sdx-nt__empty span {
   color: var(--sdx-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
 }
 
 @media (max-width: 560px) {
@@ -2367,7 +2367,7 @@ body.sdx-body {
 
 .sdx .sdx-modal__header h2 {
   margin: 6px 0 0;
-  font-size: 23px;
+  font-size: calc(23px * var(--student-text-scale, 1));
   color: var(--sdx-forest);
 }
 
@@ -2380,7 +2380,7 @@ body.sdx-body {
   border-radius: 50%;
   background: #fff;
   color: #2f5878;
-  font-size: 22px;
+  font-size: calc(22px * var(--student-text-scale, 1));
   line-height: 1;
 }
 
@@ -2411,7 +2411,7 @@ body.sdx-body {
 
   .sdx .sdx-link {
     gap: 9px;
-    font-size: 11.8px;
+    font-size: calc(11.8px * var(--student-text-scale, 1));
   }
 
   .sdx .sdx-account__copy {
@@ -2425,7 +2425,7 @@ body.sdx-body {
   }
 
   .sdx .sdx-service strong {
-    font-size: 17px;
+    font-size: calc(17px * var(--student-text-scale, 1));
   }
 
   .sdx .sdx-service__description {
@@ -2447,12 +2447,12 @@ body.sdx-body {
   }
 
   .sdx .sdx-service strong {
-    font-size: 15.5px;
+    font-size: calc(15.5px * var(--student-text-scale, 1));
   }
 
   .sdx .sdx-service__chip {
     padding: 5px 10px;
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--student-text-scale, 1));
   }
 
   .sdx .sdx-service__art {
@@ -2542,7 +2542,7 @@ body.sdx-body {
 
 @media (max-width: 600px) {
   .sdx .sdx-topbar__title small {
-    font-size: 8px;
+    font-size: calc(8px * var(--student-text-scale, 1));
   }
 
   /* Phone header: one size for every page, never cut off.
@@ -2571,7 +2571,7 @@ body.sdx-body {
     overflow-wrap: normal;
     word-break: normal;
     hyphens: none;
-    font-size: 15px;
+    font-size: calc(15px * var(--student-text-scale, 1));
     letter-spacing: -0.3px;
     line-height: 1.15;
   }
@@ -2614,7 +2614,7 @@ body.sdx-body {
   }
 
   .sdx .sdx-track__head h1 {
-    font-size: 26px;
+    font-size: calc(26px * var(--student-text-scale, 1));
   }
 
   .sdx .sdx-services {
@@ -2640,12 +2640,12 @@ body.sdx-body {
   }
 
   .sdx .sdx-service strong {
-    font-size: 16px;
+    font-size: calc(16px * var(--student-text-scale, 1));
   }
 
   .sdx .sdx-service__description {
     margin-bottom: 8px;
-    font-size: 11px;
+    font-size: calc(11px * var(--student-text-scale, 1));
   }
 
   .sdx .sdx-service--sun .sdx-service__description {
@@ -2655,7 +2655,7 @@ body.sdx-body {
 
   .sdx .sdx-service__chip {
     padding: 5px 10px;
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--student-text-scale, 1));
   }
 
   .sdx .sdx-compact,
@@ -2760,7 +2760,7 @@ body.sdx-body {
 .sdx .sdx-welcome h2 {
   margin: 0 0 6px;
   font-family: var(--sdx-font-display);
-  font-size: 24px;
+  font-size: calc(24px * var(--student-text-scale, 1));
   font-weight: 400;
   letter-spacing: 0.01em;
   line-height: 1.15;
@@ -2772,7 +2772,7 @@ body.sdx-body {
   font-family: var(--sdx-font-body);
   font-style: italic;
   font-weight: 400;
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--student-text-scale, 1));
   line-height: 1.55;
   color: #557085;
 }
@@ -2792,7 +2792,7 @@ body.sdx-body {
   }
 
   .sdx .sdx-welcome p {
-    font-size: clamp(11.5px, 1.15vw, 13.5px);
+    font-size: calc(clamp(11.5px, 1.15vw, 13.5px) * var(--student-text-scale, 1));
   }
 }
 
@@ -2808,11 +2808,11 @@ body.sdx-body {
 
   .sdx .sdx-welcome h2 {
     margin-bottom: 4px;
-    font-size: 17px;
+    font-size: calc(17px * var(--student-text-scale, 1));
   }
 
   .sdx .sdx-welcome p {
-    font-size: 11.5px;
+    font-size: calc(11.5px * var(--student-text-scale, 1));
     line-height: 1.45;
   }
 }
@@ -2921,7 +2921,7 @@ body.sdx-body {
   background: #fff;
   color: #5e7466;
   font: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 750;
   white-space: nowrap;
   cursor: pointer;
@@ -2942,7 +2942,7 @@ body.sdx-body {
 
 /* Small count after each status; hidden when there are none. */
 .sdx .sdx-txf__count {
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   font-weight: 800;
   color: #7f97aa;
 }
@@ -2977,12 +2977,12 @@ body.sdx-body {
   padding: 34px 12px;
   text-align: center;
   color: #6f879b;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
 }
 
 .sdx .sdx-txf__empty strong {
   color: var(--sdx-forest);
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
 }
 
 .sdx .sdx-txf__empty button {
@@ -2992,7 +2992,7 @@ body.sdx-body {
   background: #fff;
   color: var(--sdx-blue-deep);
   font: inherit;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--student-text-scale, 1));
   font-weight: 800;
   cursor: pointer;
 }
@@ -3099,7 +3099,7 @@ body.sdx-body:has(.sdx--messages),
   justify-content: center;
   gap: 6px;
   margin: 6px 0 0;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   font-weight: 600;
   color: #6f8b7a;
   text-align: center;

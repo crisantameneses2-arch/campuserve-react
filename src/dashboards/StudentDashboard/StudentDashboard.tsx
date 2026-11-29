@@ -60,6 +60,8 @@ import {
 } from "../../utils/format";
 
 import "../../theme/studentFonts.css";
+import "../../theme/studentTextSize.css";
+import { readStudentTextSize, saveStudentTextSize, scaledStudentFont, type StudentTextSize } from "../../theme/studentTextSize";
 import "./StudentDashboard.css";
 import "./StudentDashboardTheme.css";
 import AccountSettings from "../../pages/student/AccountSettings";
@@ -157,6 +159,12 @@ export default function StudentDashboard({
   const [activePage, setActivePage] =
     useState<DashboardPage>("dashboard");
   const [language, setStudentLanguage] = useState(readStudentLanguage);
+  const [textSize, setTextSize] = useState(readStudentTextSize);
+
+  function changeTextSize(next: StudentTextSize) {
+    setTextSize(next);
+    saveStudentTextSize(next);
+  }
   const t = (english: string) => studentText(language, english);
 
   function changeStudentLanguage(next: StudentLanguage) {
@@ -827,6 +835,7 @@ export default function StudentDashboard({
     <StudentLanguageContext.Provider value={language}>
     <div
       lang={language}
+      data-student-text-size={textSize}
       className={`sdx ${menuOpen ? "sdx--menu-open" : ""} ${fullView ? "sdx--full" : ""} ${activePage === "messages" ? "sdx--messages" : ""}`}
     >
       <StudentSidebar
@@ -1175,6 +1184,8 @@ export default function StudentDashboard({
                   studentId={studentId}
                   studentLanguage={language}
                   onStudentLanguageChange={changeStudentLanguage}
+                  textSize={textSize}
+                  onTextSizeChange={changeTextSize}
                 />
               )}
             </div>
@@ -2920,7 +2931,7 @@ function TransactionDetailsModal({
       <div style={{ minWidth: 0 }}>
         <div
           style={{
-            fontSize: "12px",
+            fontSize: scaledStudentFont(12),
             color: "#7a9282",
             marginBottom: "5px",
           }}
@@ -2930,7 +2941,7 @@ function TransactionDetailsModal({
 
         <div
           style={{
-            fontSize: "14px",
+            fontSize: scaledStudentFont(14),
             fontWeight: 600,
             overflowWrap: "anywhere",
           }}
@@ -2982,7 +2993,7 @@ function TransactionDetailsModal({
             <div
               style={{
                 color: "#6f8b7a",
-                fontSize: "11px",
+                fontSize: scaledStudentFont(11),
                 fontWeight: 700,
                 letterSpacing: "1px",
               }}
@@ -2992,12 +3003,12 @@ function TransactionDetailsModal({
 
             <h2
               id="transaction-details-title"
-              style={{ margin: "6px 0", fontSize: "22px" }}
+              style={{ margin: "6px 0", fontSize: scaledStudentFont(22) }}
             >
               {t("Transaction Details")}
             </h2>
 
-            <div style={{ color: "#6f8b7a", fontSize: "13px" }}>
+            <div style={{ color: "#6f8b7a", fontSize: scaledStudentFont(13) }}>
               {t("Transaction ID:")}{" "} {transaction.id}
             </div>
           </div>
@@ -3013,7 +3024,7 @@ function TransactionDetailsModal({
               borderRadius: "50%",
               width: "36px",
               height: "36px",
-              fontSize: "23px",
+              fontSize: scaledStudentFont(23),
               cursor: "pointer",
               flexShrink: 0,
               display: "flex",
@@ -3052,7 +3063,7 @@ function TransactionDetailsModal({
                 color: "#1e6896",
                 borderRadius: "10px",
                 padding: "8px 14px",
-                fontSize: "13px",
+                fontSize: scaledStudentFont(13),
                 fontWeight: 700,
                 cursor: "pointer",
               }}
@@ -3074,7 +3085,7 @@ function TransactionDetailsModal({
               background: "#eef6f0",
               border: "1px solid #cfe3d4",
               color: "#2e602e",
-              fontSize: "13px",
+              fontSize: scaledStudentFont(13),
               fontWeight: 600,
             }}
           >
@@ -3102,7 +3113,7 @@ function TransactionDetailsModal({
                   flexWrap: "wrap",
                 }}
               >
-                <div style={{ fontSize: "13px", color: "#7a4a44" }}>
+                <div style={{ fontSize: scaledStudentFont(13), color: "#7a4a44" }}>
                   {t("You can still cancel this request because it hasn't been paid yet.")}
                 </div>
                 <button
@@ -3117,7 +3128,7 @@ function TransactionDetailsModal({
                     color: "#b2382b",
                     borderRadius: "10px",
                     padding: "8px 14px",
-                    fontSize: "13px",
+                    fontSize: scaledStudentFont(13),
                     fontWeight: 700,
                     cursor: "pointer",
                   }}
@@ -3129,21 +3140,21 @@ function TransactionDetailsModal({
               <div style={{ display: "grid", gap: "10px" }}>
                 <div
                   style={{
-                    fontSize: "14px",
+                    fontSize: scaledStudentFont(14),
                     fontWeight: 700,
                     color: "#7a2a20",
                   }}
                 >
                   {t("Cancel this request?")}
                 </div>
-                <div style={{ fontSize: "13px", color: "#7a4a44" }}>
+                <div style={{ fontSize: scaledStudentFont(13), color: "#7a4a44" }}>
                   {t("This can't be undone. You'll need to submit a new request if you change your mind.")}
                 </div>
                 <label
                   style={{
                     display: "grid",
                     gap: "6px",
-                    fontSize: "12px",
+                    fontSize: scaledStudentFont(12),
                     color: "#7a4a44",
                   }}
                 >
@@ -3156,7 +3167,7 @@ function TransactionDetailsModal({
                     placeholder={t("e.g. I no longer need this document")}
                     style={{
                       font: "inherit",
-                      fontSize: "13px",
+                      fontSize: scaledStudentFont(13),
                       padding: "8px 10px",
                       borderRadius: "10px",
                       border: "1px solid #e3c4bf",
@@ -3168,7 +3179,7 @@ function TransactionDetailsModal({
                   <div
                     role="alert"
                     style={{
-                      fontSize: "13px",
+                      fontSize: scaledStudentFont(13),
                       color: "#b2382b",
                       fontWeight: 600,
                     }}
@@ -3197,7 +3208,7 @@ function TransactionDetailsModal({
                       color: "#2e602e",
                       borderRadius: "10px",
                       padding: "8px 14px",
-                      fontSize: "13px",
+                      fontSize: scaledStudentFont(13),
                       fontWeight: 700,
                       cursor: "pointer",
                     }}
@@ -3214,7 +3225,7 @@ function TransactionDetailsModal({
                       color: "#ffffff",
                       borderRadius: "10px",
                       padding: "8px 14px",
-                      fontSize: "13px",
+                      fontSize: scaledStudentFont(13),
                       fontWeight: 700,
                       cursor: cancelBusy ? "wait" : "pointer",
                       opacity: cancelBusy ? 0.7 : 1,
@@ -3236,7 +3247,7 @@ function TransactionDetailsModal({
             <div
               style={{
                 marginTop: "12px",
-                fontSize: "12px",
+                fontSize: scaledStudentFont(12),
                 color: "#6f8b7a",
               }}
             >
@@ -3247,7 +3258,7 @@ function TransactionDetailsModal({
         {/* GENERAL INFORMATION */}
 
         <div style={sectionStyle}>
-          <h3 style={{ margin: "0 0 14px", fontSize: "15px" }}>
+          <h3 style={{ margin: "0 0 14px", fontSize: scaledStudentFont(15) }}>
             {t("Transaction Information")}
           </h3>
 
@@ -3296,7 +3307,7 @@ function TransactionDetailsModal({
         {isDocument ? (
           <>
             <div style={sectionStyle}>
-              <h3 style={{ margin: "0 0 14px", fontSize: "15px" }}>
+              <h3 style={{ margin: "0 0 14px", fontSize: scaledStudentFont(15) }}>
                 {t("Request Details")}
               </h3>
 
@@ -3350,7 +3361,7 @@ function TransactionDetailsModal({
             </div>
 
             <div style={sectionStyle}>
-              <h3 style={{ margin: "0 0 14px", fontSize: "15px" }}>
+              <h3 style={{ margin: "0 0 14px", fontSize: scaledStudentFont(15) }}>
                 {t("Processing Information")}
               </h3>
 
@@ -3416,7 +3427,7 @@ function TransactionDetailsModal({
             {/* ITEM RESERVATION DETAILS */}
 
             <div style={sectionStyle}>
-              <h3 style={{ margin: "0 0 14px", fontSize: "15px" }}>
+              <h3 style={{ margin: "0 0 14px", fontSize: scaledStudentFont(15) }}>
                 {t("Reservation Details")}
               </h3>
 
@@ -3476,7 +3487,7 @@ function TransactionDetailsModal({
 
             {items.length > 0 && (
               <div style={sectionStyle}>
-                <h3 style={{ margin: "0 0 14px", fontSize: "15px" }}>
+                <h3 style={{ margin: "0 0 14px", fontSize: scaledStudentFont(15) }}>
                   {t("Reserved Items")}
                 </h3>
 

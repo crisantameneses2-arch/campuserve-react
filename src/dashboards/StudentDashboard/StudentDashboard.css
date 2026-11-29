@@ -73,7 +73,7 @@
   border: 0;
   background: transparent;
   color: #15191f;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: .08em;
   cursor: pointer;
@@ -92,7 +92,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: #68717d;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
 }
 
 .notification-button {
@@ -109,7 +109,7 @@
   border-radius: 99px;
   background: #d94338;
   color: #fff;
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -136,7 +136,7 @@
   background: transparent;
   color: #344054;
   text-align: left;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   cursor: pointer;
 }
 
@@ -247,12 +247,12 @@
 
 .tracking-column__header h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
 }
 
 .tracking-column__header span {
   color: var(--muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   white-space: nowrap;
 }
 
@@ -275,7 +275,7 @@
   display: block;
   margin-bottom: 4px;
   color: #758091;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: .12em;
   text-transform: uppercase;
@@ -283,7 +283,7 @@
 
 .tracking-card h1 {
   margin: 0;
-  font-size: 18px;
+  font-size: calc(18px * var(--student-text-scale, 1));
   line-height: 1.25;
 }
 
@@ -292,7 +292,7 @@
   border: 0;
   background: transparent;
   color: var(--blue-dark);
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -339,7 +339,7 @@
 
 .tracking-summary__text>span {
   color: #7b8491;
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: .08em;
 }
@@ -348,12 +348,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
 }
 
 .tracking-summary__text small {
   color: #8993a1;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
 }
 
 .tracking-progress {
@@ -370,7 +370,7 @@
   align-items: center;
   gap: 6px;
   color: #9aa3af;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 600;
   text-align: center;
 }
@@ -402,7 +402,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
 }
 
 .tracking-step.is-complete,
@@ -446,11 +446,11 @@
 
 .tracking-pickup span {
   color: #7a8594;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
 }
 
 .tracking-pickup strong {
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
 }
 
 .tracking-empty {
@@ -478,13 +478,13 @@
 }
 
 .tracking-empty strong {
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
 }
 
 .tracking-empty p {
   margin: 3px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
 }
 
 /* DESKTOP GRID */
@@ -517,14 +517,14 @@
 .stocks-modal h2,
 .page-heading h1 {
   margin: 0;
-  font-size: 16px;
+  font-size: calc(16px * var(--student-text-scale, 1));
   line-height: 1.25;
 }
 
 .widget-description {
   margin: 6px 0 12px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   line-height: 1.4;
 }
 
@@ -567,13 +567,13 @@
 }
 
 .pickup-date strong {
-  font-size: 18px;
+  font-size: calc(18px * var(--student-text-scale, 1));
   line-height: 1;
 }
 
 .pickup-date span {
   margin-top: 3px;
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
   font-weight: 800;
   text-transform: uppercase;
 }
@@ -589,13 +589,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
 }
 
 .pickup-info span,
 .pickup-info small {
   color: var(--muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
 }
 
 /* STOCKS */
@@ -628,17 +628,17 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
 }
 
 .stock-widget-row small {
   color: #8a94a2;
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
 }
 
 .stock-widget-row>span {
   color: var(--green);
-  font-size: 17px;
+  font-size: calc(17px * var(--student-text-scale, 1));
   font-weight: 800;
   white-space: nowrap;
 }
@@ -656,7 +656,7 @@
   border-radius: 8px;
   background: #fff;
   color: #465365;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   font-weight: 700;
   cursor: pointer;
 }
@@ -715,12 +715,12 @@
 }
 
 .service-action__content strong {
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
 }
 
 .service-action__content small {
   color: var(--muted);
-  font-size: 9.5px;
+  font-size: calc(9.5px * var(--student-text-scale, 1));
   line-height: 1.3;
 }
 
@@ -774,13 +774,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
 }
 
 .transaction-row__main span,
 .transaction-row__date {
   color: var(--muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
 }
 
 .transaction-row__date {
@@ -796,7 +796,7 @@
   border-radius: 99px;
   background: #edf0f3;
   color: #5d6877;
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
   font-weight: 800;
   text-transform: capitalize;
   white-space: nowrap;
@@ -804,7 +804,7 @@
 
 .status-badge--large {
   padding: 6px 10px;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
 }
 
 .status-badge--pending {
@@ -872,12 +872,12 @@
 }
 
 .notification-strip__title strong {
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
 }
 
 .notification-strip__title span {
   color: var(--muted);
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
 }
 
 .notification-strip__items {
@@ -889,7 +889,7 @@
 
 .notification-strip__items>span {
   color: var(--muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
 }
 
 .notification-strip__items button {
@@ -914,12 +914,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
 }
 
 .notification-strip__items small {
   color: #8a94a2;
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
   white-space: nowrap;
 }
 
@@ -928,7 +928,7 @@
   border: 0;
   background: transparent;
   color: var(--blue-dark);
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
@@ -958,14 +958,14 @@
 }
 
 .empty-widget strong {
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
 }
 
 .empty-widget p {
   max-width: 260px;
   margin: 2px 0 0;
   color: var(--muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   line-height: 1.35;
 }
 
@@ -976,7 +976,7 @@
   justify-content: center;
   gap: 8px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
 }
 
 .dashboard-spinner {
@@ -1008,7 +1008,7 @@
   border-radius: 8px;
   background: #fff;
   color: #4c5968;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 700;
   cursor: pointer;
 }
@@ -1026,13 +1026,13 @@
 }
 
 .page-heading h1 {
-  font-size: 22px;
+  font-size: calc(22px * var(--student-text-scale, 1));
 }
 
 .page-heading p {
   margin-top: 5px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
 }
 
 .notification-page-list {
@@ -1079,17 +1079,17 @@
 }
 
 .notification-page-row__body strong {
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
 }
 
 .notification-page-row__body span {
   color: #5e6a79;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
 }
 
 .notification-page-row__body small {
   color: #8b96a3;
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
 }
 
 .unread-dot {
@@ -1132,7 +1132,7 @@
   border-radius: 8px;
   background: #f1f3f5;
   color: #56616e;
-  font-size: 22px;
+  font-size: calc(22px * var(--student-text-scale, 1));
   line-height: 1;
   cursor: pointer;
 }
@@ -1168,7 +1168,7 @@
   }
 
   .brand {
-    font-size: 11px;
+    font-size: calc(11px * var(--student-text-scale, 1));
   }
 
   .header-user-name {
@@ -1231,7 +1231,7 @@
   }
 
   .tracking-card__header h1 {
-    font-size: 15px;
+    font-size: calc(15px * var(--student-text-scale, 1));
   }
 
   .tracking-history-button {
@@ -1243,7 +1243,7 @@
   }
 
   .tracking-summary__text strong {
-    font-size: 12px;
+    font-size: calc(12px * var(--student-text-scale, 1));
   }
 
   .tracking-summary .status-badge {
@@ -1256,7 +1256,7 @@
   }
 
   .tracking-step {
-    font-size: 8px;
+    font-size: calc(8px * var(--student-text-scale, 1));
   }
 
   .tracking-step:nth-child(2) span:last-child,
@@ -1279,7 +1279,7 @@
   .widget-header h2,
   .dashboard-actions-widget h2,
   .recent-activity-card h2 {
-    font-size: 14px;
+    font-size: calc(14px * var(--student-text-scale, 1));
   }
 
   /* Compact mobile stock block */
@@ -1288,7 +1288,7 @@
   }
 
   .stock-widget-row>span {
-    font-size: 15px;
+    font-size: calc(15px * var(--student-text-scale, 1));
   }
 
   /* Three main actions like the mobile guide */
@@ -1313,11 +1313,11 @@
   }
 
   .service-action__content strong {
-    font-size: 11px;
+    font-size: calc(11px * var(--student-text-scale, 1));
   }
 
   .service-action__content small {
-    font-size: 8.5px;
+    font-size: calc(8.5px * var(--student-text-scale, 1));
   }
 
   /* Hide recent activity on mobile because the mobile sketch is focused on actions. */
@@ -1380,12 +1380,12 @@
   background: #f8fafc;
 }
 .transaction-filter-group { display: flex; flex-direction: column; gap: 9px; }
-.transaction-filter-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #64748b; }
+.transaction-filter-label { font-size: calc(12px * var(--student-text-scale, 1)); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #64748b; }
 .transaction-filter-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.transaction-filter { border: 1px solid #d7dce3; background: #fff; color: #475569; border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.transaction-filter { border: 1px solid #d7dce3; background: #fff; color: #475569; border-radius: 999px; padding: 8px 14px; font-size: calc(13px * var(--student-text-scale, 1)); font-weight: 600; cursor: pointer; }
 .transaction-filter.active { background: #111827; border-color: #111827; color: #fff; }
-.transaction-row__main small { display: block; margin-top: 4px; color: #64748b; font-size: 12px; }
-@media (max-width: 700px) { .transaction-filters { padding: 14px; } .transaction-filter { padding: 7px 11px; font-size: 12px; } }
+.transaction-row__main small { display: block; margin-top: 4px; color: #64748b; font-size: calc(12px * var(--student-text-scale, 1)); }
+@media (max-width: 700px) { .transaction-filters { padding: 14px; } .transaction-filter { padding: 7px 11px; font-size: calc(12px * var(--student-text-scale, 1)); } }
 
 /* =========================================
    LIVE TRACKING CAROUSEL
@@ -1393,7 +1393,7 @@
 
 .tracking-subtitle {
   color: #777;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   margin-top: 6px;
   line-height: 1.5;
 }
@@ -1459,7 +1459,7 @@
   background: #fff;
   color: #333;
 
-  font-size: 17px;
+  font-size: calc(17px * var(--student-text-scale, 1));
   cursor: pointer;
 
   transition: all 0.2s ease;
@@ -1509,7 +1509,7 @@
 
 .tracking-carousel__counter {
   color: #777;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 600;
   white-space: nowrap;
 }
@@ -1539,12 +1539,12 @@
 
 .tracking-detail-item span {
   color: #888;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
 }
 
 .tracking-detail-item strong {
   color: #333;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 700;
 }
 
@@ -1584,7 +1584,7 @@
   gap: 9px;
 
   color: #999;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 500;
   text-align: center;
 }
@@ -1622,7 +1622,7 @@
   background: #eee;
   color: #888;
 
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   font-weight: 700;
 
   z-index: 1;
@@ -1666,16 +1666,16 @@
   }
 
   .tracking-card__header h1 {
-    font-size: 19px;
+    font-size: calc(19px * var(--student-text-scale, 1));
     line-height: 1.4;
   }
 
   .tracking-subtitle {
-    font-size: 12px;
+    font-size: calc(12px * var(--student-text-scale, 1));
   }
 
   .tracking-history-button {
-    font-size: 11px;
+    font-size: calc(11px * var(--student-text-scale, 1));
     white-space: nowrap;
   }
 
@@ -1709,7 +1709,7 @@
   }
 
   .tracking-step {
-    font-size: 9px;
+    font-size: calc(9px * var(--student-text-scale, 1));
     gap: 7px;
     overflow-wrap: anywhere;
   }
@@ -1717,7 +1717,7 @@
   .tracking-step__dot {
     width: 23px;
     height: 23px;
-    font-size: 10px;
+    font-size: calc(10px * var(--student-text-scale, 1));
   }
 
   .tracking-step:not(:last-child)::after {
@@ -1766,11 +1766,11 @@
   }
 
   .tracking-card__header h1 {
-    font-size: 17px;
+    font-size: calc(17px * var(--student-text-scale, 1));
   }
 
   .tracking-step {
-    font-size: 8px;
+    font-size: calc(8px * var(--student-text-scale, 1));
   }
 
   .tracking-step__dot {
@@ -1814,7 +1814,7 @@
 
 .tracking-column__title {
   margin: 0 0 10px;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 700;
   color: var(--ink);
 }
@@ -1835,13 +1835,13 @@
 
 .tracking-column__empty strong {
   color: var(--ink);
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
 }
 
 .tracking-column__empty p {
   margin: 0;
   color: var(--muted);
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
 }
 
 .tracking-column .tracking-details {
@@ -1855,7 +1855,7 @@
 }
 
 .tracking-column .tracking-step {
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
   gap: 5px;
 }
 
@@ -1888,11 +1888,11 @@
 }
 
 .tracking-card h1 {
-  font-size: 15px;
+  font-size: calc(15px * var(--student-text-scale, 1));
 }
 
 .tracking-subtitle {
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   margin-top: 2px;
   line-height: 1.3;
 }
@@ -1913,11 +1913,11 @@
 
 .tracking-column__header h2,
 .tracking-column__title {
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
 }
 
 .tracking-column__header span {
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
 }
 
 .tracking-content {
@@ -1941,15 +1941,15 @@
 }
 
 .tracking-summary__text > span {
-  font-size: 8px;
+  font-size: calc(8px * var(--student-text-scale, 1));
 }
 
 .tracking-summary__text strong {
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
 }
 
 .tracking-summary__text small {
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
 }
 
 .tracking-details {
@@ -1963,11 +1963,11 @@
 }
 
 .tracking-detail-item span {
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
 }
 
 .tracking-detail-item strong {
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
 }
 
 .tracking-progress {
@@ -1976,14 +1976,14 @@
 }
 
 .tracking-step {
-  font-size: 8px;
+  font-size: calc(8px * var(--student-text-scale, 1));
   gap: 4px;
 }
 
 .tracking-step__dot {
   width: 20px;
   height: 20px;
-  font-size: 8px;
+  font-size: calc(8px * var(--student-text-scale, 1));
 }
 
 .tracking-step::before {
@@ -2001,11 +2001,11 @@
 }
 
 .tracking-pickup span {
-  font-size: 8px;
+  font-size: calc(8px * var(--student-text-scale, 1));
 }
 
 .tracking-pickup strong {
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
 }
 
 .tracking-empty {
@@ -2021,11 +2021,11 @@
 }
 
 .tracking-empty strong {
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
 }
 
 .tracking-empty p {
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
 }
 
 .tracking-column__empty {
@@ -2035,11 +2035,11 @@
 }
 
 .tracking-column__empty strong {
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
 }
 
 .tracking-column__empty p {
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
 }
 
 .tracking-column .tracking-details {
@@ -2053,7 +2053,7 @@
 }
 
 .tracking-column .tracking-step {
-  font-size: 8px;
+  font-size: calc(8px * var(--student-text-scale, 1));
   gap: 3px;
 }
 
@@ -2075,7 +2075,7 @@
 .tracking-carousel__arrow {
   width: 26px;
   height: 26px;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
 }
 
 .tracking-carousel__dots {
@@ -2092,7 +2092,7 @@
 }
 
 .tracking-carousel__counter {
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
 }
 
 /* MOBILE */
@@ -2111,7 +2111,7 @@
   }
 
   .tracking-card__header h1 {
-    font-size: 14px;
+    font-size: calc(14px * var(--student-text-scale, 1));
   }
 
   .tracking-progress {
@@ -2119,7 +2119,7 @@
   }
 
   .tracking-step {
-    font-size: 7px;
+    font-size: calc(7px * var(--student-text-scale, 1));
     gap: 3px;
   }
 

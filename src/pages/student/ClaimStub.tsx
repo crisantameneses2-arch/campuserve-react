@@ -1,4 +1,6 @@
 import { useStandaloneStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
+import { readStudentTextSize, scaledStudentFont } from "../../theme/studentTextSize";
+import "../../theme/studentTextSize.css";
 import { useEffect, useState } from "react";
 import {
   Link,
@@ -28,6 +30,7 @@ interface DetailData {
 
 export default function ClaimStub() {
   const { language, t } = useStandaloneStudentTranslation();
+  const [textSize] = useState(readStudentTextSize);
   const { requestId } = useParams<{
     requestId: string;
   }>();
@@ -99,7 +102,7 @@ export default function ClaimStub() {
    */
   if (!requestId) {
     return (
-      <div lang={language} style={styles.page}>
+      <div lang={language} data-student-text-size={textSize} style={styles.page}>
         <div style={styles.card}>
           <h1 className="student-page-heading">
             {t("Claim Stub Not Found")}
@@ -122,7 +125,7 @@ export default function ClaimStub() {
    */
   if (loading) {
     return (
-      <div lang={language} style={styles.page}>
+      <div lang={language} data-student-text-size={textSize} style={styles.page}>
         <div style={styles.card}>
           <p>
             {t("Loading claim stub...")}
@@ -137,7 +140,7 @@ export default function ClaimStub() {
    */
   if (!request) {
     return (
-      <div lang={language} style={styles.page}>
+      <div lang={language} data-student-text-size={textSize} style={styles.page}>
         <div style={styles.card}>
           <h1 className="student-page-heading">
             {t("Claim Stub Not Found")}
@@ -164,7 +167,7 @@ export default function ClaimStub() {
     "READY_FOR_PICKUP"
   ) {
     return (
-      <div lang={language} style={styles.page}>
+      <div lang={language} data-student-text-size={textSize} style={styles.page}>
         <div style={styles.card}>
           <Link
             to={`/student/requests/${request.request_id}`}
@@ -192,7 +195,7 @@ export default function ClaimStub() {
   }
 
   return (
-    <div lang={language} style={styles.page}>
+    <div lang={language} data-student-text-size={textSize} style={styles.page}>
       <div style={styles.container}>
 
         {/* Back */}
@@ -433,7 +436,7 @@ const styles = {
 
   readyText: {
     margin: 0,
-    fontSize: "13px",
+    fontSize: scaledStudentFont(13),
     fontWeight: 700,
   },
 
@@ -463,7 +466,7 @@ const styles = {
 
   codeLabel: {
     margin: 0,
-    fontSize: "12px",
+    fontSize: scaledStudentFont(12),
     fontWeight: 700,
     letterSpacing: "2px",
   },
@@ -490,7 +493,7 @@ const styles = {
     padding: "16px",
     backgroundColor: "#f7f7f7",
     borderRadius: "8px",
-    fontSize: "14px",
+    fontSize: scaledStudentFont(14),
   },
 
   footer: {
@@ -499,7 +502,7 @@ const styles = {
     borderTop:
       "1px dashed #cccccc",
     textAlign: "center" as const,
-    fontSize: "12px",
+    fontSize: scaledStudentFont(12),
   },
 
   navigation: {

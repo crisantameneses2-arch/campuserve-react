@@ -11,7 +11,7 @@
 
 .account-settings-eyebrow {
   color: #2563eb;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   font-weight: 700;
   letter-spacing: 1.5px;
 }
@@ -22,13 +22,13 @@
   font-weight: 400;
   letter-spacing: 0.01em;
   color: #172554;
-  font-size: 26px;
+  font-size: calc(26px * var(--student-text-scale, 1));
 }
 
 .account-settings-header p {
   margin: 0;
   color: #64748b;
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
 }
 
 .account-settings-section {
@@ -55,19 +55,19 @@
   justify-content: center;
   border-radius: 10px;
   background: #eff6ff;
-  font-size: 19px;
+  font-size: calc(19px * var(--student-text-scale, 1));
 }
 
 .account-settings-section-heading h3 {
   margin: 0 0 5px;
   color: #1e293b;
-  font-size: 16px;
+  font-size: calc(16px * var(--student-text-scale, 1));
 }
 
 .account-settings-section-heading p {
   margin: 0;
   color: #64748b;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
 }
 
 .account-settings-option {
@@ -81,13 +81,13 @@
 
 .account-settings-option strong {
   color: #334155;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
 }
 
 .account-settings-option p {
   margin: 5px 0 0;
   color: #64748b;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   line-height: 1.5;
 }
 
@@ -99,7 +99,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
 }
 
 .settings-switch {
@@ -151,7 +151,7 @@
   border-radius: 7px;
   background: #eff6ff;
   color: #1d4ed8;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 600;
   cursor: pointer;
   flex-shrink: 0;
@@ -166,7 +166,7 @@
   border-radius: 8px;
   background: #f8fafc;
   color: #475569;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   line-height: 1.7;
 }
 
@@ -177,7 +177,7 @@
   border-radius: 8px;
   background: #fffbeb;
   color: #92400e;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   line-height: 1.6;
 }
 
@@ -195,6 +195,6 @@
   }
 
   .account-settings-header h2 {
-    font-size: 22px;
+    font-size: calc(22px * var(--student-text-scale, 1));
   }
 }

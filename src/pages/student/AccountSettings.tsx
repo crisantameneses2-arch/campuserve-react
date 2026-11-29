@@ -3,23 +3,35 @@ import { useStudentTranslation } from "../../dashboards/StudentDashboard/student
 import { useEffect, useId, useState } from "react";
 import "./AccountSettings.css";
 import { useDarkMode } from "../../theme/darkMode";
+import { STUDENT_TEXT_SIZES, type StudentTextSize } from "../../theme/studentTextSize";
 import type { StudentLanguage } from "../../dashboards/StudentDashboard/studentLanguage";
 import {
   saveNotificationPreferences,
   subscribeToNotificationPreferences,
 } from "../../services/notificationPreferences";
 
+const textSizeLabels: Record<StudentTextSize, string> = {
+  standard: "Standard (100%)",
+  large: "Large (125%)",
+  "extra-large": "Extra large (150%)",
+};
+
 export default function AccountSettings({
   studentId = "",
   studentLanguage,
   onStudentLanguageChange,
+  textSize,
+  onTextSizeChange,
 }: {
   studentId?: string;
   studentLanguage: StudentLanguage;
   onStudentLanguageChange: (language: StudentLanguage) => void;
+  textSize: StudentTextSize;
+  onTextSizeChange: (size: StudentTextSize) => void;
 }) {
   const { t } = useStudentTranslation();
   const languageId = useId();
+  const textSizeId = useId();
   // Saved per student; the email sender checks it before every email.
   const [emailNotifications, setEmailNotifications] = useState(true);
   const [emailSaveError, setEmailSaveError] = useState("");
@@ -88,6 +100,26 @@ export default function AccountSettings({
           >
             <option value="en" lang="en">English</option>
             <option value="fil" lang="fil">Filipino</option>
+          </select>
+        </div>
+        <div className="account-settings-option">
+          <div>
+            <strong><label htmlFor={textSizeId}>{t("Text size")}</label></strong>
+            <p id={`${textSizeId}-description`}>{t("Make text easier to read across the student portal.")}</p>
+          </div>
+          <select
+            className="account-settings-select"
+            id={textSizeId}
+            aria-describedby={`${textSizeId}-description`}
+            value={textSize}
+            onChange={(event) => {
+              const size = STUDENT_TEXT_SIZES.find((option) => option === event.target.value);
+              if (size) onTextSizeChange(size);
+            }}
+          >
+            {STUDENT_TEXT_SIZES.map((size) => (
+              <option key={size} value={size}>{t(textSizeLabels[size])}</option>
+            ))}
           </select>
         </div>
       </section>

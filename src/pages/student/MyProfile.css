@@ -51,7 +51,7 @@
   border-radius: 28px;
   background: linear-gradient(145deg, #e4eeff, #cbefbc);
   color: #173f60;
-  font-size: 30px;
+  font-size: calc(30px * var(--student-text-scale, 1));
   font-weight: 850;
   letter-spacing: -0.5px;
   box-shadow:
@@ -67,7 +67,7 @@
 .mpx-eyebrow {
   display: block;
   margin-bottom: 6px;
-  font-size: 9.5px;
+  font-size: calc(9.5px * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: 1.8px;
   color: #f5de57;
@@ -76,7 +76,7 @@
 .mpx-hero h2 {
   margin: 0;
   font-family: var(--cs-font-display);
-  font-size: 26px;
+  font-size: calc(26px * var(--student-text-scale, 1));
   font-weight: 400;
   letter-spacing: 0.01em;
   line-height: 1.15;
@@ -86,7 +86,7 @@
 
 .mpx-hero p {
   margin: 5px 0 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   color: rgba(255, 255, 255, 0.78);
   overflow-wrap: anywhere;
 }
@@ -106,7 +106,7 @@
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.1);
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   font-weight: 700;
   color: #fff;
 }
@@ -164,14 +164,14 @@
 }
 
 .mpx-stat strong {
-  font-size: 26px;
+  font-size: calc(26px * var(--student-text-scale, 1));
   font-weight: 850;
   letter-spacing: -0.8px;
   color: var(--mpx-ink);
 }
 
 .mpx-stat span {
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 600;
   color: var(--mpx-muted);
 }
@@ -213,7 +213,7 @@
 
 .mpx-card h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
   font-weight: 800;
   color: var(--mpx-ink);
 }
@@ -237,14 +237,14 @@
 
 .mpx-row dt {
   flex: none;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   color: var(--mpx-muted);
 }
 
 .mpx-row dd {
   margin: 0;
   min-width: 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 700;
   text-align: right;
   color: var(--mpx-ink);
@@ -261,7 +261,7 @@
   padding: 11px 12px;
   border-radius: 12px;
   background: #f3f8fb;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   line-height: 1.55;
   color: var(--mpx-muted);
 }
@@ -306,13 +306,13 @@
 }
 
 .mpx-action span {
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 800;
   color: var(--mpx-ink);
 }
 
 .mpx-action small {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   color: var(--mpx-muted);
 }
 
@@ -324,7 +324,7 @@
   background: #fff;
   color: #b2382b;
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 800;
   cursor: pointer;
 }
@@ -369,11 +369,11 @@
     width: 72px;
     height: 72px;
     border-radius: 22px;
-    font-size: 24px;
+    font-size: calc(24px * var(--student-text-scale, 1));
   }
 
   .mpx-hero h2 {
-    font-size: 22px;
+    font-size: calc(22px * var(--student-text-scale, 1));
   }
 
   .mpx-stats {
@@ -386,11 +386,11 @@
   }
 
   .mpx-stat strong {
-    font-size: 21px;
+    font-size: calc(21px * var(--student-text-scale, 1));
   }
 
   .mpx-stat span {
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--student-text-scale, 1));
     line-height: 1.3;
   }
 

@@ -27,7 +27,7 @@
   box-shadow: 0 16px 40px rgba(22, 73, 109, 0.08);
   color: var(--msx-ink);
   font-family: var(--cs-font-body);
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   line-height: 1.5;
   text-align: left;
 }
@@ -78,7 +78,7 @@
 
 .msx .msx-eyebrow {
   display: block;
-  font-size: 9.5px;
+  font-size: calc(9.5px * var(--student-text-scale, 1));
   font-weight: 850;
   letter-spacing: 1.4px;
   color: var(--msx-blue);
@@ -99,7 +99,7 @@
 
 .msx .msx-error {
   margin: 8px 0 0;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   font-weight: 600;
   color: #a4392d;
 }
@@ -115,7 +115,7 @@
   padding: 0 14px;
   border: 1px solid transparent;
   border-radius: 10px;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 800;
   white-space: nowrap;
   transition: background 0.18s, border-color 0.18s, transform 0.18s;
@@ -153,7 +153,7 @@
   min-height: 34px;
   padding: 0 10px;
   color: var(--msx-blue-dark);
-  font-size: 18px;
+  font-size: calc(18px * var(--student-text-scale, 1));
 }
 
 .msx .msx-input {
@@ -165,7 +165,7 @@
   background: #fff;
   color: #254d68;
   font: inherit;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--student-text-scale, 1));
   outline: none;
   transition: border-color 0.18s, box-shadow 0.18s;
 }
@@ -199,7 +199,7 @@
 
 .msx .msx-list__head h2 {
   margin-top: 5px;
-  font-size: 19px;
+  font-size: calc(19px * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: -0.4px;
   color: var(--msx-ink);
@@ -216,7 +216,7 @@
 .msx .msx-new label {
   display: block;
   margin-bottom: 7px;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   font-weight: 800;
   color: #285a78;
 }
@@ -270,7 +270,7 @@
   border-radius: 12px;
   background: #e2f0f8;
   color: var(--msx-blue-dark);
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 850;
 }
 
@@ -292,14 +292,14 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--student-text-scale, 1));
   font-weight: 750;
   color: var(--msx-ink);
 }
 
 .msx .msx-thread__top small {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   color: #93a9b8;
 }
 
@@ -307,7 +307,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   color: #7f97a8;
 }
 
@@ -326,7 +326,7 @@
   border-radius: 10px;
   background: var(--msx-leaf);
   color: #fff;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 850;
 }
 
@@ -336,12 +336,12 @@
 }
 
 .msx .msx-empty-list strong {
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
 }
 
 .msx .msx-empty-list p {
   margin-top: 5px;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   color: var(--msx-muted);
 }
 
@@ -374,12 +374,12 @@
 
 .msx .msx-placeholder strong {
   display: block;
-  font-size: 16px;
+  font-size: calc(16px * var(--student-text-scale, 1));
 }
 
 .msx .msx-placeholder p {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   line-height: 1.6;
   color: var(--msx-muted);
 }
@@ -394,13 +394,13 @@
 
 .msx .msx-chat__head strong {
   display: block;
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
   color: var(--msx-ink);
 }
 
 .msx .msx-chat__head small {
   display: block;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   color: var(--msx-muted);
 }
 
@@ -427,12 +427,12 @@
 }
 
 .msx .msx-start strong {
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
 }
 
 .msx .msx-start p {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   line-height: 1.6;
   color: var(--msx-muted);
 }
@@ -452,7 +452,7 @@
   border-radius: 20px;
   background: #edf4f8;
   color: #7f97a8;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 700;
 }
 
@@ -478,13 +478,13 @@
 .msx .msx-msg__name {
   display: block;
   margin-bottom: 2px;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--student-text-scale, 1));
   font-weight: 800;
   color: var(--msx-blue);
 }
 
 .msx .msx-msg p {
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -497,7 +497,7 @@
   border-radius: 20px;
   background: #eef6fb;
   color: #2d5873;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 700;
 }
 
@@ -509,7 +509,7 @@
 .msx .msx-msg time {
   display: block;
   margin-top: 3px;
-  font-size: 9.5px;
+  font-size: calc(9.5px * var(--student-text-scale, 1));
   text-align: right;
   color: #9ab0bf;
 }
@@ -551,7 +551,7 @@
 .msx .msx-hint {
   display: block;
   margin-top: 6px;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   color: #a0b4c2;
 }
 
@@ -568,7 +568,7 @@
   background: #42a76f;
   color: #fff;
   font-family: var(--cs-font-body);
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 800;
   line-height: 1;
   vertical-align: middle;
@@ -603,7 +603,7 @@
 
 .msx .msx-invite__tag {
   display: block;
-  font-size: 9.5px;
+  font-size: calc(9.5px * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: 0.06em;
   color: var(--msx-blue);
@@ -612,7 +612,7 @@
 .msx .msx-invite__card > strong {
   display: block;
   margin-top: 3px;
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--student-text-scale, 1));
   line-height: 1.35;
 }
 
@@ -625,7 +625,7 @@
 .msx .msx-invite__card dl div {
   display: flex;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
 }
 
 .msx .msx-invite__card dt {
@@ -651,13 +651,13 @@
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
 }
 
 .msx .msx-invite__members em {
   padding: 1px 8px;
   border-radius: 20px;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-style: normal;
   font-weight: 800;
 }
@@ -680,7 +680,7 @@
 .msx .msx-invite__note {
   display: block;
   margin-top: 7px;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   color: var(--msx-muted);
 }
 
@@ -765,7 +765,7 @@
 .msx .msx-attach-preview__label {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 600;
   color: var(--msx-muted);
 }
@@ -780,7 +780,7 @@
   border-radius: 999px;
   background: #e3eef5;
   color: #17496d;
-  font-size: 18px;
+  font-size: calc(18px * var(--student-text-scale, 1));
   line-height: 1;
   cursor: pointer;
 }
@@ -821,7 +821,7 @@
   display: inline-block;
   width: auto;
   padding: 10px 12px;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   color: var(--msx-muted);
   cursor: default;
 }
@@ -865,7 +865,7 @@
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.16);
   color: #fff;
-  font-size: 24px;
+  font-size: calc(24px * var(--student-text-scale, 1));
   line-height: 1;
   cursor: pointer;
 }

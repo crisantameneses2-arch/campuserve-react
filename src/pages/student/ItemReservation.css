@@ -58,7 +58,7 @@
 .reservation-header h1 {
   margin: 0;
   color: var(--reservation-text);
-  font-size: 29px;
+  font-size: calc(29px * var(--student-text-scale, 1));
   font-weight: 750;
   letter-spacing: -0.6px;
 }
@@ -74,7 +74,7 @@
   border-radius: 9px;
   background: var(--reservation-white);
   color: var(--reservation-text);
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 600;
   cursor: pointer;
   transition: 0.2s ease;
@@ -107,7 +107,7 @@
 
 .reservation-reminder h2 {
   margin: 0 0 10px;
-  font-size: 21px;
+  font-size: calc(21px * var(--student-text-scale, 1));
   font-weight: 700;
 }
 
@@ -115,7 +115,7 @@
   max-width: 700px;
   margin: 0;
   color: rgba(255, 255, 255, 0.88);
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   line-height: 1.7;
 }
 
@@ -137,7 +137,7 @@
   border-radius: 30px;
   background: white;
   color: #596579;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -174,7 +174,7 @@
   background: white;
   color: var(--reservation-muted);
   text-align: center;
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
 }
 
 /* =========================================
@@ -211,14 +211,14 @@
   border-radius: 20px;
   background: var(--reservation-primary-light);
   color: var(--reservation-primary);
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   font-weight: 700;
 }
 
 .reservation-item-info h2 {
   margin: 0 0 15px;
   color: var(--reservation-text);
-  font-size: 19px;
+  font-size: calc(19px * var(--student-text-scale, 1));
   font-weight: 700;
   line-height: 1.4;
 }
@@ -226,12 +226,12 @@
 .reservation-item-info p {
   margin: 0;
   color: var(--reservation-muted);
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
 }
 
 .reservation-item-info p strong {
   color: var(--reservation-success);
-  font-size: 15px;
+  font-size: calc(15px * var(--student-text-scale, 1));
 }
 
 .go-reservation-button {
@@ -242,7 +242,7 @@
   border-radius: 9px;
   background: var(--reservation-primary);
   color: white;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 700;
   cursor: pointer;
   transition: 0.2s ease;
@@ -277,7 +277,7 @@
   display: inline-block;
   margin-bottom: 9px;
   color: var(--reservation-primary);
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.7px;
@@ -286,14 +286,14 @@
 .item-selection-header h1 {
   margin: 0 0 8px;
   color: var(--reservation-text);
-  font-size: 28px;
+  font-size: calc(28px * var(--student-text-scale, 1));
   font-weight: 750;
 }
 
 .item-selection-header p {
   margin: 0;
   color: var(--reservation-muted);
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   line-height: 1.6;
 }
 
@@ -334,21 +334,21 @@
 
 .size-name {
   color: var(--reservation-text);
-  font-size: 19px;
+  font-size: calc(19px * var(--student-text-scale, 1));
   font-weight: 750;
 }
 
 .size-price {
   margin-top: 12px;
   color: var(--reservation-primary);
-  font-size: 17px;
+  font-size: calc(17px * var(--student-text-scale, 1));
   font-weight: 700;
 }
 
 .size-stock {
   margin-top: 8px;
   color: var(--reservation-success);
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 600;
 }
 
@@ -375,7 +375,7 @@
 .quantity-section h3 {
   margin: 0 0 19px;
   color: var(--reservation-text);
-  font-size: 16px;
+  font-size: calc(16px * var(--student-text-scale, 1));
   font-weight: 700;
 }
 
@@ -395,7 +395,7 @@
   border-radius: 9px;
   background: white;
   color: var(--reservation-primary);
-  font-size: 23px;
+  font-size: calc(23px * var(--student-text-scale, 1));
   cursor: pointer;
   transition: 0.2s ease;
 }
@@ -414,14 +414,14 @@
   min-width: 30px;
   color: var(--reservation-text);
   text-align: center;
-  font-size: 21px;
+  font-size: calc(21px * var(--student-text-scale, 1));
   font-weight: 750;
 }
 
 .quantity-section > p {
   margin: 12px 0 0;
   color: var(--reservation-muted);
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
 }
 
 .add-reservation-button {
@@ -433,7 +433,7 @@
   border-radius: 9px;
   background: var(--reservation-primary);
   color: white;
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
   font-weight: 700;
   cursor: pointer;
   transition: 0.2s ease;
@@ -468,7 +468,7 @@
 .checkout-header h1 {
   margin: 0;
   color: var(--reservation-text);
-  font-size: 25px;
+  font-size: calc(25px * var(--student-text-scale, 1));
   font-weight: 750;
 }
 
@@ -489,7 +489,7 @@
   align-items: center;
   margin-bottom: 13px;
   color: var(--reservation-text);
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
   font-weight: 700;
 }
 
@@ -499,7 +499,7 @@
   border-radius: 7px;
   background: white;
   color: var(--reservation-primary);
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 600;
   cursor: pointer;
 }
@@ -516,7 +516,7 @@
   padding: 13px 0;
   border-bottom: 1px solid var(--reservation-border);
   color: var(--reservation-text);
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
 }
 
 .checkout-item strong {
@@ -535,7 +535,7 @@
   align-items: center;
   padding-top: 18px;
   color: var(--reservation-text);
-  font-size: 20px;
+  font-size: calc(20px * var(--student-text-scale, 1));
   font-weight: 750;
 }
 
@@ -552,7 +552,7 @@
   padding-bottom: 12px;
   border-bottom: 1px solid var(--reservation-border);
   color: var(--reservation-text);
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 750;
   letter-spacing: 0.7px;
 }
@@ -566,7 +566,7 @@
 
 .student-field label {
   color: #46546a;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 600;
 }
 
@@ -579,7 +579,7 @@
   outline: none;
   background: white;
   color: var(--reservation-text);
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   transition: 0.2s ease;
 }
 
@@ -612,7 +612,7 @@
   border-radius: 9px;
   background: var(--reservation-primary);
   color: white;
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
   font-weight: 750;
   cursor: pointer;
   transition: 0.2s ease;
@@ -661,7 +661,7 @@
   display: flex;
   justify-content: space-between;
   padding-top: 16px;
-  font-size: 18px;
+  font-size: calc(18px * var(--student-text-scale, 1));
   font-weight: 700;
 }
 
@@ -716,7 +716,7 @@
   display: inline-block;
   margin-bottom: 6px;
   color: var(--reservation-primary);
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 700;
 }
 
@@ -738,7 +738,7 @@
   display: block;
   margin-bottom: 14px;
   color: var(--reservation-primary);
-  font-size: 20px;
+  font-size: calc(20px * var(--student-text-scale, 1));
   font-weight: 700;
 }
 
@@ -782,11 +782,11 @@
   justify-content: space-between;
   align-items: center;
   margin-bottom: 20px;
-  font-size: 20px;
+  font-size: calc(20px * var(--student-text-scale, 1));
 }
 
 .cart-summary-row strong {
-  font-size: 24px;
+  font-size: calc(24px * var(--student-text-scale, 1));
 }
 
 .continue-cart-button,
@@ -852,7 +852,7 @@
   }
 
   .reservation-header h1 {
-    font-size: 22px;
+    font-size: calc(22px * var(--student-text-scale, 1));
   }
 
   .reservation-reminder {
@@ -860,11 +860,11 @@
   }
 
   .reservation-reminder h2 {
-    font-size: 18px;
+    font-size: calc(18px * var(--student-text-scale, 1));
   }
 
   .reservation-reminder p {
-    font-size: 12px;
+    font-size: calc(12px * var(--student-text-scale, 1));
   }
 
   .reservation-filters {
@@ -873,7 +873,7 @@
 
   .reservation-filter {
     padding: 9px 13px;
-    font-size: 12px;
+    font-size: calc(12px * var(--student-text-scale, 1));
   }
 
   .reservation-items {
@@ -890,7 +890,7 @@
   }
 
   .item-selection-header h1 {
-    font-size: 23px;
+    font-size: calc(23px * var(--student-text-scale, 1));
   }
 
   .size-list {
@@ -904,11 +904,11 @@
   }
 
   .size-name {
-    font-size: 16px;
+    font-size: calc(16px * var(--student-text-scale, 1));
   }
 
   .size-price {
-    font-size: 15px;
+    font-size: calc(15px * var(--student-text-scale, 1));
   }
 
   .quantity-section {
@@ -926,7 +926,7 @@
   }
 
   .checkout-header h1 {
-    font-size: 21px;
+    font-size: calc(21px * var(--student-text-scale, 1));
   }
 
   .checkout-items {
@@ -934,11 +934,11 @@
   }
 
   .checkout-item {
-    font-size: 12px;
+    font-size: calc(12px * var(--student-text-scale, 1));
   }
 
   .checkout-total {
-    font-size: 18px;
+    font-size: calc(18px * var(--student-text-scale, 1));
   }
 
   .cart-item {
@@ -968,6 +968,6 @@
   }
 
   .reservation-header h1 {
-    font-size: 19px;
+    font-size: calc(19px * var(--student-text-scale, 1));
   }
 }

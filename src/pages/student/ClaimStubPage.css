@@ -12,7 +12,7 @@
 
   color: var(--cst-ink);
   font-family: var(--cs-font-body);
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   line-height: 1.5;
   text-align: left;
 }
@@ -39,7 +39,7 @@
 
 .cst-kicker,
 .cst-label {
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: 0.12em;
   color: var(--cst-muted);
@@ -48,7 +48,7 @@
 .cst-head h1 {
   margin-top: 6px;
   font-family: var(--cs-font-display);
-  font-size: clamp(28px, 4vw, 40px);
+  font-size: calc(clamp(28px, 4vw, 40px) * var(--student-text-scale, 1));
   font-weight: 400;
   line-height: 1.1;
   color: var(--cst-ink);
@@ -95,7 +95,7 @@
 }
 
 .cst-list__head h2 {
-  font-size: 16px;
+  font-size: calc(16px * var(--student-text-scale, 1));
   font-weight: 800;
 }
 
@@ -104,7 +104,7 @@
   border-radius: 20px;
   background: #e6f2f9;
   color: var(--cst-blue-dark);
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--student-text-scale, 1));
   font-weight: 800;
   white-space: nowrap;
 }
@@ -158,12 +158,12 @@
 }
 
 .cst-item__body strong {
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
   color: var(--cst-ink);
 }
 
 .cst-item__body small {
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   color: var(--cst-muted);
 }
 
@@ -177,13 +177,13 @@
 .cst-empty p,
 .cst-muted {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   color: var(--cst-muted);
 }
 
 .cst-foot {
   margin-top: 14px;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   line-height: 1.6;
   color: var(--cst-muted);
 }
@@ -214,17 +214,17 @@
   color: var(--cst-blue);
   font-family: var(--cs-font-display);
   font-weight: 400;
-  font-size: 28px;
+  font-size: calc(28px * var(--student-text-scale, 1));
   font-style: normal;
 }
 
 .cst-placeholder strong {
-  font-size: 18px;
+  font-size: calc(18px * var(--student-text-scale, 1));
 }
 
 .cst-placeholder p {
   max-width: 320px;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   color: var(--cst-muted);
 }
 
@@ -237,7 +237,7 @@
 }
 
 .cst-stub__top span {
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 700;
   letter-spacing: 0.08em;
   opacity: 0.8;
@@ -245,7 +245,7 @@
 
 .cst-stub__top h2 {
   margin-top: 6px;
-  font-size: 21px;
+  font-size: calc(21px * var(--student-text-scale, 1));
   font-weight: 800;
   line-height: 1.25;
 }
@@ -253,7 +253,7 @@
 .cst-stub__top small {
   display: block;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   opacity: 0.8;
 }
 
@@ -269,7 +269,7 @@
   background: #eef6fb;
   color: #17496d;
   font-family: var(--cs-font-mono);
-  font-size: clamp(22px, 3.4vw, 30px);
+  font-size: calc(clamp(22px, 3.4vw, 30px) * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: 0.12em;
   text-align: center;
@@ -279,7 +279,7 @@
 
 .cst-code-hint {
   margin-top: 8px;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   color: var(--cst-muted);
   text-align: center;
 }
@@ -295,7 +295,7 @@
   gap: 16px;
   padding: 9px 0;
   border-bottom: 1px solid #edf3f7;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
 }
 
 .cst-rows dt {
@@ -309,7 +309,7 @@
 
 .cst-note {
   margin-top: 14px;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   line-height: 1.6;
   color: var(--cst-muted);
 }

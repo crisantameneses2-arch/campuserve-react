@@ -15,7 +15,7 @@
 
 .contact-support-eyebrow {
   color: #2563eb;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   font-weight: 700;
   letter-spacing: 1.5px;
 }
@@ -26,13 +26,13 @@
   font-weight: 400;
   letter-spacing: 0.01em;
   color: #172554;
-  font-size: 26px;
+  font-size: calc(26px * var(--student-text-scale, 1));
 }
 
 .contact-support-header p {
   margin: 0;
   color: #64748b;
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
   line-height: 1.6;
 }
 
@@ -46,7 +46,7 @@
   border-radius: 16px;
   background: #eff6ff;
   color: #2563eb;
-  font-size: 28px;
+  font-size: calc(28px * var(--student-text-scale, 1));
 }
 
 .contact-support-content {
@@ -65,13 +65,13 @@
 
 .contact-support-info h3 {
   margin: 0 0 10px;
-  font-size: 20px;
+  font-size: calc(20px * var(--student-text-scale, 1));
 }
 
 .contact-support-info > p {
   margin: 0 0 28px;
   color: #dbeafe;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   line-height: 1.7;
 }
 
@@ -92,19 +92,19 @@
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.15);
   color: white;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   font-weight: 700;
 }
 
 .contact-support-info-item strong {
   display: block;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
 }
 
 .contact-support-info-item p {
   margin: 5px 0 0;
   color: #dbeafe;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   line-height: 1.5;
 }
 
@@ -119,13 +119,13 @@
 .contact-support-form-card h3 {
   margin: 0 0 6px;
   color: #1e293b;
-  font-size: 19px;
+  font-size: calc(19px * var(--student-text-scale, 1));
 }
 
 .contact-support-form-description {
   margin: 0 0 22px;
   color: #64748b;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
 }
 
 .contact-support-field {
@@ -137,7 +137,7 @@
 
 .contact-support-field label {
   color: #334155;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 600;
 }
 
@@ -152,7 +152,7 @@
   background: #ffffff;
   color: #1e293b;
   font-family: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   outline: none;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
@@ -179,7 +179,7 @@
   border-radius: 8px;
   background: #2563eb;
   color: white;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 600;
   cursor: pointer;
   transition: background 0.2s;
@@ -196,7 +196,7 @@
   border-radius: 8px;
   background: #eff6ff;
   color: #1d4ed8;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   line-height: 1.5;
 }
 
@@ -212,7 +212,7 @@
   }
 
   .contact-support-header h2 {
-    font-size: 22px;
+    font-size: calc(22px * var(--student-text-scale, 1));
   }
 
   .contact-support-form-card,

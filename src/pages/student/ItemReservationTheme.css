@@ -26,7 +26,7 @@
   position: relative;
   color: var(--irx-ink);
   font-family: var(--cs-font-body);
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   line-height: 1.5;
   text-align: left;
   padding-bottom: 90px;
@@ -86,7 +86,7 @@
 
 .irx .irx-eyebrow {
   display: block;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 850;
   letter-spacing: 1.45px;
   color: #78917f;
@@ -99,7 +99,7 @@
 .irx .irx-page-head h1 {
   margin: 8px 0 6px;
   font-family: var(--cs-font-display);
-  font-size: clamp(28px, 3vw, 36px);
+  font-size: calc(clamp(28px, 3vw, 36px) * var(--student-text-scale, 1));
   font-weight: 400;
   line-height: 1.15;
   letter-spacing: 0.01em;
@@ -108,7 +108,7 @@
 
 .irx .irx-page-head p {
   max-width: 560px;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   color: var(--irx-muted);
 }
 
@@ -125,7 +125,7 @@
   border-radius: 10px;
   background: #f1f8f2;
   color: var(--irx-green);
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   font-weight: 800;
 }
 
@@ -172,7 +172,7 @@
   border-radius: 50%;
   background: #2878a9;
   color: #fff;
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
   font-weight: 900;
   line-height: 1;
 }
@@ -181,13 +181,13 @@
   display: grid;
   gap: 2px;
   margin: 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   line-height: 1.5;
   color: #4f6b80;
 }
 
 .irx .irx-search-note strong {
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--student-text-scale, 1));
   font-weight: 800;
   color: #173f60;
 }
@@ -235,7 +235,7 @@
   background: transparent;
   color: var(--irx-ink);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
 }
 
 .irx .irx-search input::placeholder {
@@ -289,7 +289,7 @@
   border-radius: 999px;
   background: #fff;
   color: #5e7466;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 750;
   white-space: nowrap;
   box-shadow: 0 6px 16px rgba(36, 63, 36, 0.04);
@@ -496,7 +496,7 @@
   border-radius: 20px;
   background: var(--irx-sun);
   color: var(--irx-forest);
-  font-size: 9.5px;
+  font-size: calc(9.5px * var(--student-text-scale, 1));
   font-weight: 850;
   letter-spacing: 0.3px;
 }
@@ -512,7 +512,7 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
-  font-size: 15.5px;
+  font-size: calc(15.5px * var(--student-text-scale, 1));
   font-weight: 800;
   line-height: 1.3;
   letter-spacing: -0.2px;
@@ -538,14 +538,14 @@
 }
 
 .irx .irx-card__body small {
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   font-weight: 600;
   color: rgba(23, 48, 28, 0.72);
 }
 
 .irx .irx-card__price {
   margin-top: 8px;
-  font-size: 19px;
+  font-size: calc(19px * var(--student-text-scale, 1));
   font-weight: 850;
   color: #fff;
   text-shadow: 0 1px 2px rgba(10, 40, 30, 0.25);
@@ -564,7 +564,7 @@
   border-radius: 20px 0 26px 0;
   background: var(--irx-forest);
   color: #fff;
-  font-size: 26px;
+  font-size: calc(26px * var(--student-text-scale, 1));
   font-weight: 400;
   line-height: 1;
   pointer-events: none;
@@ -584,7 +584,7 @@
 }
 
 .irx .irx-price {
-  font-size: 15px;
+  font-size: calc(15px * var(--student-text-scale, 1));
   font-weight: 850;
   color: var(--irx-leaf);
   white-space: nowrap;
@@ -600,7 +600,7 @@
   padding: 9px 6px 14px;
   background: var(--irx-sun);
   color: var(--irx-forest);
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
   font-weight: 850;
   letter-spacing: 0.5px;
   writing-mode: vertical-rl;
@@ -618,7 +618,7 @@
   top: 0;
   left: 26px;
   padding: 16px 9px 22px;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
 }
 
 /* Background tones behind the item images */
@@ -726,7 +726,7 @@
 }
 
 .irx .irx-info__title h1 {
-  font-size: 26px;
+  font-size: calc(26px * var(--student-text-scale, 1));
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: -0.6px;
@@ -736,12 +736,12 @@
 .irx .irx-info__title span {
   display: block;
   margin-top: 5px;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--student-text-scale, 1));
   color: #93a396;
 }
 
 .irx .irx-info__title .irx-price {
-  font-size: 24px;
+  font-size: calc(24px * var(--student-text-scale, 1));
   line-height: 1.2;
 }
 
@@ -751,7 +751,7 @@
 
 .irx .irx-block h3 {
   margin-bottom: 10px;
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--student-text-scale, 1));
   font-weight: 800;
   color: var(--irx-forest);
 }
@@ -772,7 +772,7 @@
   border-radius: 999px;
   background: #fff;
   color: #50675a;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 800;
   text-align: center;
   transition: background 0.16s, border-color 0.16s, color 0.16s;
@@ -799,7 +799,7 @@
 
 .irx .irx-stock {
   margin-top: 10px;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   color: var(--irx-muted);
 }
 
@@ -810,7 +810,7 @@
 }
 
 .irx .irx-qty-row small {
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   color: #93a396;
 }
 
@@ -833,7 +833,7 @@
   height: 40px;
   background: #eef6f0;
   color: var(--irx-green);
-  font-size: 18px;
+  font-size: calc(18px * var(--student-text-scale, 1));
   font-weight: 700;
   text-align: center;
 }
@@ -850,13 +850,13 @@
 .irx .irx-qty span {
   min-width: 46px;
   text-align: center;
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
   font-weight: 850;
 }
 
 .irx .irx-desc {
   max-width: 440px;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--student-text-scale, 1));
   line-height: 1.7;
   color: #7b8d80;
 }
@@ -905,7 +905,7 @@
   border-radius: 9px;
   background: var(--irx-sun);
   color: var(--irx-forest);
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
   font-weight: 900;
 }
 
@@ -919,7 +919,7 @@
   min-height: 52px;
   padding: 0 24px;
   border-radius: 999px;
-  font-size: 13.5px;
+  font-size: calc(13.5px * var(--student-text-scale, 1));
   font-weight: 800;
   white-space: nowrap;
   transition: background 0.18s, transform 0.18s, box-shadow 0.18s;
@@ -962,7 +962,7 @@
 
 .irx .irx-link-btn {
   color: var(--irx-green);
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 800;
 }
 
@@ -978,7 +978,7 @@
   flex: 0 0 30px;
   border-radius: 50%;
   color: #9aa99e;
-  font-size: 18px;
+  font-size: calc(18px * var(--student-text-scale, 1));
   line-height: 1;
 }
 
@@ -1029,11 +1029,11 @@
 }
 
 .irx .irx-cartbar__copy strong {
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
 }
 
 .irx .irx-cartbar__copy small {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   color: #cfe6d6;
 }
 
@@ -1063,7 +1063,7 @@
 }
 
 .irx .irx-panel__head h2 {
-  font-size: 17px;
+  font-size: calc(17px * var(--student-text-scale, 1));
   font-weight: 800;
   color: var(--irx-forest);
 }
@@ -1119,17 +1119,17 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   color: var(--irx-forest);
 }
 
 .irx .irx-line__copy small {
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   color: #93a396;
 }
 
 .irx .irx-line__price {
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 800;
   color: var(--irx-forest);
   white-space: nowrap;
@@ -1145,18 +1145,18 @@
 }
 
 .irx .irx-total > span {
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   font-weight: 800;
 }
 
 .irx .irx-total small {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   font-weight: 600;
   color: #93a396;
 }
 
 .irx .irx-total strong {
-  font-size: 24px;
+  font-size: calc(24px * var(--student-text-scale, 1));
   color: var(--irx-leaf);
 }
 
@@ -1172,7 +1172,7 @@
 }
 
 .irx .irx-field label {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   font-weight: 800;
   color: #3d5d48;
 }
@@ -1186,7 +1186,7 @@
   background: #fbfdf9;
   color: var(--irx-ink);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--student-text-scale, 1));
   outline: none;
   transition: border-color 0.18s, box-shadow 0.18s;
 }
@@ -1208,7 +1208,7 @@
   border-radius: 12px;
   background: #fbf8e2;
   color: #6e6520;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   line-height: 1.55;
 }
 
@@ -1220,13 +1220,13 @@
 
 .irx .irx-empty strong {
   display: block;
-  font-size: 14px;
+  font-size: calc(14px * var(--student-text-scale, 1));
   color: var(--irx-forest);
 }
 
 .irx .irx-empty p {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   color: var(--irx-muted);
 }
 
@@ -1305,26 +1305,26 @@
   }
 
   .irx .irx-card__open {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--student-text-scale, 1));
   }
 
   .irx .irx-card__body small {
-    font-size: 10px;
+    font-size: calc(10px * var(--student-text-scale, 1));
   }
 
   .irx .irx-card__price {
-    font-size: 16px;
+    font-size: calc(16px * var(--student-text-scale, 1));
   }
 
   .irx .irx-card__plus {
     width: 44px;
     height: 44px;
     border-radius: 15px 0 20px 0;
-    font-size: 22px;
+    font-size: calc(22px * var(--student-text-scale, 1));
   }
 
   .irx .irx-price {
-    font-size: 13px;
+    font-size: calc(13px * var(--student-text-scale, 1));
   }
 
   .irx .irx-hero {
@@ -1337,11 +1337,11 @@
   }
 
   .irx .irx-info__title h1 {
-    font-size: 21px;
+    font-size: calc(21px * var(--student-text-scale, 1));
   }
 
   .irx .irx-info__title .irx-price {
-    font-size: 19px;
+    font-size: calc(19px * var(--student-text-scale, 1));
   }
 
   .irx .irx-panel {
@@ -1398,7 +1398,7 @@
 
 .irx .irx-success__eyebrow {
   display: block;
-  font-size: 10px;
+  font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 850;
   letter-spacing: 1.45px;
   color: #2878a9;
@@ -1406,7 +1406,7 @@
 
 .irx .irx-success h2 {
   margin: 9px 0 6px;
-  font-size: 28px;
+  font-size: calc(28px * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: -0.7px;
   color: #173f60;
@@ -1415,7 +1415,7 @@
 .irx .irx-success > p {
   max-width: 440px;
   margin: 0;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--student-text-scale, 1));
   line-height: 1.6;
   color: #718da2;
 }
@@ -1428,14 +1428,14 @@
   border: 1px dashed #b8d7e5;
   border-radius: 11px;
   background: #f1f8fb;
-  font-size: 9px;
+  font-size: calc(9px * var(--student-text-scale, 1));
   font-weight: 800;
   letter-spacing: 1px;
   color: #829487;
 }
 
 .irx .irx-success__ref strong {
-  font-size: 16px;
+  font-size: calc(16px * var(--student-text-scale, 1));
   letter-spacing: 0.5px;
   color: #1e648d;
 }
@@ -1455,13 +1455,13 @@
 }
 
 .irx .irx-success__details dt {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
   color: #8299a9;
 }
 
 .irx .irx-success__details dd {
   margin: 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 800;
   color: #285a78;
 }
@@ -1471,7 +1471,7 @@
   border-radius: 20px;
   background: #fdf3d4;
   color: #8a6a12;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--student-text-scale, 1));
   font-weight: 800;
 }
 
@@ -1543,7 +1543,7 @@
   }
 
   .irx .irx-info__title h1 {
-    font-size: 24px;
+    font-size: calc(24px * var(--student-text-scale, 1));
   }
 
   .irx .irx-block {
@@ -1709,7 +1709,7 @@
   background: transparent;
   color: #8ea3b2;
   font: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--student-text-scale, 1));
   font-weight: 700;
   cursor: pointer;
 }
@@ -1776,13 +1776,13 @@
 
 .irx .irx-success h2 {
   margin: 6px 0 4px;
-  font-size: 24px;
+  font-size: calc(24px * var(--student-text-scale, 1));
 }
 
 .irx .irx-success__head > p {
   max-width: 440px;
   margin: 0;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--student-text-scale, 1));
   line-height: 1.55;
 }
 
@@ -1821,7 +1821,7 @@
 
 @media (max-width: 899px) {
   .irx .irx-success__head > p {
-    font-size: 12px;
+    font-size: calc(12px * var(--student-text-scale, 1));
   }
 }
 
@@ -1846,8 +1846,8 @@
 @media (max-height: 760px) and (max-width: 899px) {
   .irx .irx-success { padding: 18px 18px 18px; }
   .irx .irx-success__mark { width: 48px; height: 48px; margin-bottom: 6px; }
-  .irx .irx-success h2 { margin: 4px 0 3px; font-size: 21px; }
-  .irx .irx-success__head > p { font-size: 11.5px; line-height: 1.45; }
+  .irx .irx-success h2 { margin: 4px 0 3px; font-size: calc(21px * var(--student-text-scale, 1)); }
+  .irx .irx-success__head > p { font-size: calc(11.5px * var(--student-text-scale, 1)); line-height: 1.45; }
   .irx .irx-success__plane { width: min(160px, 42vw, 26vh); }
   .irx .irx-success__ref { margin: 10px 0 8px; padding: 6px 18px; }
   .irx .irx-success__details { margin: 0 0 10px; }
@@ -1857,8 +1857,8 @@
 @media (max-height: 580px) and (max-width: 899px) {
   .irx .irx-success { padding: 14px 16px; }
   .irx .irx-success__mark { width: 40px; height: 40px; margin-bottom: 4px; }
-  .irx .irx-success h2 { font-size: 19px; }
-  .irx .irx-success__head > p { font-size: 11px; }
+  .irx .irx-success h2 { font-size: calc(19px * var(--student-text-scale, 1)); }
+  .irx .irx-success__head > p { font-size: calc(11px * var(--student-text-scale, 1)); }
   /* the detail rows sit two per line */
   .irx .irx-success__details {
     display: grid;
@@ -1963,7 +1963,7 @@
 
   .irx.irx--item-view .irx-info h2,
   .irx.irx--item-view .irx-info h1 {
-    font-size: 20px;
+    font-size: calc(20px * var(--student-text-scale, 1));
     line-height: 1.2;
   }
 }
