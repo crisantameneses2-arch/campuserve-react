@@ -476,14 +476,12 @@ body.sdx-body {
   line-height: 1;
 }
 
-/* Avatar + name: one button that opens My Profile. */
 .sdx .sdx-account {
   appearance: none;
   margin: 0;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 5px 8px 5px 4px;
+  padding: 5px 4px;
   border: 0;
   border-radius: 12px;
   background: none;
@@ -519,26 +517,6 @@ body.sdx-body {
   color: var(--sdx-forest);
   font-size: calc(12px * var(--student-text-scale, 1));
   font-weight: 850;
-}
-
-.sdx .sdx-account__copy {
-  max-width: 170px;
-  min-width: 0;
-}
-
-.sdx .sdx-account__copy strong {
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: calc(11.5px * var(--student-text-scale, 1));
-  color: var(--sdx-forest);
-}
-
-.sdx .sdx-account__copy small {
-  display: block;
-  font-size: calc(9.5px * var(--student-text-scale, 1));
-  color: #809586;
 }
 
 /* =========================================================
@@ -2418,10 +2396,6 @@ body.sdx-body {
   .sdx .sdx-link {
     gap: 9px;
     font-size: calc(11.8px * var(--student-text-scale, 1));
-  }
-
-  .sdx .sdx-account__copy {
-    display: none;
   }
 
   /* Narrower cards: a little taller, smaller title and corner icon. */

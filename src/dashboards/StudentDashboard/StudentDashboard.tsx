@@ -1588,7 +1588,6 @@ function StudentTopbar({
           )}
         </button>
 
-        {/* The avatar and name open My Profile. */}
         <button
           type="button"
           className="sdx-account"
@@ -1598,11 +1597,6 @@ function StudentTopbar({
           title={t("My profile")}
         >
           <span className="sdx-avatar">{getInitials(studentName)}</span>
-
-          <span className="sdx-account__copy">
-            <strong>{studentName}</strong>
-            <small>{t("My profile")}</small>
-          </span>
         </button>
       </div>
     </header>
