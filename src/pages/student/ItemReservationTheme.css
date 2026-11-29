@@ -1956,11 +1956,16 @@
   .sdx:has(.irx--item-view) .sdx-content {
     overflow: hidden;
     width: 100%;
-    padding-block: 0;
+    padding-top: 0;
+    padding-bottom: 10px;
   }
 
   .irx.irx--item-view .irx-topline {
-    margin-block: 4px;
+    margin-block: 8px;
+  }
+
+  .irx.irx--item-view .irx-back {
+    padding: 8px 14px;
   }
 
   .irx.irx--item-view .irx-detail {

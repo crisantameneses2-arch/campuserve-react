@@ -860,7 +860,6 @@ export default function StudentDashboard({
       <div className="sdx-app">
         <StudentTopbar
           title={t(pageTitle)}
-          splitItemTitle={activePage === "itemReservation" && language === "en"}
           studentName={studentName}
           unreadNotifications={unreadNotifications}
           unreadMessages={unreadMessages}
@@ -1490,9 +1489,14 @@ function StudentSidebar({
    TOP BAR
 ========================================= */
 
+function MobileServiceTitle({ title }: { title: string }) {
+  if (title !== "Document Request" && title !== "Item Reservation") return title;
+  const [first, second] = title.split(" ");
+  return <>{first}{" "}<span className="sdx-mobile-title-break">{second}</span></>;
+}
+
 function StudentTopbar({
   title,
-  splitItemTitle,
   studentName,
   unreadNotifications,
   unreadMessages,
@@ -1503,7 +1507,6 @@ function StudentTopbar({
   onNavigate,
 }: {
   title: string;
-  splitItemTitle: boolean;
   studentName: string;
   unreadNotifications: number;
   unreadMessages: number;
@@ -1540,7 +1543,7 @@ function StudentTopbar({
         </button>
 
         <div className="sdx-topbar__title">
-          <strong>{splitItemTitle ? <>Item{" "}<span className="sdx-topbar__item-break">Reservation</span></> : title}</strong>
+          <strong><MobileServiceTitle title={title} /></strong>
         </div>
       </div>
 
@@ -2384,7 +2387,7 @@ function ServiceCard({
     >
       <span className="sdx-service__copy">
         <small className="sdx-service__eyebrow">{eyebrow}</small>
-        <strong>{title}</strong>
+        <strong><MobileServiceTitle title={title} /></strong>
         <span className="sdx-service__description">{text}</span>
 
         <span className="sdx-service__chip">
@@ -4133,9 +4136,8 @@ function LastUpdated({ time }: { time: number }) {
 
   return (
     <p className="sdx-tl__updated">
-      <span className="sdx-tl__updated-dot" aria-hidden="true" />
-      {t("Updated")}{" "}
-      <time dateTime={date.toISOString()}>
+      <Icon name="clock" size={15} />
+      <time dateTime={date.toISOString()} aria-label={`${t("Updated")} ${relative}`}>
         {relative}
       </time>
     </p>

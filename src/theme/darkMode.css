@@ -142,8 +142,8 @@ html.cs-dark .sdx .sdx-service__description {
 }
 
 html.cs-dark .sdx .sdx-avatar {
-  border-color: #557d73;
-  background: #24413d;
+  border-color: #527790;
+  background: #244259;
 }
 
 /* User Guide topic buttons. */
@@ -173,60 +173,10 @@ html.cs-dark .ugx .ugx-topic:focus-visible {
   outline-offset: 3px;
 }
 
-/* Yellow selection colors for the student document request cards. */
-html.cs-dark .sdx .rwx :is(.rwx-choice, .rwx-doc) {
-  border-color: #665633;
-  background: #28251e;
-}
-
-html.cs-dark .sdx .rwx :is(.rwx-choice, .rwx-doc):hover {
-  border-color: #a28a52;
-  background: #322b20;
-}
-
-html.cs-dark .sdx .rwx :is(.rwx-choice[aria-pressed="true"], .rwx-doc.is-selected) {
-  border-color: #c7a752;
-  background: #3d3220;
-  box-shadow: 0 0 0 2px #5b4826;
-}
-
-html.cs-dark .sdx .rwx :is(.rwx-choice__copy, .rwx-doc__copy) strong {
-  color: #f4e5b8;
-}
-
-html.cs-dark .sdx .rwx :is(.rwx-choice__copy, .rwx-doc__copy) small {
-  color: #cabc9f;
-}
-
-html.cs-dark .sdx .rwx :is(.rwx-choice__art, .rwx-doc__symbol, .rwx-qty button) {
-  background: #504026;
-  color: #ecd08b;
-}
-
-html.cs-dark .sdx .rwx :is(.rwx-radio, .rwx-doc__check, .rwx-qty) {
-  border-color: #8d7646;
-}
-
-html.cs-dark .sdx .rwx .rwx-qty {
-  background: #28251e;
-}
-
-html.cs-dark .sdx .rwx :is(.rwx-choice[aria-pressed="true"] .rwx-radio, .rwx-doc.is-selected .rwx-doc__check) {
-  border-color: #e4c578;
-}
-
-html.cs-dark .sdx .rwx .rwx-choice[aria-pressed="true"] .rwx-radio::after,
-html.cs-dark .sdx .rwx .rwx-doc.is-selected .rwx-doc__check {
-  background: #e4c578;
-  color: #2d2211;
-}
-
-html.cs-dark .sdx .rwx :is(.rwx-qty-label, .rwx-qty-subtotal) {
-  color: #ecd08b;
-}
-
-html.cs-dark .sdx .rwx .rwx-qty button:hover:not(:disabled) {
-  background: #69522e;
+/* Keep the blue selection surfaces and add a gold inset accent. */
+html.cs-dark .rwx .rwx-choice[aria-pressed="true"],
+html.cs-dark .rwx .rwx-doc.is-selected {
+  box-shadow: inset 3px 0 #c9a756, 0 0 0 2px rgba(121, 184, 222, 0.22);
 }
 
 /* Item Reservation reminder card: a card surface, not the page colour. */
