@@ -11,7 +11,7 @@
 
 .account-settings-eyebrow {
   color: #2563eb;
-  font-size: calc(11px * var(--student-text-scale, 1));
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 1.5px;
 }
@@ -22,13 +22,13 @@
   font-weight: 400;
   letter-spacing: 0.01em;
   color: #172554;
-  font-size: calc(26px * var(--student-text-scale, 1));
+  font-size: 26px;
 }
 
 .account-settings-header p {
   margin: 0;
   color: #64748b;
-  font-size: calc(14px * var(--student-text-scale, 1));
+  font-size: 14px;
 }
 
 .account-settings-section {
@@ -55,19 +55,19 @@
   justify-content: center;
   border-radius: 10px;
   background: #eff6ff;
-  font-size: calc(19px * var(--student-text-scale, 1));
+  font-size: 19px;
 }
 
 .account-settings-section-heading h3 {
   margin: 0 0 5px;
   color: #1e293b;
-  font-size: calc(16px * var(--student-text-scale, 1));
+  font-size: 16px;
 }
 
 .account-settings-section-heading p {
   margin: 0;
   color: #64748b;
-  font-size: calc(12px * var(--student-text-scale, 1));
+  font-size: 12px;
 }
 
 .account-settings-option {
@@ -81,78 +81,14 @@
 
 .account-settings-option strong {
   color: #334155;
-  font-size: calc(13px * var(--student-text-scale, 1));
+  font-size: 13px;
 }
 
 .account-settings-option p {
   margin: 5px 0 0;
   color: #64748b;
-  font-size: calc(12px * var(--student-text-scale, 1));
+  font-size: 12px;
   line-height: 1.5;
-}
-
-.account-settings-select {
-  flex-shrink: 0;
-  padding: 7px 9px;
-  border: 1px solid currentColor;
-  border-radius: 7px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: calc(13px * var(--student-text-scale, 1));
-}
-
-.account-settings-text-size-slider {
-  --text-size-fill: #bd4d2c;
-  --text-size-track: #49858b;
-  --text-size-thumb:
-    linear-gradient(var(--text-size-fill), var(--text-size-fill)) center 6px / 13px 3px no-repeat,
-    linear-gradient(var(--text-size-fill), var(--text-size-fill)) center 6px / 3px 12px no-repeat;
-  appearance: none;
-  flex-shrink: 0;
-  width: min(144px, 100%);
-  height: 44px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: linear-gradient(
-    to right,
-    var(--text-size-fill) var(--text-size-progress),
-    var(--text-size-track) var(--text-size-progress)
-  ) center / calc(100% - 20px) 2px no-repeat;
-  cursor: pointer;
-}
-
-.account-settings-text-size-slider:focus-visible {
-  outline: 2px solid var(--text-size-fill);
-  outline-offset: 2px;
-}
-
-.account-settings-text-size-slider::-webkit-slider-thumb {
-  appearance: none;
-  width: 20px;
-  height: 24px;
-  background: var(--text-size-thumb);
-}
-
-.account-settings-text-size-slider::-moz-range-track {
-  background: transparent;
-}
-
-.account-settings-text-size-slider::-moz-range-thumb {
-  width: 20px;
-  height: 24px;
-  border: 0;
-  background: var(--text-size-thumb);
-}
-
-@media (forced-colors: active) {
-  .account-settings-text-size-slider {
-    forced-color-adjust: none;
-    --text-size-fill: Highlight !important;
-    --text-size-track: CanvasText !important;
-  }
 }
 
 .settings-switch {
@@ -204,7 +140,7 @@
   border-radius: 7px;
   background: #eff6ff;
   color: #1d4ed8;
-  font-size: calc(12px * var(--student-text-scale, 1));
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   flex-shrink: 0;
@@ -219,7 +155,7 @@
   border-radius: 8px;
   background: #f8fafc;
   color: #475569;
-  font-size: calc(13px * var(--student-text-scale, 1));
+  font-size: 13px;
   line-height: 1.7;
 }
 
@@ -230,7 +166,7 @@
   border-radius: 8px;
   background: #fffbeb;
   color: #92400e;
-  font-size: calc(12px * var(--student-text-scale, 1));
+  font-size: 12px;
   line-height: 1.6;
 }
 
@@ -247,12 +183,55 @@
     align-items: flex-start;
   }
 
-  .account-settings-text-size {
-    flex-direction: column;
-    gap: 4px;
-  }
-
   .account-settings-header h2 {
-    font-size: calc(22px * var(--student-text-scale, 1));
+    font-size: 22px;
   }
+}
+
+/* Change-password form (Security section) */
+.account-settings-password-form {
+  display: grid;
+  gap: 12px;
+}
+
+.account-settings-password-form label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.account-settings-password-form input {
+  padding: 9px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 14px;
+}
+
+.account-settings-password-form small {
+  font-weight: 400;
+  color: #64748b;
+}
+
+.account-settings-password-form .account-settings-action {
+  justify-self: start;
+}
+
+.account-settings-notice {
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.account-settings-notice--success {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.account-settings-notice--error {
+  background: #fef2f2;
+  color: #b91c1c;
 }
