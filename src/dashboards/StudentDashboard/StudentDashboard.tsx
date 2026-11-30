@@ -62,7 +62,13 @@ import {
 
 import "../../theme/studentFonts.css";
 import "../../theme/studentTextSize.css";
-import { readStudentTextSize, saveStudentTextSize, scaledStudentFont, type StudentTextSize } from "../../theme/studentTextSize";
+import {
+  MIN_STUDENT_TEXT_SIZE,
+  readStudentTextSize,
+  saveStudentTextSize,
+  scaledStudentFont,
+  studentTextSizeStyle,
+} from "../../theme/studentTextSize";
 import "./StudentDashboard.css";
 import "./StudentDashboardTheme.css";
 import AccountSettings from "../../pages/student/AccountSettings";
@@ -162,7 +168,7 @@ export default function StudentDashboard({
   const [language, setStudentLanguage] = useState(readStudentLanguage);
   const [textSize, setTextSize] = useState(readStudentTextSize);
 
-  function changeTextSize(next: StudentTextSize) {
+  function changeTextSize(next: number) {
     setTextSize(next);
     saveStudentTextSize(next);
   }
@@ -836,7 +842,8 @@ export default function StudentDashboard({
     <StudentLanguageContext.Provider value={language}>
     <div
       lang={language}
-      data-student-text-size={textSize}
+      data-student-text-enlarged={textSize > MIN_STUDENT_TEXT_SIZE || undefined}
+      style={studentTextSizeStyle(textSize)}
       className={`sdx ${menuOpen ? "sdx--menu-open" : ""} ${fullView ? "sdx--full" : ""} ${activePage === "messages" ? "sdx--messages" : ""}`}
     >
       <StudentSidebar

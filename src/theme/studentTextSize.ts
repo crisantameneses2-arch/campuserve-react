@@ -1,24 +1,36 @@
-export const STUDENT_TEXT_SIZES = ["standard", "large", "extra-large"] as const;
-export type StudentTextSize = (typeof STUDENT_TEXT_SIZES)[number];
+import type { CSSProperties } from "react";
+
+export const MIN_STUDENT_TEXT_SIZE = 100;
+export const MAX_STUDENT_TEXT_SIZE = 150;
 
 const storageKey = "campuserve-student-text-size";
 
-export function readStudentTextSize(): StudentTextSize {
+export function readStudentTextSize(): number {
   try {
-    const size = localStorage.getItem(storageKey);
-    if (size === "large" || size === "extra-large") return size;
+    const savedSize = localStorage.getItem(storageKey);
+    if (savedSize === "large") return 125;
+    if (savedSize === "extra-large") return MAX_STUDENT_TEXT_SIZE;
+
+    const size = Number(savedSize);
+    if (Number.isInteger(size) && size >= MIN_STUDENT_TEXT_SIZE && size <= MAX_STUDENT_TEXT_SIZE) {
+      return size;
+    }
   } catch {
     // Use the default if browser storage is unavailable.
   }
-  return "standard";
+  return MIN_STUDENT_TEXT_SIZE;
 }
 
-export function saveStudentTextSize(size: StudentTextSize) {
+export function saveStudentTextSize(size: number) {
   try {
-    localStorage.setItem(storageKey, size);
+    localStorage.setItem(storageKey, String(size));
   } catch {
     // The selected size still applies for the current session.
   }
+}
+
+export function studentTextSizeStyle(size: number): CSSProperties & { "--student-text-scale": number } {
+  return { "--student-text-scale": size / 100 };
 }
 
 export function scaledStudentFont(pixels: number): string {

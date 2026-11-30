@@ -1,20 +1,14 @@
 import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type CSSProperties } from "react";
 import "./AccountSettings.css";
 import { useDarkMode } from "../../theme/darkMode";
-import { STUDENT_TEXT_SIZES, type StudentTextSize } from "../../theme/studentTextSize";
+import { MAX_STUDENT_TEXT_SIZE, MIN_STUDENT_TEXT_SIZE } from "../../theme/studentTextSize";
 import type { StudentLanguage } from "../../dashboards/StudentDashboard/studentLanguage";
 import {
   saveNotificationPreferences,
   subscribeToNotificationPreferences,
 } from "../../services/notificationPreferences";
-
-const textSizeLabels: Record<StudentTextSize, string> = {
-  standard: "Standard (100%)",
-  large: "Large (125%)",
-  "extra-large": "Extra large (150%)",
-};
 
 export default function AccountSettings({
   studentId = "",
@@ -26,12 +20,14 @@ export default function AccountSettings({
   studentId?: string;
   studentLanguage: StudentLanguage;
   onStudentLanguageChange: (language: StudentLanguage) => void;
-  textSize: StudentTextSize;
-  onTextSizeChange: (size: StudentTextSize) => void;
+  textSize: number;
+  onTextSizeChange: (size: number) => void;
 }) {
   const { t } = useStudentTranslation();
   const languageId = useId();
   const textSizeId = useId();
+  const textSizeProgress = (textSize - MIN_STUDENT_TEXT_SIZE)
+    / (MAX_STUDENT_TEXT_SIZE - MIN_STUDENT_TEXT_SIZE);
   // Saved per student; the email sender checks it before every email.
   const [emailNotifications, setEmailNotifications] = useState(true);
   const [emailSaveError, setEmailSaveError] = useState("");
@@ -102,25 +98,24 @@ export default function AccountSettings({
             <option value="fil" lang="fil">Filipino</option>
           </select>
         </div>
-        <div className="account-settings-option">
+        <div className="account-settings-option account-settings-text-size">
           <div>
             <strong><label htmlFor={textSizeId}>{t("Text size")}</label></strong>
             <p id={`${textSizeId}-description`}>{t("Make text easier to read across the student portal.")}</p>
           </div>
-          <select
-            className="account-settings-select"
+          <input
+            type="range"
+            className="account-settings-text-size-slider"
             id={textSizeId}
             aria-describedby={`${textSizeId}-description`}
+            aria-valuetext={`${textSize}%`}
+            min={MIN_STUDENT_TEXT_SIZE}
+            max={MAX_STUDENT_TEXT_SIZE}
+            step={1}
             value={textSize}
-            onChange={(event) => {
-              const size = STUDENT_TEXT_SIZES.find((option) => option === event.target.value);
-              if (size) onTextSizeChange(size);
-            }}
-          >
-            {STUDENT_TEXT_SIZES.map((size) => (
-              <option key={size} value={size}>{t(textSizeLabels[size])}</option>
-            ))}
-          </select>
+            style={{ "--text-size-progress": `${textSizeProgress * 100}%` } as CSSProperties}
+            onChange={(event) => onTextSizeChange(event.currentTarget.valueAsNumber)}
+          />
         </div>
       </section>
 

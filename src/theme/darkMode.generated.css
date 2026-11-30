@@ -2394,6 +2394,11 @@ html.cs-dark .account-settings-option p {
   color: #9eb2c2;
 }
 
+html.cs-dark .account-settings-text-size-slider {
+  --text-size-fill: #d38169;
+  --text-size-track: #45a9e0;
+}
+
 html.cs-dark .settings-slider {
   background: #29475d;
 }

@@ -25,9 +25,6 @@ export function saveStudentLanguage(language: StudentLanguage) {
 const filipino: Readonly<Record<string, string>> = {
   "Text size": "Laki ng teksto",
   "Make text easier to read across the student portal.": "Palakihin ang teksto sa portal ng mag-aaral para mas madaling basahin.",
-  "Standard (100%)": "Karaniwan (100%)",
-  "Large (125%)": "Malaki (125%)",
-  "Extra large (150%)": "Napakalaki (150%)",
   "The request could not be found.": "Hindi mahanap ang kahilingan.",
   "Not set": "Walang nakalagay",
   "No email on file": "Walang nakatalang email",

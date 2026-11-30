@@ -1,6 +1,5 @@
 import { useStandaloneStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
-import { readStudentTextSize, scaledStudentFont } from "../../theme/studentTextSize";
-import "../../theme/studentTextSize.css";
+import { readStudentTextSize, scaledStudentFont, studentTextSizeStyle } from "../../theme/studentTextSize";
 import { useEffect, useState } from "react";
 import {
   Link,
@@ -31,6 +30,7 @@ interface DetailData {
 export default function ClaimStub() {
   const { language, t } = useStandaloneStudentTranslation();
   const [textSize] = useState(readStudentTextSize);
+  const pageStyle = { ...styles.page, ...studentTextSizeStyle(textSize) };
   const { requestId } = useParams<{
     requestId: string;
   }>();
@@ -102,7 +102,7 @@ export default function ClaimStub() {
    */
   if (!requestId) {
     return (
-      <div lang={language} data-student-text-size={textSize} style={styles.page}>
+      <div lang={language} style={pageStyle}>
         <div style={styles.card}>
           <h1 className="student-page-heading">
             {t("Claim Stub Not Found")}
@@ -125,7 +125,7 @@ export default function ClaimStub() {
    */
   if (loading) {
     return (
-      <div lang={language} data-student-text-size={textSize} style={styles.page}>
+      <div lang={language} style={pageStyle}>
         <div style={styles.card}>
           <p>
             {t("Loading claim stub...")}
@@ -140,7 +140,7 @@ export default function ClaimStub() {
    */
   if (!request) {
     return (
-      <div lang={language} data-student-text-size={textSize} style={styles.page}>
+      <div lang={language} style={pageStyle}>
         <div style={styles.card}>
           <h1 className="student-page-heading">
             {t("Claim Stub Not Found")}
@@ -167,7 +167,7 @@ export default function ClaimStub() {
     "READY_FOR_PICKUP"
   ) {
     return (
-      <div lang={language} data-student-text-size={textSize} style={styles.page}>
+      <div lang={language} style={pageStyle}>
         <div style={styles.card}>
           <Link
             to={`/student/requests/${request.request_id}`}
@@ -195,7 +195,7 @@ export default function ClaimStub() {
   }
 
   return (
-    <div lang={language} data-student-text-size={textSize} style={styles.page}>
+    <div lang={language} style={pageStyle}>
       <div style={styles.container}>
 
         {/* Back */}

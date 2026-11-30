@@ -102,6 +102,59 @@
   font-size: calc(13px * var(--student-text-scale, 1));
 }
 
+.account-settings-text-size-slider {
+  --text-size-fill: #bd4d2c;
+  --text-size-track: #49858b;
+  --text-size-thumb:
+    linear-gradient(var(--text-size-fill), var(--text-size-fill)) center 6px / 13px 3px no-repeat,
+    linear-gradient(var(--text-size-fill), var(--text-size-fill)) center 6px / 3px 12px no-repeat;
+  appearance: none;
+  flex-shrink: 0;
+  width: min(144px, 100%);
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: linear-gradient(
+    to right,
+    var(--text-size-fill) var(--text-size-progress),
+    var(--text-size-track) var(--text-size-progress)
+  ) center / calc(100% - 20px) 2px no-repeat;
+  cursor: pointer;
+}
+
+.account-settings-text-size-slider:focus-visible {
+  outline: 2px solid var(--text-size-fill);
+  outline-offset: 2px;
+}
+
+.account-settings-text-size-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 20px;
+  height: 24px;
+  background: var(--text-size-thumb);
+}
+
+.account-settings-text-size-slider::-moz-range-track {
+  background: transparent;
+}
+
+.account-settings-text-size-slider::-moz-range-thumb {
+  width: 20px;
+  height: 24px;
+  border: 0;
+  background: var(--text-size-thumb);
+}
+
+@media (forced-colors: active) {
+  .account-settings-text-size-slider {
+    forced-color-adjust: none;
+    --text-size-fill: Highlight !important;
+    --text-size-track: CanvasText !important;
+  }
+}
+
 .settings-switch {
   position: relative;
   display: inline-block;
@@ -192,6 +245,11 @@
 
   .account-settings-option {
     align-items: flex-start;
+  }
+
+  .account-settings-text-size {
+    flex-direction: column;
+    gap: 4px;
   }
 
   .account-settings-header h2 {
