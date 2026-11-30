@@ -13,8 +13,9 @@ import "./App.css";
 import LoginBrandPanel from "./components/login/LoginBrandPanel";
 import EyeIcon from "./components/login/EyeIcon";
 import AlumniAccessForm from "./components/login/AlumniAccessForm";
+import StudentLoginIntro from "./components/login/StudentLoginIntro";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
   signInWithEmailAndPassword,
@@ -101,6 +102,16 @@ type Account = {
 function App() {
   const [account, setAccount] =
     useState<Account | null>(null);
+  const [showStudentIntro, setShowStudentIntro] = useState(false);
+  const dismissStudentIntro = useCallback(() => setShowStudentIntro(false), []);
+
+  function completeSignIn(accountData: Account, firebaseUid: string) {
+    setShowStudentIntro(
+      accountData.role === "student" &&
+        !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+    setAccount({ ...accountData, firebaseUid });
+  }
 
   const [authChecking/* , setAuthChecking */] = useState(false);
 
@@ -460,11 +471,7 @@ function App() {
       // Save account in React
       // ----------------------------------------------
 
-      setAccount({
-        ...accountData,
-        firebaseUid:
-          user.uid,
-      });
+      completeSignIn(accountData, user.uid);
 
       setEmail("");
       setPassword("");
@@ -635,11 +642,7 @@ function App() {
       // Save account in React
       // ----------------------------------------------
 
-      setAccount({
-        ...accountData,
-        firebaseUid:
-          user.uid,
-      });
+      completeSignIn(accountData, user.uid);
 
     } catch (error: any) {
       console.error(
@@ -745,12 +748,7 @@ function App() {
         }
       );
 
-      // Save account in React
-      setAccount({
-        ...pendingGoogleAccount.accountData,
-        firebaseUid:
-          pendingGoogleUser.uid,
-      });
+      completeSignIn(pendingGoogleAccount.accountData, pendingGoogleUser.uid);
 
       // Clear password setup
       setNewPassword("");
@@ -1527,6 +1525,10 @@ function App() {
   // ==================================================
   // AUTHENTICATED APPLICATION
   // ==================================================
+
+  if (showStudentIntro) {
+    return <StudentLoginIntro onFinish={dismissStudentIntro} />;
+  }
 
   return (
     <div>

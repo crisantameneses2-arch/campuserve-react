@@ -943,27 +943,12 @@ export default function StudentDashboard({
                   </div>
                 </div>
 
-                <div className="sdx-track__grid">
-                  <TrackingBox
-                    variant="document"
-                    title={t("Document requests")}
-                    loading={transactionsLoading}
-                    transactions={documentTrackingTransactions}
-                    emptyTitle={t("No active document requests")}
-                    emptyText={t("Requests you submit will be tracked here.")}
-                    onSelect={setSelectedTransaction}
-                  />
-
-                  <TrackingBox
-                    variant="item"
-                    title={t("Item reservations")}
-                    loading={transactionsLoading}
-                    transactions={itemTrackingTransactions}
-                    emptyTitle={t("No active item reservations")}
-                    emptyText={t("Reservations you make will be tracked here.")}
-                    onSelect={setSelectedTransaction}
-                  />
-                </div>
+                <TrackingCarousel
+                  loading={transactionsLoading}
+                  documentTransactions={documentTrackingTransactions}
+                  itemTransactions={itemTrackingTransactions}
+                  onSelect={setSelectedTransaction}
+                />
               </section>
               </div>
 
@@ -1614,6 +1599,102 @@ function StudentTopbar({
    LIVE TRACKING BOX + CAROUSEL
 ========================================= */
 
+const PHONE_TRACKING_QUERY = "(max-width: 600px)";
+
+function TrackingCarousel({
+  loading,
+  documentTransactions,
+  itemTransactions,
+  onSelect,
+}: {
+  loading: boolean;
+  documentTransactions: StudentTransaction[];
+  itemTransactions: StudentTransaction[];
+  onSelect: (transaction: StudentTransaction) => void;
+}) {
+  const { t } = useStudentTranslation();
+  const [isPhone, setIsPhone] = useState(() => window.matchMedia(PHONE_TRACKING_QUERY).matches);
+  const [active, setActive] = useState<"document" | "item">("document");
+  const touchStart = useRef<{ id: number; x: number; y: number } | null>(null);
+  const didSwipe = useRef(false);
+
+  useEffect(() => {
+    const phone = window.matchMedia(PHONE_TRACKING_QUERY);
+    const sync = () => setIsPhone(phone.matches);
+    sync();
+    phone.addEventListener("change", sync);
+    return () => phone.removeEventListener("change", sync);
+  }, []);
+
+  const documentTitle = t("Document requests");
+  const itemTitle = t("Item reservations");
+  const nextCategory = active === "document" ? "item" : "document";
+
+  return (
+    <div
+      className="sdx-track__grid"
+      onPointerDown={(event) => {
+        if (!event.isPrimary) return;
+        didSwipe.current = false;
+        if (isPhone && event.pointerType === "touch") {
+          touchStart.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        }
+      }}
+      onPointerUp={(event) => {
+        const start = touchStart.current;
+        if (!start || start.id !== event.pointerId) return;
+        touchStart.current = null;
+        const dx = Math.abs(event.clientX - start.x);
+        const dy = Math.abs(event.clientY - start.y);
+        if (isPhone && dy >= 45 && dy > dx) {
+          didSwipe.current = true;
+          setActive(nextCategory);
+        }
+      }}
+      onPointerCancel={(event) => {
+        if (touchStart.current?.id === event.pointerId) touchStart.current = null;
+      }}
+      onClickCapture={(event) => {
+        if (didSwipe.current && event.detail > 0) {
+          event.stopPropagation();
+          didSwipe.current = false;
+        }
+      }}
+    >
+      <TrackingBox
+        variant="document"
+        title={documentTitle}
+        loading={loading}
+        transactions={documentTransactions}
+        emptyTitle={t("No active document requests")}
+        emptyText={t("Requests you submit will be tracked here.")}
+        covered={isPhone && active !== "document"}
+        onSelect={onSelect}
+      />
+
+      <TrackingBox
+        variant="item"
+        title={itemTitle}
+        loading={loading}
+        transactions={itemTransactions}
+        emptyTitle={t("No active item reservations")}
+        emptyText={t("Reservations you make will be tracked here.")}
+        covered={isPhone && active !== "item"}
+        onSelect={onSelect}
+      />
+
+      <button
+        className={`sdx-track-box sdx-track-box--${nextCategory} sdx-track-preview`}
+        type="button"
+        onClick={() => setActive(nextCategory)}
+      >
+        {nextCategory === "item" ? itemTitle : documentTitle}
+        <Icon name="chevron-up" size={17} />
+      </button>
+    </div>
+  );
+}
+
 function TrackingBox({
   variant,
   title,
@@ -1621,6 +1702,7 @@ function TrackingBox({
   transactions,
   emptyTitle,
   emptyText,
+  covered,
   onSelect,
 }: {
   variant: "document" | "item";
@@ -1629,6 +1711,7 @@ function TrackingBox({
   transactions: StudentTransaction[];
   emptyTitle: string;
   emptyText: string;
+  covered: boolean;
   onSelect: (transaction: StudentTransaction) => void;
 }) {
   const { language, t } = useStudentTranslation();
@@ -1651,7 +1734,7 @@ function TrackingBox({
 
   // Automatically rotate every 5 seconds (paused on hover / focus / drag).
   useEffect(() => {
-    if (count <= 1 || paused || dragging) return;
+    if (count <= 1 || paused || dragging || covered) return;
 
     const timer = window.setInterval(() => {
       setDirection("next");
@@ -1661,7 +1744,7 @@ function TrackingBox({
     return () => {
       window.clearInterval(timer);
     };
-  }, [count, paused, dragging]);
+  }, [count, paused, dragging, covered]);
 
   // Reset when the number of tracked transactions changes.
   useEffect(() => {
@@ -1728,8 +1811,9 @@ function TrackingBox({
 
   return (
     <section
-      className={`sdx-track-box sdx-track-box--${variant}`}
+      className={`sdx-track-box sdx-track-box--${variant}${covered ? " is-covered" : ""}`}
       aria-label={title}
+      aria-hidden={covered || undefined}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -1762,9 +1846,9 @@ function TrackingBox({
           <div className="sdx-track-viewport">
             <div
               className={`sdx-track-slide is-from-${direction} ${dragging ? "is-dragging" : ""}`}
-              data-tour="tracking-card"
+              data-tour={covered ? undefined : "tracking-card"}
               role="button"
-              tabIndex={0}
+              tabIndex={covered ? -1 : 0}
               key={current.key}
               style={dragX ? { transform: `translateX(${dragX}px)` } : undefined}
               onPointerDown={onPointerDown}
@@ -4250,6 +4334,13 @@ function Icon({
           <line x1="4" y1="6" x2="20" y2="6" />
           <line x1="4" y1="12" x2="20" y2="12" />
           <line x1="4" y1="18" x2="20" y2="18" />
+        </svg>
+      );
+
+    case "chevron-up":
+      return (
+        <svg {...common}>
+          <path d="m6 15 6-6 6 6" />
         </svg>
       );
 
