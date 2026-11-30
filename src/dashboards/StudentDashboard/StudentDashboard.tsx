@@ -1172,7 +1172,7 @@ export default function StudentDashboard({
                 />
               )}
 
-              {activePage === "settings" && (
+              {/* {activePage === "settings" && (
                 <AccountSettings
                   studentId={studentId}
                   studentLanguage={language}
@@ -1180,7 +1180,7 @@ export default function StudentDashboard({
                   textSize={textSize}
                   onTextSizeChange={changeTextSize}
                 />
-              )}
+              )} */}
             </div>
           )}
         </main>

@@ -255,7 +255,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
     const [showEditStockModal, setShowEditStockModal] =
         useState(false);
-    const [error, setError] = useState("");
+    //const [error, setError] = useState("");
 
 
     const [selectedInventoryItem, setSelectedInventoryItem] =
