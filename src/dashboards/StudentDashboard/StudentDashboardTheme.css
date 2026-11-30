@@ -2608,20 +2608,55 @@ body.sdx-body {
     gap: 0;
   }
 
+  /* The two cards share one spot. The one behind sits a little lower and
+     smaller, so a strip of it (with its moving icons) peeks out below. */
+  .sdx .sdx-track__grid {
+    --track-peek: 58px;
+  }
+
   .sdx .sdx-track__grid > section {
     grid-area: 1 / 1;
     z-index: 2;
-    transform-origin: top center;
-    transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform-origin: bottom center;
+    /* Coming forward: solid at once, so the card going back never shows
+       through it. */
+    transition:
+      transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 0.12s ease,
+      filter 0.12s ease;
   }
 
   .sdx .sdx-track__grid > .is-covered {
     z-index: 0;
-    transform: translateY(40px) scaleX(0.94);
-    visibility: hidden;
+    transform: translateY(var(--track-peek)) scale(0.92);
+    opacity: 0.62;
+    filter: saturate(0.75) blur(0.4px);
     pointer-events: none;
-    transition-delay: 0s, 0.35s;
-    transition-property: transform, visibility;
+    transition:
+      transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 0.45s ease,
+      filter 0.45s ease;
+  }
+
+  .sdx .sdx-track__grid > .is-covered:hover {
+    transform: translateY(var(--track-peek)) scale(0.92);
+  }
+
+  /* Behind, the card drops the text under its stage and sits its content
+     at the bottom, so the strip that peeks out shows the moving icons. */
+  .sdx .sdx-track__grid > .is-covered,
+  .sdx .sdx-track__grid > .is-covered .sdx-track-slide {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+
+  .sdx .sdx-track__grid > .is-covered :is(
+    .sdx-tl__stage ~ *,
+    .sdx-tl__side small,
+    .sdx-tl__now strong
+  ) {
+    display: none;
   }
 
   .sdx .sdx-track__grid,
@@ -2629,22 +2664,54 @@ body.sdx-body {
     touch-action: pinch-zoom;
   }
 
+  /* The peeking strip is the button that brings the back card forward.
+     Its own background is clear so the card behind shows through. */
   .sdx .sdx-track--compact .sdx-track-preview {
     display: flex;
     grid-area: 2 / 1;
     z-index: 1;
     flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    min-height: 59px;
-    margin: -15px 3% 0;
-    padding: 20px 14px 8px;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 4px;
+    height: var(--track-peek);
+    min-height: 0;
+    margin: 0 4%;
+    padding: 0 6px 7px;
+    border: 0;
+    border-radius: 0 0 15px 15px;
+    background: transparent;
+    box-shadow: none;
     color: var(--sdx-forest);
-    font-size: calc(12px * var(--student-text-scale, 1));
+    font-size: calc(10.5px * var(--student-text-scale, 1));
     font-weight: 820;
     text-align: start;
     cursor: pointer;
+  }
+
+  .sdx .sdx-track--compact .sdx-track-preview:hover {
+    transform: none;
+    box-shadow: none;
+  }
+
+  /* Only the arrow shows, so it doesn't cover the peeking icons; the name
+     stays for screen readers. */
+  .sdx .sdx-track-preview__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .sdx .sdx-track--compact .sdx-track-preview {
+    align-items: center;
+    padding: 6px 2px 0;
+  }
+
+  .sdx .sdx-track-preview svg {
+    opacity: 0.7;
   }
 
   .sdx .sdx-track-preview svg {

@@ -269,8 +269,13 @@ function frame(t, pal, fly = 1) {
   } else out.sort((a, b) => a.key - b.key);
   const ptsStr = (arr) => arr.map((p) => proj([p[0], p[1], 0.4])).map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
   const decalPolys = [], decalLines = [];
+  // The curled corner is cut out of the sheet with a mask (see the component)
+  // instead of being painted over in the background colour, so it stays
+  // see-through on any page, light or dark.
+  let cover = null;
   if (lines > 0) DOC.forEach((d) => {
-    if (d.kind === 'poly') decalPolys.push({ pts: ptsStr(d.pts), fill: d.fill === 'cover' ? pal.bg : d.fill, stroke: d.ink && pal.ink ? pal.ink : 'none' });
+    if (d.kind === 'poly' && d.fill === 'cover') cover = ptsStr(d.pts);
+    else if (d.kind === 'poly') decalPolys.push({ pts: ptsStr(d.pts), fill: d.fill, stroke: d.ink && pal.ink ? pal.ink : 'none' });
     else if (d.stroke !== 'inkOnly' || pal.ink) decalLines.push({ pts: ptsStr(d.pts), stroke: d.stroke === 'inkOnly' ? pal.ink : pal[d.stroke], sw: (d.sw * k * 0.95).toFixed(2) });
   });
   // gradient runs top → bottom of whatever is on screen
@@ -287,7 +292,7 @@ function frame(t, pal, fly = 1) {
     trail1 = ln(-26, 10, 70); trail2 = ln(6, 18, 52);
   }
   const shY = t < STEP_T[0][0] || t >= T_POP[0] ? 312 : 300;
-  return { faces: out, decalPolys, decalLines, g, lineOp: lines, op, trail, trail1, trail2, shOp: shadow * pal.shadowOp, shX: 200, shY, shRx: P ? 80 : 70 };
+  return { faces: out, cover, decalPolys, decalLines, g, lineOp: lines, op, trail, trail1, trail2, shOp: shadow * pal.shadowOp, shX: 200, shY, shRx: P ? 80 : 70 };
 }
 
 // ===== colour palettes =====

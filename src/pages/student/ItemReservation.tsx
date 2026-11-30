@@ -719,8 +719,8 @@ export default function ItemReservation({
                 size="100%"
                 loop={false}
                 escape
-                holdSeconds={1}
-                foldSeconds={2}
+                holdSeconds={1.5}
+                foldSeconds={3}
                 onComplete={() => setSuccessPhase("details")}
                 style={{ background: "transparent" }}
               />

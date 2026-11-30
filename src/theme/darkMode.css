@@ -207,3 +207,12 @@ html.cs-dark .sdx .sdx-link:hover {
 html.cs-dark .sdx .sdx-link::before {
   background: #1e364b;
 }
+
+/* Phone live tracking: the strip over the card behind is see-through, so
+   that card's moving icons show. */
+html.cs-dark .sdx .sdx-track--compact .sdx-track-preview {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: #c0d0de;
+}

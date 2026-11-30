@@ -1770,7 +1770,9 @@ function TrackingCarousel({
         type="button"
         onClick={() => setActive(nextCategory)}
       >
-        {nextCategory === "item" ? itemTitle : documentTitle}
+        <span className="sdx-track-preview__label">
+          {nextCategory === "item" ? itemTitle : documentTitle}
+        </span>
         <Icon name="chevron-up" size={17} />
       </button>
     </div>

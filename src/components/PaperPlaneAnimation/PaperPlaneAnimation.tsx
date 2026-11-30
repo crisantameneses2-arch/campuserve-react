@@ -160,12 +160,19 @@ export default function PaperPlaneAnimation({
             <stop offset="0" stopColor={pal.pink0} />
             <stop offset="1" stopColor={pal.pink1} />
           </linearGradient>
+          {/* cuts the curled corner out of the flat sheet (fades with the details) */}
+          {f.cover && (
+            <mask id={id("Cut")} maskUnits="userSpaceOnUse" x="-2000" y="-2000" width="4400" height="4400">
+              <rect x="-2000" y="-2000" width="4400" height="4400" fill="#fff" />
+              <polygon points={f.cover} fill="#000" fillOpacity={f.lineOp} />
+            </mask>
+          )}
         </defs>
 
         {/* soft shadow on the ground */}
         <ellipse cx={f.shX} cy={f.shY} rx={f.shRx} ry="5" fill={pal.shadow} opacity={f.shOp} />
 
-        <g opacity={f.op}>
+        <g opacity={f.op} mask={f.cover ? `url(#${id("Cut")})` : undefined}>
           {/* paper faces, back to front; second polygon adds the light/shade */}
           {f.faces.map((p: { pts: string; fill: string; shade: string }, i: number) => (
             <g key={i}>
