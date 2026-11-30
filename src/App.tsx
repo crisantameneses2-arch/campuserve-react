@@ -13,17 +13,13 @@ import "./App.css";
 import LoginBrandPanel from "./components/login/LoginBrandPanel";
 import EyeIcon from "./components/login/EyeIcon";
 import AlumniAccessForm from "./components/login/AlumniAccessForm";
-import StudentLoginIntro from "./components/login/StudentLoginIntro";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   signInWithEmailAndPassword,
-  signInWithPopup,
   signOut,
   sendPasswordResetEmail,
-  EmailAuthProvider,
-  linkWithCredential,
  /*  onAuthStateChanged, */
   User,
 } from "firebase/auth";
@@ -33,6 +29,7 @@ import {
   doc,
   getDocs,
   query,
+  serverTimestamp,
   updateDoc,
   where,
 } from "firebase/firestore";
@@ -40,8 +37,14 @@ import {
 import {
   auth,
   db,
-  googleProvider,
 } from "../firebase";
+
+import {
+  changeOwnPassword,
+  getErrorCode,
+  MIN_PASSWORD_LENGTH,
+  validateNewPassword,
+} from "./services/passwordChange";
 
 import AdminDashboard from "./dashboards/AdminDashboard/AdminDashboard";
 import StudentDashboard from "./dashboards/StudentDashboard/StudentDashboard";
@@ -78,6 +81,9 @@ type Account = {
   status?: string;
   firebaseUid?: string;
 
+  // True while the person is still on the temporary password an admin issued.
+  mustChangePassword?: boolean;
+
   // Common information
   campus?: string;
   contactNumber?: string;
@@ -99,19 +105,33 @@ type Account = {
   position?: string;
 };
 
+/*
+ * One message for a wrong email AND a wrong password, so the login form can't
+ * be used to find out which emails are registered.
+ */
+const INVALID_LOGIN_MESSAGE = "Incorrect email or password.";
+
+function describeLoginError(code?: string): string {
+  switch (code) {
+    case "auth/too-many-requests":
+      return "Too many failed attempts. Please wait a few minutes and try again.";
+    case "auth/network-request-failed":
+      return "Network problem. Check your connection and try again.";
+    case "auth/user-disabled":
+      return "Your CampuServe account is not active.";
+    case "auth/invalid-email":
+    case "auth/invalid-credential":
+    case "auth/user-not-found":
+    case "auth/wrong-password":
+      return INVALID_LOGIN_MESSAGE;
+    default:
+      return "We couldn't sign you in. Please try again.";
+  }
+}
+
 function App() {
   const [account, setAccount] =
     useState<Account | null>(null);
-  const [showStudentIntro, setShowStudentIntro] = useState(false);
-  const dismissStudentIntro = useCallback(() => setShowStudentIntro(false), []);
-
-  function completeSignIn(accountData: Account) {
-    setShowStudentIntro(
-      accountData.role === "student" &&
-        !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    );
-    setAccount(accountData);
-  }
 
   const [authChecking/* , setAuthChecking */] = useState(false);
 
@@ -139,7 +159,7 @@ function App() {
   const [resetEmail, setResetEmail] =
     useState("");
 
-  const [showSetPassword, setShowSetPassword] =
+  const [showPasswordChange, setShowPasswordChange] =
     useState(false);
 
   const [newPassword, setNewPassword] =
@@ -156,14 +176,18 @@ function App() {
   const [showConfirmPassword, setShowConfirmPassword] =
     useState(false);
 
-  const [pendingGoogleUser, setPendingGoogleUser] =
+  const [pendingUser, setPendingUser] =
     useState<User | null>(null);
 
-  const [pendingGoogleAccount, setPendingGoogleAccount] =
+  const [pendingAccount, setPendingAccount] =
     useState<{
       documentId: string;
       accountData: Account;
     } | null>(null);
+
+  // The temporary password the person just signed in with. Kept in memory only,
+  // until they have chosen their own (or cancelled).
+  const issuedPasswordRef = useRef("");
 
   // ==================================================
   // FIND CAMPUSERVE ACCOUNT
@@ -252,7 +276,7 @@ function App() {
   const handleTestLogin = (testAccount: Account) => {
     setError("");
     setMessage("");
-    completeSignIn(testAccount);
+    setAccount(testAccount);
   };
 
   // ==================================================
@@ -278,8 +302,8 @@ function App() {
             return;
           }
 
-          // Google-only accounts must complete password setup
-          // before accessing the dashboard.
+          // Every account signs in with a password, so a session
+          // without one is not a valid CampuServe session.
           const hasPasswordProvider =
             user.providerData.some(
               (provider) =>
@@ -328,6 +352,14 @@ function App() {
             return;
           }
 
+          // Someone still on a temporary password must go through the
+          // "choose your own password" screen, not straight to a dashboard.
+          if (restoredAccount.mustChangePassword === true) {
+            await signOut(auth);
+            setAccount(null);
+            return;
+          }
+
           // Restore the logged-in account in React.
           setAccount({
             ...restoredAccount,
@@ -354,425 +386,180 @@ function App() {
 
   // ==================================================
   // EMAIL + PASSWORD LOGIN
+  //
+  // Accounts are created by an administrator, who issues a temporary
+  // password. The first sign-in with it must be followed by choosing your own
+  // password (see the "choose a new password" screen below).
+  //
+  // Order matters: the password is checked FIRST, and only a person who got it
+  // right is told anything about their account (inactive, awaiting approval).
   // ==================================================
+
+  const resetPasswordChangeState = () => {
+    issuedPasswordRef.current = "";
+    setShowPasswordChange(false);
+    setNewPassword("");
+    setConfirmPassword("");
+    setShowNewPassword(false);
+    setShowConfirmPassword(false);
+    setPendingUser(null);
+    setPendingAccount(null);
+  };
 
   const handleEmailLogin = async () => {
     setError("");
     setMessage("");
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!normalizedEmail) {
+      setError("Please enter your email address.");
+      return;
+    }
+
+    if (!password) {
+      setError("Please enter your password.");
+      return;
+    }
+
     setLoading(true);
 
     try {
-      if (!email.trim()) {
-        setError(
-          "Please enter your email address."
-        );
+      // ----------------------------------------------
+      // 1. Check the password with Firebase
+      // ----------------------------------------------
+      const result = await signInWithEmailAndPassword(
+        auth,
+        normalizedEmail,
+        password
+      );
 
-        return;
-      }
-
-      if (!password) {
-        setError(
-          "Please enter your password."
-        );
-
-        return;
-      }
-
-      const normalizedEmail =
-        email.trim().toLowerCase();
+      const user = result.user;
 
       // ----------------------------------------------
-      // Check CampuServe account first
+      // 2. Now signed in: find the CampuServe account
       // ----------------------------------------------
-
-      const accountResult =
-        await findAccountByEmail(
-          normalizedEmail
-        );
+      const accountResult = await findAccountByEmail(normalizedEmail);
 
       if (!accountResult) {
+        await signOut(auth);
+        setError(INVALID_LOGIN_MESSAGE);
+        return;
+      }
+
+      const { documentId, accountData } = accountResult;
+
+      // ----------------------------------------------
+      // 3. Check account status
+      // ----------------------------------------------
+      if (accountData.status !== "active") {
+        await signOut(auth);
+
         setError(
-          "This email is not registered in CampuServe."
+          accountData.role === "alumni"
+            ? "Your alumni account is still awaiting approval."
+            : "Your CampuServe account is not active."
         );
 
         return;
       }
 
-      const {
-        documentId,
-        accountData,
-      } = accountResult;
+      // ----------------------------------------------
+      // 4. Remember the Firebase UID and the sign-in time.
+      //    Not essential, so a failure here doesn't block the login.
+      // ----------------------------------------------
+      try {
+        await updateDoc(doc(db, "accounts", documentId), {
+          firebaseUid: user.uid,
+          lastLoginAt: serverTimestamp(),
+        });
+      } catch (saveError) {
+        console.warn("Could not save sign-in details:", saveError);
+      }
 
       // ----------------------------------------------
-      // Check account status
+      // 5. Still on the temporary password? Make them
+      //    choose their own before anything else.
       // ----------------------------------------------
+      if (accountData.mustChangePassword === true) {
+        issuedPasswordRef.current = password;
 
-      if (
-        accountData.status !==
-        "active"
-      ) {
-        if (
-          accountData.role ===
-          "alumni"
-        ) {
-          setError(
-            "Your alumni account is still awaiting approval."
-          );
-        } else {
-          setError(
-            "Your CampuServe account is not active."
-          );
-        }
+        setPendingUser(user);
+        setPendingAccount({
+          documentId,
+          accountData: { ...accountData, firebaseUid: user.uid },
+        });
+        setShowPasswordChange(true);
 
+        setPassword("");
         return;
       }
 
       // ----------------------------------------------
-      // Firebase Email/Password login
+      // 6. Signed in
       // ----------------------------------------------
-
-      const result =
-        await signInWithEmailAndPassword(
-          auth,
-          normalizedEmail,
-          password
-        );
-
-      const user =
-        result.user;
-
-      console.log(
-        "Email login user:",
-        user
-      );
-
-      console.log(
-        "Firebase UID:",
-        user.uid
-      );
-
-      // ----------------------------------------------
-      // Save Firebase UID to Firestore account
-      // ----------------------------------------------
-
-      await updateDoc(
-        doc(
-          db,
-          "accounts",
-          documentId
-        ),
-        {
-          firebaseUid:
-            user.uid,
-        }
-      );
-
-      // ----------------------------------------------
-      // Save account in React
-      // ----------------------------------------------
-
-      completeSignIn({ ...accountData, firebaseUid: user.uid });
+      setAccount({
+        ...accountData,
+        firebaseUid: user.uid,
+      });
 
       setEmail("");
       setPassword("");
+    } catch (error) {
+      const code = getErrorCode(error);
 
-    } catch (error: any) {
-      console.error(
-        "Email login error:",
-        error
-      );
+      console.error("Email login error:", code || "unknown-error");
 
-      setError(
-        `Login failed: ${error?.code ||
-        "unknown-error"
-        }`
-      );
-
+      setError(describeLoginError(code));
     } finally {
       setLoading(false);
     }
   };
 
   // ==================================================
-  // GOOGLE LOGIN
+  // CHOOSE YOUR OWN PASSWORD (first sign-in with a temporary one)
   // ==================================================
 
-  const handleGoogleLogin = async () => {
+  const handleChangeIssuedPassword = async () => {
     setError("");
     setMessage("");
-    setLoading(true);
 
-    try {
-      const result =
-        await signInWithPopup(
-          auth,
-          googleProvider
-        );
-
-      const user =
-        result.user;
-
-      console.log(
-        "Logged in user:",
-        user
-      );
-
-      console.log(
-        "Firebase UID:",
-        user.uid
-      );
-
-      console.log(
-        "Google email:",
-        user.email
-      );
-
-      if (!user.email) {
-        setError(
-          "Your Google account does not have an email address."
-        );
-
-        await signOut(auth);
-
-        return;
-      }
-
-      const normalizedEmail =
-        user.email
-          .trim()
-          .toLowerCase();
-
-      // ----------------------------------------------
-      // Find pre-registered CampuServe account
-      // ----------------------------------------------
-
-      const accountResult =
-        await findAccountByEmail(
-          normalizedEmail
-        );
-
-      if (!accountResult) {
-        setError(
-          "This Google account is not registered in CampuServe."
-        );
-
-        await signOut(auth);
-
-        return;
-      }
-
-      const {
-        documentId,
-        accountData,
-      } = accountResult;
-
-      // ----------------------------------------------
-      // Check account status
-      // ----------------------------------------------
-
-      if (
-        accountData.status !==
-        "active"
-      ) {
-        if (
-          accountData.role ===
-          "alumni"
-        ) {
-          setError(
-            "Your alumni account is still awaiting approval."
-          );
-        } else {
-          setError(
-            "Your CampuServe account is not active."
-          );
-        }
-
-        await signOut(auth);
-
-        return;
-      }
-
-      // ----------------------------------------------
-      // Check whether this Firebase account already
-      // has an Email/Password provider
-      // ----------------------------------------------
-
-      const hasPasswordProvider =
-        user.providerData.some(
-          (provider) =>
-            provider.providerId ===
-            "password"
-        );
-
-      // ----------------------------------------------
-      // If there is NO password yet,
-      // ask the user to create one.
-      // ----------------------------------------------
-
-      if (!hasPasswordProvider) {
-        setPendingGoogleUser(user);
-
-        setPendingGoogleAccount({
-          documentId,
-          accountData,
-        });
-
-        setShowSetPassword(true);
-
-        return;
-      }
-
-      // ----------------------------------------------
-      // Account already has Google + Password
-      // ----------------------------------------------
-
-      await updateDoc(
-        doc(
-          db,
-          "accounts",
-          documentId
-        ),
-        {
-          firebaseUid:
-            user.uid,
-        }
-      );
-
-      // ----------------------------------------------
-      // Save account in React
-      // ----------------------------------------------
-
-      completeSignIn({ ...accountData, firebaseUid: user.uid });
-
-    } catch (error: any) {
-      console.error(
-        "Google login error:",
-        error
-      );
-
-      setError(
-        `Google login failed: ${error?.code ||
-        "unknown-error"
-        }`
-      );
-
-    } finally {
-      setLoading(false);
+    if (!pendingUser || !pendingAccount) {
+      setError("Your sign-in session could not be found. Please sign in again.");
+      return;
     }
-  };
 
-  // ==================================================
-  // SET UP CAMPUSERVE PASSWORD
-  // ==================================================
+    const problem = validateNewPassword(
+      newPassword,
+      confirmPassword,
+      issuedPasswordRef.current
+    );
 
-  const handleSetPassword = async () => {
-    setError("");
-    setMessage("");
+    if (problem) {
+      setError(problem);
+      return;
+    }
+
     setLoading(true);
 
     try {
-      if (!pendingGoogleUser) {
-        setError(
-          "Your Google login session could not be found. Please try again."
-        );
+      await changeOwnPassword(issuedPasswordRef.current, newPassword);
 
-        return;
-      }
+      setAccount({
+        ...pendingAccount.accountData,
+        mustChangePassword: false,
+        firebaseUid: pendingUser.uid,
+      });
 
-      if (!pendingGoogleAccount) {
-        setError(
-          "Your CampuServe account information could not be found."
-        );
-
-        return;
-      }
-
-      if (!newPassword) {
-        setError(
-          "Please enter a password."
-        );
-
-        return;
-      }
-
-      if (!confirmPassword) {
-        setError(
-          "Please confirm your password."
-        );
-
-        return;
-      }
-
-      if (newPassword.length < 6) {
-        setError(
-          "Password must be at least 6 characters."
-        );
-
-        return;
-      }
-
-      if (
-        newPassword !==
-        confirmPassword
-      ) {
-        setError(
-          "Passwords do not match."
-        );
-
-        return;
-      }
-
-      // Create Email/Password credential
-      const credential =
-        EmailAuthProvider.credential(
-          pendingGoogleUser.email!,
-          newPassword
-        );
-
-      // Link password to the existing Google account
-      await linkWithCredential(
-        pendingGoogleUser,
-        credential
-      );
-
-      // Save Firebase UID to Firestore
-      await updateDoc(
-        doc(
-          db,
-          "accounts",
-          pendingGoogleAccount.documentId
-        ),
-        {
-          firebaseUid:
-            pendingGoogleUser.uid,
-        }
-      );
-
-      completeSignIn({ ...pendingGoogleAccount.accountData, firebaseUid: pendingGoogleUser.uid });
-
-      // Clear password setup
-      setNewPassword("");
-      setConfirmPassword("");
-
-      setShowNewPassword(false);
-      setShowConfirmPassword(false);
-
-      setPendingGoogleUser(null);
-      setPendingGoogleAccount(null);
-      setShowSetPassword(false);
-
-    } catch (error: any) {
-      console.error(
-        "Set password error:",
-        error
-      );
-
+      resetPasswordChangeState();
+      setEmail("");
+      setPassword("");
+    } catch (error) {
       setError(
-        `Password setup failed: ${error?.code ||
-        "unknown-error"
-        }`
+        error instanceof Error && error.message
+          ? error.message
+          : "We couldn't change your password. Please try again."
       );
-
     } finally {
       setLoading(false);
     }
@@ -780,102 +567,53 @@ function App() {
 
   // ==================================================
   // FORGOT PASSWORD
+  //
+  // Always answers the same way, whether or not the email is registered, so
+  // it can't be used to discover who has an account.
   // ==================================================
 
-  const handleForgotPassword =
-    async () => {
-      setError("");
-      setMessage("");
-      setLoading(true);
+  const handleForgotPassword = async () => {
+    setError("");
+    setMessage("");
 
-      try {
-        if (!resetEmail.trim()) {
-          setError(
-            "Please enter your registered email address."
-          );
+    const normalizedEmail = resetEmail.trim().toLowerCase();
 
-          return;
-        }
+    if (!normalizedEmail) {
+      setError("Please enter your registered email address.");
+      return;
+    }
 
-        const normalizedEmail =
-          resetEmail
-            .trim()
-            .toLowerCase();
+    setLoading(true);
 
-        // ----------------------------------------------
-        // Check whether the email exists
-        // ----------------------------------------------
+    try {
+      await sendPasswordResetEmail(auth, normalizedEmail);
+    } catch (error) {
+      const code = getErrorCode(error);
 
-        const accountResult =
-          await findAccountByEmail(
-            normalizedEmail
-          );
-
-        if (!accountResult) {
-          setError(
-            "No CampuServe account was found with this email."
-          );
-
-          return;
-        }
-
-        const {
-          accountData,
-        } = accountResult;
-
-        // ----------------------------------------------
-        // Check account status
-        // ----------------------------------------------
-
-        if (
-          accountData.status !==
-          "active"
-        ) {
-          if (
-            accountData.role ===
-            "alumni"
-          ) {
-            setError(
-              "Your alumni account has not been approved yet."
-            );
-          } else {
-            setError(
-              "Your CampuServe account is not active."
-            );
-          }
-
-          return;
-        }
-
-        // ----------------------------------------------
-        // Send password reset email
-        // ----------------------------------------------
-
-        await sendPasswordResetEmail(
-          auth,
-          normalizedEmail
-        );
-
-        setMessage(
-          "Password reset email sent! Please check your Gmail inbox and follow the instructions to create a new password."
-        );
-
-        setResetEmail("");
-
-      } catch (error) {
-        console.error(
-          "Password reset error:",
-          error
-        );
-
-        setError(
-          "Unable to send the password reset email. Please check your email and try again."
-        );
-
-      } finally {
+      // "No such user" must look exactly like success. Only problems the
+      // person can act on are shown.
+      if (code === "auth/invalid-email") {
+        setError("Please enter a valid email address.");
         setLoading(false);
+        return;
       }
-    };
+
+      if (code === "auth/too-many-requests") {
+        setError("Too many requests. Please wait a few minutes and try again.");
+        setLoading(false);
+        return;
+      }
+
+      console.warn("Password reset request:", code || "unknown-error");
+    }
+
+    setMessage(
+      "If that email is registered, a password reset link has been sent. Please check your inbox."
+    );
+
+    setResetEmail("");
+    setLoading(false);
+  };
 
   // ==================================================
   // LOGOUT
@@ -920,7 +658,7 @@ function App() {
     // SET UP PASSWORD SCREEN
     // ----------------------------------------------
 
-    if (showSetPassword) {
+    if (showPasswordChange) {
       return (
         <div className="campuserve-login-page cs-owl-login">
 
@@ -934,26 +672,25 @@ function App() {
               <div className="campuserve-login-heading">
 
                 <h2>
-                  Create your password
+                  Choose a new password
                 </h2>
 
                 <p>
-                  Your Google account has been
-                  verified. Create a CampuServe
-                  password so you can also sign
-                  in with your email.
+                  You signed in with a temporary password
+                  issued by your administrator. Choose
+                  your own password to continue.
                 </p>
 
               </div>
 
 
-              {pendingGoogleUser?.email && (
+              {pendingUser?.email && (
                 <div className="campuserve-info-box">
 
-                  Verified Google account
+                  Signed in as
 
                   <div className="campuserve-email-badge">
-                    {pendingGoogleUser.email}
+                    {pendingUser.email}
                   </div>
 
                 </div>
@@ -965,7 +702,7 @@ function App() {
               <div className="campuserve-form-group">
 
                 <label>
-                  CampuServe password
+                  New password
                 </label>
 
                 <div className="campuserve-input-wrapper">
@@ -977,7 +714,7 @@ function App() {
                         ? "text"
                         : "password"
                     }
-                    placeholder="Create a password"
+                    placeholder="Choose a new password"
                     value={newPassword}
                     onChange={(event) =>
                       setNewPassword(
@@ -1010,7 +747,7 @@ function App() {
                 </div>
 
                 <div className="campuserve-password-requirement">
-                  At least 6 characters
+                  At least {MIN_PASSWORD_LENGTH} characters
                 </div>
 
               </div>
@@ -1033,7 +770,7 @@ function App() {
                         ? "text"
                         : "password"
                     }
-                    placeholder="Re-enter your password"
+                    placeholder="Re-enter your new password"
                     value={confirmPassword}
                     onChange={(event) =>
                       setConfirmPassword(
@@ -1072,12 +809,12 @@ function App() {
 
               <button
                 className="campuserve-primary-button"
-                onClick={handleSetPassword}
+                onClick={handleChangeIssuedPassword}
                 disabled={loading}
               >
                 {loading
-                  ? "Creating password..."
-                  : "Create password"}
+                  ? "Saving..."
+                  : "Save password and continue"}
               </button>
 
 
@@ -1086,22 +823,10 @@ function App() {
               <button
                 className="campuserve-secondary-button"
                 onClick={async () => {
-
                   await signOut(auth);
-
-                  setShowSetPassword(false);
-                  setNewPassword("");
-                  setConfirmPassword("");
-
-                  setShowNewPassword(false);
-                  setShowConfirmPassword(false);
-
-                  setPendingGoogleUser(null);
-                  setPendingGoogleAccount(null);
-
+                  resetPasswordChangeState();
                   setError("");
                   setMessage("");
-
                 }}
                 disabled={loading}
               >
@@ -1197,7 +922,7 @@ function App() {
                 <input
                   className="campuserve-input"
                   type="email"
-                  placeholder="you@example.com"
+                  placeholder="e.g. 26bm3490_ms@psu.edu.ph"
                   value={resetEmail}
                   onChange={(event) =>
                     setResetEmail(
@@ -1306,7 +1031,7 @@ function App() {
               <input
                 className="campuserve-input"
                 type="email"
-                placeholder="you@example.com"
+                placeholder="e.g. 26bm3490_ms@psu.edu.ph"
                 value={email}
                 onChange={(event) =>
                   setEmail(event.target.value)
@@ -1400,34 +1125,6 @@ function App() {
               {loading
                 ? "Signing in..."
                 : "Sign in"}
-            </button>
-
-
-            {/* DIVIDER */}
-
-            <div className="campuserve-divider">
-
-              <span>or</span>
-
-            </div>
-
-
-            {/* GOOGLE */}
-
-            <button
-              className="campuserve-google-button"
-              onClick={handleGoogleLogin}
-              disabled={loading}
-            >
-
-              <span className="campuserve-google-icon">
-                G
-              </span>
-
-              {loading
-                ? "Signing in..."
-                : "Continue with Google"}
-
             </button>
 
 
@@ -1526,18 +1223,8 @@ function App() {
   // AUTHENTICATED APPLICATION
   // ==================================================
 
-  // The intro plays on top of the dashboard, which is already rendered
-  // underneath, so when it fades out the student lands on a ready page.
-  const introCover = showStudentIntro
-    ? ({ "aria-hidden": true, inert: "" } as Record<string, unknown>)
-    : {};
-
   return (
-    <>
-    {showStudentIntro && (
-      <StudentLoginIntro firstName={account.firstName?.trim()} onFinish={dismissStudentIntro} />
-    )}
-    <div {...introCover}>
+    <div>
       {/* The student dashboard has its own branded sidebar and top bar,
           so this generic heading is only shown for the other roles. */}
       {account.role !== "student" &&
@@ -1740,7 +1427,6 @@ function App() {
 
 
     </div>
-    </>
   );
 }
 

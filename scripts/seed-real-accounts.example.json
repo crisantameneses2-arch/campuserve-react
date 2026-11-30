@@ -1,0 +1,6 @@
+[
+  { "firstName": "Your", "lastName": "Name", "campus": "Lingayen Campus" },
+  { "firstName": "Team", "middleName": "Mate", "lastName": "Member",
+    "campus": "Urdaneta City Campus",
+    "college": "COLLEGE OF COMPUTING SCIENCES", "program": "Bachelor of Science in Information Technology" }
+]

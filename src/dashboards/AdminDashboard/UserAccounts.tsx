@@ -2,6 +2,10 @@ import "./UserAccounts.css";
 
 import { useEffect, useMemo, useState } from "react";
 import { logActivity, type LogActor } from "../../services/activityLog";
+import {
+  resetUserPassword,
+  syncUserAccess,
+} from "../../services/adminSecurity";
 
 import {
   collection,
@@ -401,9 +405,9 @@ const normalizedName = formatFullName(
       return;
     }
 
-    if (normalizedPassword.length < 6) {
+    if (normalizedPassword.length < 8) {
       setCreateMessage(
-        "Password must be at least 6 characters."
+        "The temporary password must be at least 8 characters."
       );
       return;
     }
@@ -521,6 +525,10 @@ if (isEmployeeAccount && !createPosition.trim()) {
   campus: createCampus.trim(),
   status: createStatus,
 
+  // The admin issued this password, so the person must choose
+  // their own at their first sign-in.
+  mustChangePassword: true,
+
   // Student and alumni information
   ...(isStudentAccount
     ? {
@@ -557,7 +565,7 @@ if (isEmployeeAccount && !createPosition.trim()) {
       await signOut(secondaryAuth);
 
       setCreateMessage(
-        "Account created successfully. The user can now log in using the email and password."
+        "Account created. Give the user their temporary password; they will be asked to choose their own the first time they sign in."
       );
 
       await logActivity(
@@ -617,7 +625,7 @@ setCreateYearGraduated("");
         "auth/weak-password"
       ) {
         setCreateMessage(
-          "Password is too weak. Please use at least 6 characters."
+          "Password is too weak. Please use at least 8 characters."
         );
       } else {
         setCreateMessage(
@@ -692,6 +700,58 @@ setEditYearGraduated(account.yearGraduated || "");
   // ========================================
   // CANCEL EDIT
   // ========================================
+
+  // ========================================
+  // RESET PASSWORD (temporary password, shown once)
+  // ========================================
+
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetResult, setResetResult] = useState<{
+    email: string;
+    password: string;
+  } | null>(null);
+
+  // A shown password must never outlive the account it belongs to.
+  useEffect(() => {
+    setResetResult(null);
+  }, [editingAccount?.id]);
+
+  const handleResetPassword = async () => {
+    if (!editingAccount?.email) return;
+
+    const targetName =
+      getAccountDisplayName(editingAccount) || editingAccount.email;
+
+    const confirmed = window.confirm(
+      `Reset the password for ${targetName}?\n\nThey will be signed out everywhere and must choose a new password the next time they sign in.`
+    );
+
+    if (!confirmed) return;
+
+    setResetBusy(true);
+    setResetResult(null);
+    setEditMessage("");
+
+    try {
+      const password = await resetUserPassword(editingAccount.email);
+
+      setResetResult({ email: editingAccount.email, password });
+
+      await logActivity(
+        { ...actor, role: "admin" },
+        "PASSWORD_RESET",
+        `Reset the password of ${targetName}.`
+      );
+    } catch (resetError) {
+      setEditMessage(
+        resetError instanceof Error && resetError.message
+          ? resetError.message
+          : "Could not reset the password. Please try again."
+      );
+    } finally {
+      setResetBusy(false);
+    }
+  };
 
   const handleCancelEdit = () => {
     setEditingAccount(null);
@@ -879,6 +939,19 @@ status: editStatus,
       );
 
       await updateDoc(accountRef, accountData);
+
+      // Make the sign-in match the new status, so deactivating someone ends
+      // their open sessions right away instead of only blocking the login page.
+      if ((editingAccount.status || "active") !== editStatus) {
+        try {
+          await syncUserAccess(normalizedEmail);
+        } catch (syncError) {
+          console.error("Could not update the sign-in:", syncError);
+          setError(
+            "The account was saved, but its sign-in could not be updated. Open it and save again, or check the server."
+          );
+        }
+      }
     } else {
       // Email has changed
       const newAccountRef = doc(
@@ -952,6 +1025,15 @@ status: editStatus,
           status: "deleted",
         }
       );
+
+      try {
+        await syncUserAccess(account.id);
+      } catch (syncError) {
+        console.error("Could not disable the sign-in:", syncError);
+        setError(
+          "The account was marked deleted, but its sign-in could not be disabled. Please try again."
+        );
+      }
 
       await logActivity(
         { ...actor, role: "admin" },
@@ -1365,12 +1447,12 @@ status: editStatus,
             <div className="create-account-field">
 
               <label>
-                Password
+                Temporary password
               </label>
 
               <input
                 type="password"
-                placeholder="Enter initial password"
+                placeholder="Temporary password (min. 8 characters)"
                 value={createPassword}
                 onChange={(event) =>
                   setCreatePassword(
@@ -2078,6 +2160,33 @@ status: editStatus,
 
               </select>
 
+            </div>
+
+            {/* PASSWORD RESET */}
+
+            <div className="edit-account-field">
+              <label>Password</label>
+
+              <button
+                type="button"
+                className="cancel-edit-button"
+                onClick={handleResetPassword}
+                disabled={resetBusy}
+              >
+                {resetBusy ? "Resetting..." : "Reset password"}
+              </button>
+
+              {resetResult && resetResult.email === editingAccount?.email && (
+                <p className="edit-account-message">
+                  Temporary password for {resetResult.email}:{" "}
+                  <strong style={{ fontFamily: "monospace", userSelect: "all" }}>
+                    {resetResult.password}
+                  </strong>
+                  <br />
+                  This is shown only once. Give it to the user; they will be
+                  asked to choose their own at their next sign-in.
+                </p>
+              )}
             </div>
 
             {/* BUTTONS */}
