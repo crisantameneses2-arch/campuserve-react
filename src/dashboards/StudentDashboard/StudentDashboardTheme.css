@@ -3158,3 +3158,172 @@ body.sdx-body:has(.sdx--messages),
 .sdx .sdx-tl__updated > svg {
   flex-shrink: 0;
 }
+
+/* =========================================================
+   MENU MOTION
+   - one shared active pill that stretches from the old item
+     to the new one, then settles
+   - hover background grows out from the item's icon
+   - the menu items cascade in when the menu opens
+   - each page rises in from a soft blur, section by section
+   ========================================================= */
+
+.sdx .sdx-nav {
+  position: relative; /* the pill is placed against the nav */
+}
+
+.sdx .sdx-nav__pill {
+  position: absolute;
+  z-index: 0;
+  border: 1px solid #d1e6d8;
+  border-radius: 12px;
+  background: linear-gradient(105deg, #e3eff8, #eaf4fb);
+  box-shadow: inset 3px 0 var(--sdx-leaf);
+  pointer-events: none;
+}
+
+.sdx .sdx-link {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+}
+
+/* The pill now draws the active background. */
+.sdx .sdx-nav.has-pill .sdx-link.is-active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.sdx .sdx-nav.has-pill .sdx-link.is-active .sdx-link__icon {
+  animation: sdx-nav-icon-pop 0.46s cubic-bezier(0.3, 1.4, 0.5, 1) 0.12s backwards;
+}
+
+@keyframes sdx-nav-icon-pop {
+  0% { transform: scale(0.82); }
+  55% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+/* Hover: the soft background grows out of the icon. */
+.sdx .sdx-link:hover {
+  background: transparent;
+}
+
+.sdx .sdx-link::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: #edf6ef;
+  opacity: 0;
+  transform: scaleX(0.22);
+  transform-origin: 25px 50%;
+  transition:
+    transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.18s ease;
+}
+
+.sdx .sdx-link:hover:not(.is-active)::before {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.sdx .sdx-link__label {
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.sdx .sdx-link:hover:not(.is-active) .sdx-link__label {
+  transform: translateX(2px);
+}
+
+/* Menu opening: items cascade in from the left. Desktop plays it when the
+   sidebar slides back from full view; phones when the drawer opens. */
+.sdx .sdx-side :is(.sdx-link, .sdx-kicker, .sdx-nav__pill) {
+  animation: sdx-nav-item-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(0.06s + var(--i, 0) * 0.018s);
+}
+
+.sdx.sdx--full .sdx-side :is(.sdx-link, .sdx-kicker, .sdx-nav__pill) {
+  animation: none;
+}
+
+@keyframes sdx-nav-item-in {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translateX(-14px);
+  }
+}
+
+@media (max-width: 800px) {
+  .sdx .sdx-side:not(.is-open) :is(.sdx-link, .sdx-kicker, .sdx-nav__pill) {
+    animation: none;
+  }
+
+  .sdx .sdx-side {
+    transition: left 0.38s cubic-bezier(0.2, 0.85, 0.25, 1);
+  }
+
+  .sdx .sdx-backdrop {
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    animation: sdx-backdrop-in 0.3s ease backwards;
+  }
+}
+
+@keyframes sdx-backdrop-in {
+  from {
+    opacity: 0;
+    backdrop-filter: blur(0);
+    -webkit-backdrop-filter: blur(0);
+  }
+}
+
+/* Page change: sections rise in from a soft blur, one after another.
+   `backwards` only applies before the start, so nothing stays transformed
+   afterwards (pop-ups inside a page are positioned normally). */
+.sdx .sdx-page-in > * {
+  animation: sdx-page-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.sdx .sdx-page-in > :nth-child(2) { animation-delay: 0.05s; }
+.sdx .sdx-page-in > :nth-child(3) { animation-delay: 0.1s; }
+.sdx .sdx-page-in > :nth-child(4) { animation-delay: 0.15s; }
+.sdx .sdx-page-in > :nth-child(n + 5) { animation-delay: 0.2s; }
+
+@keyframes sdx-page-in {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(14px);
+  }
+}
+
+.sdx .sdx-title-in {
+  animation: sdx-title-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+@keyframes sdx-title-in {
+  from {
+    opacity: 0;
+    filter: blur(5px);
+    transform: translateY(5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sdx .sdx-page-in > *,
+  .sdx .sdx-title-in,
+  .sdx .sdx-side :is(.sdx-link, .sdx-kicker, .sdx-nav__pill),
+  .sdx .sdx-nav.has-pill .sdx-link.is-active .sdx-link__icon,
+  .sdx .sdx-backdrop {
+    animation: none;
+  }
+
+  .sdx .sdx-link::before,
+  .sdx .sdx-link__label {
+    transition: none;
+  }
+}

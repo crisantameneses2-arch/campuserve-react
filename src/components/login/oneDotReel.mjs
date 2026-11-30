@@ -1,7 +1,6 @@
-// Adapted from the supplied One Dot reel. Each frame uses only its timestamp and local measurements.
-export const ONE_DOT_DURATION_SECONDS = 4;
+// Adapted from the supplied One Dot v6 reel. Each frame uses only its timestamp and local measurements.
+export const ONE_DOT_DURATION_SECONDS = 5;
 export async function createOneDotReel(svg, idPrefix) {
-    // "ONE DOT" — CampuServe 4s reel. Every style is a pure function of t inside seek(t).
     const H = 1080, CX = 960, CY = 540;
     const hx = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
     const BLUE = hx('#2E6BFF'), SKY = hx('#8FB4FF'), PALE = hx('#EAF1FF'), GREEN = hx('#21C47A'), YELLOW = hx('#FFC531'), INK = hx('#0A1A3A'), MUTE = hx('#62739A'), TRACK = hx('#C8D6F2');
@@ -65,7 +64,7 @@ export async function createOneDotReel(svg, idPrefix) {
     const pathOf = P => 'M' + P.map(p => f1(p[0]) + ' ' + f1(p[1])).join('L') + 'Z';
     const lineOf = P => 'M' + P.map(p => f1(p[0]) + ' ' + f1(p[1])).join('L');
     function trim(P, f) {
-        if (f <= 0)
+        if (f <= 0.03)
             return null;
         let L = 0;
         const ls = [];
@@ -143,6 +142,10 @@ export async function createOneDotReel(svg, idPrefix) {
     M.t2 = mw('One Platform.', '58px OneDotBody');
     M.tl = CX - (M.t1 + 24 + M.t2) / 2;
     M.cap60 = M.capH * 60 / 220;
+    M.c1 = mw('PE Uniform · M', '22px OneDotBody');
+    M.c2 = mw('ID Lace', '22px OneDotBody');
+    M.rs = mw('Reserved', '20px OneDotBold');
+    M.pd = mw('Pending', '20px OneDotBold');
     // ---------- helpers ----------
     let FID = 0;
     function blur(defs, sx, sy) {
@@ -157,11 +160,14 @@ export async function createOneDotReel(svg, idPrefix) {
     const DT = 1 / 240, KB = 1 / 320; // blur per px/s
     // ---------- state functions (pure in t) ----------
     const BASE = [Math.PI, Math.PI / 2, 0, -Math.PI / 2];
-    const ROWY = [-128, -46, 36, 118];
-    const GREENT = [2.6875, 2.8125, 2.875, 2.9375];
-    function progAt(t) { return GREENT.reduce((a, g) => a + eo(seg(t, g - 0.0625, g)), 0) / 4; }
+    const WP = t => t < 3 ? t : t < 4 ? 2.9999 : t - 1;
+    const PUSH = t => lerp(1, 1.15, eio(seg(t, 2.7, 4.0)));
+    const NODEX = [-330, -110, 110, 330], NODEY = 30;
+    const GREENT = [2.75, 3.0, 3.25, 3.5];
+    function progAt(t) { return (eo(seg(t, GREENT[0], GREENT[1])) + eo(seg(t, GREENT[1], GREENT[2])) + eo(seg(t, GREENT[2], GREENT[3]))) / 3; }
+    const waitAt = t => Math.ceil(12 * (1 - seg(t, 2.72, 3.5)) - 1e-6);
     function iconState(i, t) {
-        const st = { vis: t >= 1.0 && t < 3.15, morph: 0, ax: 0, ay: 0, sc: 1, tau: 0, sig: 0, psi: 0, depth: 0 };
+        const st = { vis: t >= 1.0 && WP(t) < 3.15, morph: 0, ax: 0, ay: 0, sc: 1, tau: 0, sig: 0, psi: 0, depth: 0 };
         const s3 = sp(t, 1.0, 26);
         st.ay = lerp(0, (i - 1.5) * 140, s3);
         st.pw = lerp(M.textW, 560, s3);
@@ -185,9 +191,20 @@ export async function createOneDotReel(svg, idPrefix) {
         st.sig = tau * (1 - stand);
         st.depth = 72 * stand * (1 - c);
         st.psi = 0.75 * Math.cos(th) * stand * (1 - c);
-        st.ax = lerp(st.ax, -390, c);
-        st.ay = lerp(st.ay, ROWY[i], c);
-        st.sc = lerp(1, 0.26, c);
+        st.ax = lerp(st.ax, NODEX[i], c);
+        const g = GREENT[i];
+        st.m2 = eo(seg(t, g - 0.03, g + 0.06));
+        st.ay = lerp(st.ay, NODEY - (i === 3 ? 35 * 0.25 * (1 - st.m2) : 0), c);
+        st.sc = lerp(1, 0.25, c);
+        st.sc *= 1 + 0.22 * (sp(t, g - 0.03, 40) - sp(t, g + 0.05, 40));
+        if (i !== 2) {
+            st.det *= 1 - st.m2;
+        }
+        else {
+            st.det = Math.max(st.det * (1 - c), st.m2);
+            st.col = mixc(st.col, TRACK, c);
+        }
+        st.col = mixc(st.col, GREEN, st.m2);
         st.z = plane(st.ax, st.ay, st.tau)[2];
         return st;
     }
@@ -205,15 +222,17 @@ export async function createOneDotReel(svg, idPrefix) {
         }
         if (t < 2.0)
             return { show: false };
-        if (t < 3.0) {
+        if (t < 4.0) {
             const T5 = sp(t, 2.0, 20), c = sp(t, 2.5, 22), tau = TAU * T5 * (1 - c);
             const fp = proj(plane(0, 0, tau));
             const r = lerp(r0 * sp(t, 2.0, 30), 15, c);
-            const kx = CX - 430 + 860 * progAt(t), ky = CY + 207;
+            const pu = PUSH(t), kx = CX + (NODEX[0] + 660 * progAt(t)) * pu, ky = CY + NODEY * pu;
             return { x: lerp(fp[0], kx, c), y: lerp(fp[1], ky, c), r: r * lerp(fp[2], 1, c), ry: r * lerp(fp[2] * Math.cos(tau), 1, c), show: true };
         }
-        let y = lerp(CY + 207, M.dotFY, eo(seg(t, 3.0, 3.14)));
-        const kx = CX + 430, hb = bandH(t), edge = bandX(t) + 120 * (CY - y) / 360 * (hb / 360);
+        const pu = PUSH(t);
+        t = WP(t);
+        let y = lerp(CY + NODEY * pu, M.dotFY, eo(seg(t, 3.0, 3.14)));
+        const kx = CX + NODEX[3] * pu, hb = bandH(t), edge = bandX(t) + 120 * (CY - y) / 360 * (hb / 360);
         let x = Math.max(kx, Math.min(edge - M.dotR - 10, M.dotFX));
         let r = lerp(15, M.dotR, sp(t, 3.1, 30));
         const e = ei(seg(t, 3.76, 4.0));
@@ -226,6 +245,7 @@ export async function createOneDotReel(svg, idPrefix) {
     // ---------- draw ----------
     function drawFrame(t) {
         t = clamp(t, 0, ONE_DOT_DURATION_SECONDS);
+        const tR = t;
         FID = 0;
         const defs = [], o = [];
         OY = OYF * sp(t, 2.0, 20) * (1 - sp(t, 2.5, 22));
@@ -254,11 +274,11 @@ export async function createOneDotReel(svg, idPrefix) {
             o.push('</g>');
         }
         // ===== collapse group (card -> bar) =====
-        const q = eo(seg(t, 3.0, 3.14));
-        const gT = `translate(960 540) scale(${lerp(1, 2.1, q).toFixed(4)} ${lerp(1, 18 / 540, q).toFixed(4)}) translate(-960 -540)`;
-        const qv = Math.abs(q - eo(seg(t - DT, 3.0, 3.14))) / DT;
+        const q = eo(seg(WP(t), 3.0, 3.14)), pu = PUSH(t);
+        const gT = `translate(960 540) scale(${(lerp(1, 2.1, q) * pu).toFixed(4)} ${(lerp(1, 18 / 540, q) * pu).toFixed(4)}) translate(-960 -540)`;
+        const qv = Math.abs(q - eo(seg(WP(t - DT), 3.0, 3.14))) / DT;
         // ===== C: floor ring -> card =====
-        if (t >= 2.0 && t < 3.15) {
+        if (t >= 2.0 && WP(t) < 3.15) {
             const T5 = sp(t, 2.0, 20), c = sp(t, 2.5, 22), tau = TAU * T5 * (1 - c);
             const ring = circPts(400 * eo(seg(t, 2.0, 2.35))), card = rrPts(960, 540, 44);
             const P = lerpPts(ring, card, c);
@@ -271,34 +291,42 @@ export async function createOneDotReel(svg, idPrefix) {
                 o.push(`<path d="${pathOf(fill)}" fill="${toS(PALE)}"/>`);
                 defs.push(`<clipPath id="cc"><path d="${pathOf(fill)}"/></clipPath>`);
                 o.push(`<g clip-path="url(#cc)">`);
-                const a = sp(t, 2.6, 30);
-                const n = GREENT.filter(g => t >= g).length;
-                o.push(`<text x="${f1(CX - 430 - 30 * (1 - a))}" y="${CY - 200}" font-family="OneDotBold" font-size="30" fill="${toS(INK)}">My Campus Requests</text>`);
-                o.push(`<text x="${f1(CX + 430 + 30 * (1 - a))}" y="${CY - 200}" text-anchor="end" font-family="OneDotBold" font-size="30" fill="${toS(n ? GREEN : MUTE)}">${n} of 4 ready</text>`);
-                const LB = [['Transcript of Records', 'Request #2481 · Registrar'], ['PE Uniform Set · Size M', 'Supply Office · ready Dec 3'], ['Registrar queue · Window 2', 'You\'re #3 in line'], ['Claim at Registrar', 'Bring your school ID']];
-                const CH = [['PROCESSING', 'READY'], ['PENDING', 'RESERVED'], ['IN QUEUE', 'NEXT UP'], ['TO CLAIM', 'CLAIMED']];
-                ROWY.forEach((ry, i) => {
-                    const s = sp(t, 2.64 + i * 0.03, 30), dx = 50 * (1 - s);
-                    o.push(`<text x="${f1(CX - 320 + dx)}" y="${CY + ry - 2}" font-family="OneDotBody" font-size="32" fill="${toS(INK)}">${LB[i][0]}</text>`);
-                    o.push(`<text x="${f1(CX - 320 + dx)}" y="${CY + ry + 28}" font-family="OneDotBody" font-size="21" fill="${toS(MUTE)}">${LB[i][1]}</text>`);
-                    const gT0 = GREENT[i], g = t >= gT0, pop = g ? lerp(0.9, 1, sp(t, gT0, 40)) : 1;
-                    const cs = sp(t, 2.66 + i * 0.03, 32) * pop, cxp = CX + 340;
-                    o.push(`<g transform="translate(${f1(cxp + dx)} ${CY + ry}) scale(${cs.toFixed(3)})"><rect x="-95" y="-23" width="190" height="46" rx="23" fill="${toS(g ? GREEN : YELLOW)}"/><text x="0" y="8" text-anchor="middle" font-family="OneDotBold" font-size="21" letter-spacing="1.5" fill="${toS(INK)}">${CH[i][g ? 1 : 0]}</text></g>`);
-                });
-                const pr = progAt(t);
-                o.push(`<rect x="${CX - 430}" y="${CY + 200}" width="860" height="14" rx="7" fill="${toS(TRACK)}"/>`);
+                const a = sp(t, 2.6, 30), dx = -40 * (1 - a);
+                const L0 = CX - 420, R0 = CX + 420;
+                o.push(`<text x="${f1(L0 + dx)}" y="${CY - 168}" font-family="OneDotHeavy" font-size="46" fill="${toS(INK)}">REQ-047</text>`);
+                o.push(`<text x="${f1(L0 + dx)}" y="${CY - 126}" font-family="OneDotBody" font-size="24" fill="${toS(MUTE)}">Transcript of Records × 3 · Registrar</text>`);
+                o.push(`<text x="${f1(R0 - dx)}" y="${CY - 200}" text-anchor="end" font-family="OneDotBold" font-size="17" letter-spacing="3.5" fill="${toS(MUTE)}">EST. WAIT</text>`);
+                const wv = waitAt(t), wPop = 1 + 0.14 * (sp(t, 3.47, 40) - sp(t, 3.56, 40));
+                o.push(`<g transform="translate(${f1(R0 - 62 - dx)} ${CY - 108}) scale(${wPop.toFixed(3)})"><text x="0" y="0" text-anchor="end" font-family="OneDotHeavy" font-size="118" fill="${toS(wv === 0 ? GREEN : BLUE)}">${wv}</text></g>`);
+                o.push(`<text x="${f1(R0 - dx)}" y="${CY - 110}" text-anchor="end" font-family="OneDotBody" font-size="30" fill="${toS(MUTE)}">min</text>`);
+                o.push(`<rect x="${L0}" y="${CY - 78}" width="${f1(840 * eo(seg(t, 2.6, 2.72)))}" height="2" fill="${toS(TRACK)}"/>`);
+                const pr = progAt(t), n0 = CX + NODEX[0], span = NODEX[3] - NODEX[0];
+                o.push(`<rect x="${n0}" y="${CY + NODEY - 4}" width="${f1(span * eo(seg(t, 2.58, 2.7)))}" height="8" rx="4" fill="${toS(TRACK)}"/>`);
                 if (pr > 0)
-                    o.push(`<rect x="${CX - 430}" y="${CY + 200}" width="${f1(860 * pr)}" height="14" rx="7" fill="${toS(GREEN)}"/>`);
+                    o.push(`<rect x="${n0}" y="${CY + NODEY - 4}" width="${f1(span * pr)}" height="8" rx="4" fill="${toS(GREEN)}"/>`);
+                ['Submitted', 'Processing', 'Ready for pickup', 'Picked up'].forEach((lb, i) => {
+                    const on = t >= GREENT[i], k = sp(t, 2.62 + i * 0.02, 30);
+                    o.push(`<text x="${CX + NODEX[i]}" y="${f1(CY + NODEY + 74 + 24 * (1 - k))}" text-anchor="middle" font-family="${on ? 'OneDotBold' : 'OneDotBody'}" font-size="24" fill="${toS(on ? INK : MUTE)}">${lb}</text>`);
+                });
+                const cy = CY + 178, res = t >= GREENT[1];
+                [[M.c1, 'PE Uniform · M', 0], [M.c2, 'ID Lace', 1]].forEach(([w, lb, j]) => {
+                    const st = (res ? M.rs : M.pd), cw = 24 + 14 + w + 22 + st + 24;
+                    const x = L0 + (j ? M.c1 + 24 + 14 + 22 + M.rs + 24 + 16 : 0) + dx * (1 + j);
+                    o.push(`<rect x="${f1(x)}" y="${cy - 24}" width="${f1(cw)}" height="48" rx="24" fill="#DCE6FA"/>`);
+                    o.push(`<circle cx="${f1(x + 29)}" cy="${cy}" r="7" fill="${toS(YELLOW)}"/>`);
+                    o.push(`<text x="${f1(x + 46)}" y="${cy + 8}" font-family="OneDotBody" font-size="22" fill="${toS(INK)}">${lb}</text>`);
+                    o.push(`<text x="${f1(x + 46 + w + 22)}" y="${cy + 7}" font-family="OneDotBold" font-size="20" fill="${res ? toS(GREEN) : '#B07F00'}">${res ? 'Reserved' : 'Pending'}</text>`);
+                });
                 o.push('</g>');
             }
             o.push('</g>');
         }
         // dot (behind icons and band)
         if (t >= 2.0 && D.show) {
-            o.push(`<ellipse cx="${f1(D.x)}" cy="${f1(D.y)}" rx="${f1(D.r)}" ry="${f1(D.ry)}" fill="${toS(t >= 2.5 && t < 3.12 ? INK : PALE)}"/>`);
+            o.push(`<ellipse cx="${f1(D.x)}" cy="${f1(D.y)}" rx="${f1(D.r)}" ry="${f1(D.ry)}" fill="${toS(t >= 2.5 && WP(t) < 3.12 ? INK : PALE)}"/>`);
         }
         // ===== B: pills -> icons -> 3D orbit -> UI dock =====
-        if (t >= 1.0 && t < 3.15) {
+        if (t >= 1.0 && WP(t) < 3.15) {
             const sts = [0, 1, 2, 3].map(i => [i, iconState(i, t)]).sort((a, b) => b[1].z - a[1].z);
             o.push(`<g transform="${gT}">`);
             sts.forEach(([i, st]) => {
@@ -307,7 +335,7 @@ export async function createOneDotReel(svg, idPrefix) {
                 const bx = Math.abs(p0[0] - p1[0]) / DT * KB, by = Math.abs(p0[1] - p1[1]) / DT * KB;
                 const fl = blur(defs, bx + qv * 300 * KB, by + qv * 260 * KB);
                 o.push(`<g${fl}>`);
-                const shp = lerpPts(rrPts(st.pw, st.ph, st.ph / 2), ICONS[i], st.morph);
+                const shp = lerpPts(lerpPts(rrPts(st.pw, st.ph, st.ph / 2), ICONS[i], st.morph), ICONS[2], i === 2 ? 0 : st.m2);
                 const Pt = (u, v, w) => iconPoint(u, v, w, st);
                 if (st.depth > 1) {
                     const n = 9;
@@ -353,6 +381,11 @@ export async function createOneDotReel(svg, idPrefix) {
                             o.push(`<path d="${lineOf(tp.map(p => Pt(p[0], p[1], 0)))}" fill="none" stroke="${toS(INK)}" stroke-width="${sw(26)}" stroke-linecap="round" stroke-linejoin="round"/>`);
                     }
                 }
+                if (i !== 2 && st.m2 > 0) {
+                    const tp = trim([[-52, 2], [-14, 40], [56, -38]], st.m2);
+                    if (tp)
+                        o.push(`<path d="${lineOf(tp.map(p => Pt(p[0], p[1], 0)))}" fill="none" stroke="${toS(INK)}" stroke-width="${sw(26)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+                }
                 if (t < 1.56 && st.tsy > 0.002 && st.tsx > 0.002) {
                     const words = ['REQUEST', 'RESERVE', 'TRACK', 'CLAIM'];
                     o.push(`<g transform="translate(${f1(p0[0])} ${f1(p0[1])}) scale(${st.tsx.toFixed(3)} ${st.tsy.toFixed(3)})"><text x="0" y="${f1(M.cap60 / 2)}" text-anchor="middle" font-family="OneDotHeavy" font-size="60" letter-spacing="6" fill="${toS(PALE)}">${words[i]}</text></g>`);
@@ -362,7 +395,8 @@ export async function createOneDotReel(svg, idPrefix) {
             o.push('</g>');
         }
         // ===== D: band wipe -> CampuServe -> tagline -> back to dot =====
-        if (t >= 3.1) {
+        if (t >= 4.1) {
+            const t = WP(tR);
             const xL = bandX(t), hb = bandH(t), sl = 120 * (hb / 360), top = CY - hb / 2, bot = CY + hb / 2;
             const ex = y => xL + sl * (CY - y) / hb;
             const ts = titleScale(t), tsv = Math.abs(ts - titleScale(t - DT)) / DT;
@@ -455,19 +489,23 @@ export function renderOneDotAudio() {
         o.stop(t0 + dur + 0.05);
     };
     // kicks
-    for (let b = 0; b < 8; b++) {
+    for (let b = 0; b < 10; b++) {
         const t0 = b * 0.5;
         tone(t0, 0.38, 'sine', 160, 44, 1.0);
         noise(t0, 0.02, 'highpass', 3000, 0.7, 0.25);
     }
     // eighth hats
-    for (let b = 0; b < 8; b++) {
+    for (let b = 0; b < 10; b++) {
         noise(b * 0.5 + 0.25, 0.05, 'highpass', 8500, 0.7, 0.18);
     }
     // sixteenth ticks in the UI bar (data moment)
-    [2.6875, 2.8125, 2.875, 2.9375].forEach((t0, i) => tone(t0, 0.08, 'square', [1318.5, 1568, 1760, 2093][i], [1318.5, 1568, 1760, 2093][i], 0.06));
+    [2.75, 3.0, 3.25, 3.5].forEach((t0, i) => { const f = [1318.5, 1568, 1760, 2093][i]; tone(t0, 0.16, 'square', f, f, 0.07); tone(t0, 0.3, 'triangle', f / 2, f / 2, 0.12); });
+    for (let k = 1; k <= 12; k++) {
+        const t0 = 2.72 + k * 0.78 / 12;
+        noise(t0, 0.025, 'bandpass', 5200, 4, 0.22);
+    }
     // scene-change hits: pitched blips stepping up the pentatonic + snap
-    [0.5, 1.0, 1.5, 2.0, 2.5, 3.5].forEach((t0, i) => {
+    [0.5, 1.0, 1.5, 2.0, 2.5, 4.5].forEach((t0, i) => {
         const f = [587.3, 659.3, 784, 880, 987.8, 1174.7][i];
         tone(t0, 0.22, 'triangle', f, f, 0.22);
         tone(t0, 0.22, 'triangle', f * 1.5, f * 1.5, 0.08);
@@ -475,70 +513,70 @@ export function renderOneDotAudio() {
     });
     // tap at 0
     tone(0, 0.12, 'sine', 1320, 880, 0.18);
-    // riser 2.0 -> 3.0
+    // riser 3 -> 4
     {
         const s = ctx.createBufferSource();
         s.buffer = nb;
         const fl = ctx.createBiquadFilter();
         fl.type = 'bandpass';
         fl.Q.value = 3;
-        fl.frequency.setValueAtTime(300, 2.0);
-        fl.frequency.exponentialRampToValueAtTime(9000, 2.98);
+        fl.frequency.setValueAtTime(300, 3);
+        fl.frequency.exponentialRampToValueAtTime(9000, 3.98);
         const a = ctx.createGain();
-        a.gain.setValueAtTime(0.0001, 2.0);
-        a.gain.exponentialRampToValueAtTime(0.55, 2.97);
-        a.gain.linearRampToValueAtTime(0, 3.0);
+        a.gain.setValueAtTime(0.0001, 3);
+        a.gain.exponentialRampToValueAtTime(0.55, 3.97);
+        a.gain.linearRampToValueAtTime(0, 4);
         s.connect(fl);
         fl.connect(a);
         a.connect(master);
-        s.start(2.0, 0.3);
-        s.stop(3.01);
+        s.start(3, 0.3);
+        s.stop(4.01);
         const o = ctx.createOscillator();
         o.type = 'sawtooth';
-        o.frequency.setValueAtTime(110, 2.0);
-        o.frequency.exponentialRampToValueAtTime(880, 2.98);
+        o.frequency.setValueAtTime(110, 3);
+        o.frequency.exponentialRampToValueAtTime(880, 3.98);
         const lp = ctx.createBiquadFilter();
         lp.type = 'lowpass';
-        lp.frequency.setValueAtTime(400, 2.0);
-        lp.frequency.exponentialRampToValueAtTime(5000, 2.98);
+        lp.frequency.setValueAtTime(400, 3);
+        lp.frequency.exponentialRampToValueAtTime(5000, 3.98);
         const g = ctx.createGain();
-        g.gain.setValueAtTime(0.0001, 2.0);
-        g.gain.exponentialRampToValueAtTime(0.12, 2.97);
-        g.gain.linearRampToValueAtTime(0, 3.0);
+        g.gain.setValueAtTime(0.0001, 3);
+        g.gain.exponentialRampToValueAtTime(0.12, 3.97);
+        g.gain.linearRampToValueAtTime(0, 4);
         o.connect(lp);
         lp.connect(g);
         g.connect(master);
-        o.start(2.0);
-        o.stop(3.01);
+        o.start(3);
+        o.stop(4.01);
     }
-    // the big hit at 3.0
-    tone(3.0, 0.9, 'sine', 90, 38, 1.0);
-    noise(3.0, 0.6, 'lowpass', 5000, 0.5, 0.6);
-    [587.3, 739.99, 880, 1174.7].forEach(f => tone(3.0, 0.9, 'triangle', f, f, 0.1));
-    // band whoosh 3.12-3.44
+    // the big hit at 4
+    tone(4, 0.9, 'sine', 90, 38, 1.0);
+    noise(4, 0.6, 'lowpass', 5000, 0.5, 0.6);
+    [587.3, 739.99, 880, 1174.7].forEach(f => tone(4, 0.9, 'triangle', f, f, 0.1));
+    // band whoosh 4.12-4.44
     {
-        const fl = noise(3.12, 0.34, 'bandpass', 800, 2, 0.25, 0.15);
-        fl.frequency.setValueAtTime(800, 3.12);
-        fl.frequency.exponentialRampToValueAtTime(6000, 3.44);
+        const fl = noise(4.12, 0.34, 'bandpass', 800, 2, 0.25, 0.15);
+        fl.frequency.setValueAtTime(800, 4.12);
+        fl.frequency.exponentialRampToValueAtTime(6000, 4.44);
     }
-    // pull back into the dot 3.76-4.0
+    // pull back into the dot 4.76-5
     {
         const s = ctx.createBufferSource();
         s.buffer = nb;
         const fl = ctx.createBiquadFilter();
         fl.type = 'bandpass';
         fl.Q.value = 4;
-        fl.frequency.setValueAtTime(6000, 3.76);
-        fl.frequency.exponentialRampToValueAtTime(500, 3.99);
+        fl.frequency.setValueAtTime(6000, 4.76);
+        fl.frequency.exponentialRampToValueAtTime(500, 4.99);
         const a = ctx.createGain();
-        a.gain.setValueAtTime(0.0001, 3.76);
-        a.gain.exponentialRampToValueAtTime(0.3, 3.98);
-        a.gain.linearRampToValueAtTime(0, 4.0);
+        a.gain.setValueAtTime(0.0001, 4.76);
+        a.gain.exponentialRampToValueAtTime(0.3, 4.98);
+        a.gain.linearRampToValueAtTime(0, 5);
         s.connect(fl);
         fl.connect(a);
         a.connect(master);
-        s.start(3.76, 1.0);
-        s.stop(4.0);
+        s.start(4.76, 1.0);
+        s.stop(5);
     }
     return ctx.startRendering();
 }

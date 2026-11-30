@@ -1273,6 +1273,7 @@ function App() {
               "alumni" ? (
               <StudentDashboard
                 account={account}
+                introActive={showStudentIntro}
               />
             ) : (
               <Navigate

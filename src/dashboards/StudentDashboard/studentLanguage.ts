@@ -345,8 +345,6 @@ const filipino: Readonly<Record<string, string>> = {
   "To change your password, log out and select": "Para palitan ang iyong password, mag-log out at piliin ang",
   "Forgot Password": "Nakalimutan ang password",
   "on the CampuServe login page. Follow the instructions sent to your registered email address.": "sa login page ng CampuServe. Sundin ang mga tagubiling ipinadala sa iyong rehistradong email address.",
-  "Note:": "Tandaan:",
-  "These notification preferences are currently interface-only. They will not change actual notification delivery until connected to your account settings in Firebase.": "Pang-display pa lamang ang mga setting na ito ng abiso. Magbabago lamang ang pagpapadala ng abiso kapag nakaugnay na ang mga ito sa mga setting ng iyong account sa Firebase.",
   "No request ID was provided.": "Walang ibinigay na ID ng kahilingan.",
   "The requested document request could not be found.": "Hindi mahanap ang hiniling na rekord.",
   "Claim Stub Not Found": "Hindi mahanap ang katibayan ng pagkuha",

@@ -295,10 +295,6 @@ export default function AccountSettings({
           </div>
         )}
       </section>
-
-      <div className="account-settings-note">
-        <strong>{t("Note:")}</strong> {" "}{t("These notification preferences are currently interface-only. They will not change actual notification delivery until connected to your account settings in Firebase.")}
-      </div>
     </div>
   );
 }

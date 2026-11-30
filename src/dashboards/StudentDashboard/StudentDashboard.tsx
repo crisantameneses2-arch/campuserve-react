@@ -1,6 +1,6 @@
 import { StudentLanguageContext, studentText, readStudentLanguage, saveStudentLanguage, studentLocale, useStudentTranslation, type StudentLanguage } from "./studentLanguage";
 import { studentNotificationCopy } from "./studentNotificationCopy";
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   collection,
   doc,
@@ -88,6 +88,7 @@ type StudentDashboardProps = {
     /** Set once the student answered "Want a quick tour?". */
     guide_prompt_seen_at?: unknown;
   };
+  introActive: boolean;
 };
 
 type DashboardPage =
@@ -155,6 +156,7 @@ const TRACKING_STEPS = [
 
 export default function StudentDashboard({
   account,
+  introActive,
 }: StudentDashboardProps) {
   const studentId =
     account.student_id ||
@@ -751,10 +753,11 @@ export default function StudentDashboard({
 
   const [guideSteps, setGuideSteps] = useState<GuideStep[] | null>(null);
   const guideAskKey = `campuserve-guide-asked-${studentId}`;
+  const guidePromptSeen = Boolean(account.guide_prompt_seen_at);
   const [askGuide, setAskGuide] = useState(false);
 
   useEffect(() => {
-    if (!studentId || account.guide_prompt_seen_at) return;
+    if (introActive || !studentId || guidePromptSeen) return;
 
     try {
       if (localStorage.getItem(guideAskKey)) return;
@@ -764,8 +767,7 @@ export default function StudentDashboard({
 
     const timer = window.setTimeout(() => setAskGuide(true), 900);
     return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [studentId]);
+  }, [guideAskKey, guidePromptSeen, introActive, studentId]);
 
   /** Remember the answer on this device and on the account (all devices). */
   function rememberGuideAnswer(answer: "TOUR" | "LATER") {
@@ -879,7 +881,7 @@ export default function StudentDashboard({
 
         <main className="sdx-content">
           {activePage === "dashboard" ? (
-            <div className="sdx-overview">
+            <div className="sdx-overview sdx-page-in">
               {/* GROUP REQUEST INVITATIONS */}
 
               {pendingInvites.length > 0 && (
@@ -1075,7 +1077,7 @@ export default function StudentDashboard({
               </div>
             </div>
           ) : (
-            <div className="sdx-subpage">
+            <div className="sdx-subpage sdx-page-in" key={activePage}>
               {activePage === "request" && (
                 <DocumentRequestWizard
                   studentId={studentId}
@@ -1248,7 +1250,7 @@ export default function StudentDashboard({
       )}
 
       {/* First visit: offer the walkthrough (not over a receipt). */}
-      {askGuide && !receiptTransaction && !guideSteps && (
+      {!introActive && askGuide && !receiptTransaction && !guideSteps && (
         <div className="sgd-ask" role="dialog" aria-modal="true" aria-labelledby="sgd-ask-title">
           <div className="sgd-ask__card">
             <div className="sgd-ask__art" aria-hidden="true">🦉</div>
@@ -1387,6 +1389,73 @@ function StudentSidebar({
   onNavigate: (page: DashboardPage) => void;
 }) {
   const { t } = useStudentTranslation();
+  const navRef = useRef<HTMLElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
+  type PillBox = { top: number; height: number; left: number; width: number };
+  const [pill, setPill] = useState<PillBox | null>(null);
+  const shownPill = useRef<PillBox | null>(null);
+
+  // Measure where the active item sits; the pill is drawn there.
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+
+    const measure = () => {
+      const active = nav.querySelector<HTMLElement>(".sdx-link.is-active");
+      setPill((previous) => {
+        if (!active) return null;
+        const next = {
+          top: active.offsetTop,
+          height: active.offsetHeight,
+          left: active.offsetLeft,
+          width: active.offsetWidth,
+        };
+        return previous
+          && previous.top === next.top && previous.height === next.height
+          && previous.left === next.left && previous.width === next.width
+          ? previous
+          : next;
+      });
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    nav.querySelectorAll(".sdx-link").forEach((link) => observer.observe(link));
+    return () => observer.disconnect();
+  }, [activePage]);
+
+  // Moving to another item: the leading edge reaches the new item first and
+  // the trailing edge catches up, so the pill stretches and then settles.
+  useLayoutEffect(() => {
+    const element = pillRef.current;
+    const from = shownPill.current;
+    shownPill.current = pill;
+    if (!element || !from || !pill || from.top === pill.top) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const fromBottom = from.top + from.height;
+    const toBottom = pill.top + pill.height;
+    const down = pill.top > from.top;
+    const stretchTop = down ? from.top + (pill.top - from.top) * 0.18 : pill.top;
+    const stretchBottom = down ? toBottom : fromBottom + (toBottom - fromBottom) * 0.18;
+
+    element.animate(
+      [
+        { top: `${from.top}px`, height: `${from.height}px`, easing: "cubic-bezier(0.55, 0, 0.35, 1)" },
+        {
+          top: `${stretchTop}px`,
+          height: `${stretchBottom - stretchTop}px`,
+          offset: 0.45,
+          easing: "cubic-bezier(0.2, 0.8, 0.25, 1)",
+        },
+        { top: `${pill.top}px`, height: `${pill.height}px` },
+      ],
+      { duration: 440 }
+    );
+  }, [pill]);
+
+  let itemIndex = 0;
+
   return (
     <aside
       className={`sdx-side ${open ? "is-open" : ""}`}
@@ -1427,10 +1496,22 @@ function StudentSidebar({
         </span>
       </button>
 
-      <nav className="sdx-nav" aria-label={t("Student workspace navigation")}>
+      <nav
+        ref={navRef}
+        className={`sdx-nav${pill ? " has-pill" : ""}`}
+        aria-label={t("Student workspace navigation")}
+      >
+        {pill && (
+          <span
+            ref={pillRef}
+            className="sdx-nav__pill"
+            style={{ top: pill.top, height: pill.height, left: pill.left, width: pill.width }}
+            aria-hidden="true"
+          />
+        )}
         {NAV_SECTIONS.map((section) => (
           <div className="sdx-nav__group" key={section.title}>
-            <div className="sdx-kicker">{t(section.title)}</div>
+            <div className="sdx-kicker" style={{ "--i": itemIndex++ } as CSSProperties}>{t(section.title)}</div>
 
             {section.items.map((item) => {
               const active =
@@ -1448,6 +1529,7 @@ function StudentSidebar({
                   key={item.page}
                   type="button"
                   className={`sdx-link ${active ? "is-active" : ""}`}
+                  style={{ "--i": itemIndex++ } as CSSProperties}
                   data-tour={`nav-${item.page}`}
                   aria-current={active ? "page" : undefined}
                   onClick={() => onNavigate(item.page)}
@@ -1535,7 +1617,7 @@ function StudentTopbar({
         </button>
 
         <div className="sdx-topbar__title">
-          <strong><MobileServiceTitle title={title} /></strong>
+          <strong key={title} className="sdx-title-in"><MobileServiceTitle title={title} /></strong>
         </div>
       </div>
 
