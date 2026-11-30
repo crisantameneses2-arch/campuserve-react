@@ -1543,8 +1543,7 @@ function App() {
       {account.role !== "student" &&
         account.role !== "alumni" && (
           <>
-            <h1>CampuServe</h1>
-
+            
             <hr />
           </>
         )}
