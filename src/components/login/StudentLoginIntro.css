@@ -1,50 +1,285 @@
+@font-face {
+  font-family: OneDotHeavy;
+  src: url("../../assets/fonts/one-dot/ArchivoBlack-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: OneDotBody;
+  src: url("../../assets/fonts/one-dot/Outfit-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: OneDotBold;
+  src: url("../../assets/fonts/one-dot/Outfit-Bold.ttf") format("truetype");
+  font-display: swap;
+}
+
 .student-login-intro {
+  --owl-sun-light: #f5de57;
+  --intro-gutter: clamp(14px, 4vw, 54px);
   position: fixed;
   inset: 0;
+  z-index: 1000;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  box-sizing: border-box;
-  padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
-  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  /* The scene draws past its own box (the wipe band runs edge to edge), so
+     the page, not the drawing, decides where it stops. */
   overflow: hidden;
-  background: #0a1f50;
+  /* Same navy family as the dashboard's sidebar card and hero. */
+  background:
+    radial-gradient(circle at 94% 2%, #72bce71f, transparent 32%),
+    radial-gradient(circle at 2% 96%, #86d0b91a, transparent 34%),
+    radial-gradient(ellipse at 50% 48%, #1d527a 0%, #173f60 52%, #102d47 100%);
+  color: #f5f9ff;
   font-family: var(--cs-font-body, system-ui, sans-serif);
 }
 
+.student-login-intro__header,
 .student-login-intro__actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  align-items: center;
   gap: 8px;
-  padding: clamp(12px, 3vw, 24px);
+}
+
+.student-login-intro__header {
+  justify-content: space-between;
+  padding-block: max(14px, env(safe-area-inset-top)) 0;
+  padding-inline:
+    max(var(--intro-gutter), env(safe-area-inset-left))
+    max(var(--intro-gutter), env(safe-area-inset-right));
+}
+
+.student-login-intro .login-brand-lockup {
+  gap: 8px;
+  margin: 0;
+}
+
+.student-login-intro .login-brand-emblem {
+  width: 36px;
+  height: 36px;
+  flex-basis: 36px;
+  border-radius: 10px;
+}
+
+.student-login-intro .login-brand-emblem svg {
+  width: 25px;
+  height: 25px;
+}
+
+.student-login-intro .login-brand-lockup strong {
+  font-size: clamp(17px, 2.5vw, 25px);
+}
+
+.student-login-intro .login-brand-lockup small {
+  margin-top: 4px;
+  font-size: clamp(7px, 1.2vw, 9px);
+  letter-spacing: 0.13em;
+}
+
+.student-login-intro__actions {
+  justify-content: flex-end;
+  margin-inline-start: auto;
 }
 
 .student-login-intro__actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   min-height: 44px;
-  padding: 8px 18px;
-  border: 1px solid #8798be;
+  padding-inline: clamp(10px, 2vw, 16px);
+  border: 1px solid #a9c8ed57;
   border-radius: 999px;
-  background: transparent;
-  color: #fff;
-  font-size: 1rem;
-  font-weight: 650;
+  background: #f5f9ff0d;
+  color: inherit;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.student-login-intro__actions button[aria-pressed="true"],
+.student-login-intro__actions button:hover:not(:disabled) {
+  border-color: #b8d8ff;
+  background: #d0e7ff2b;
 }
 
 .student-login-intro__actions .student-login-intro__skip {
-  border-color: #f5de57;
-  background: #f5de57;
-  color: #0d1e4b;
+  border-color: var(--owl-sun-light);
+  background: var(--owl-sun-light);
+  color: #102747;
+}
+
+.student-login-intro__actions .student-login-intro__skip:hover {
+  border-color: #fff0a0;
+  background: #fff0a0;
+}
+
+.student-login-intro__actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .student-login-intro__actions button:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid #d8ebff;
   outline-offset: 3px;
 }
 
-.student-login-intro video {
+.student-login-intro__scene {
   display: block;
   width: 100%;
   height: 100%;
+  min-width: 0;
   min-height: 0;
-  object-fit: contain;
+  overflow: visible;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+}
+
+/* Leaving: the scene settles forward and the whole layer dissolves into
+   the dashboard that is already rendered beneath it. */
+.student-login-intro.is-leaving {
+  pointer-events: none;
+  animation: student-login-leave var(--intro-exit) cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.student-login-intro.is-leaving .student-login-intro__scene {
+  animation: student-login-scene-leave var(--intro-exit) cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.student-login-intro.is-leaving .student-login-intro__header,
+.student-login-intro.is-leaving .student-login-intro__footer {
+  opacity: 0;
+  transition: opacity calc(var(--intro-exit) * 0.45) ease-out;
+}
+
+@keyframes student-login-leave {
+  0%, 25% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes student-login-scene-leave {
+  to { transform: scale(1.08); }
+}
+
+html.cs-dark .student-login-intro {
+  background:
+    radial-gradient(circle at 94% 2%, #45a9e014, transparent 32%),
+    radial-gradient(ellipse at 50% 48%, #162b3d 0%, #102235 55%, #0b1724 100%);
+}
+
+.student-login-intro__scene:empty {
+  background: radial-gradient(circle, #eaf1ff 0 2px, transparent 3px);
+}
+
+.student-login-intro__footer {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 0 var(--intro-gutter) max(clamp(16px, 4vh, 36px), env(safe-area-inset-bottom));
+  color: #c4d8ee;
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.student-login-intro__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #aeead5;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.student-login-intro__status::before {
+  content: "";
+  width: 7px;
+  height: 11px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.student-login-intro__title {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: #f5f9ff;
+  font-family: var(--cs-font-display, system-ui, sans-serif);
+  font-size: clamp(1rem, 2.2vw, 1.6rem);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.student-login-intro__progress {
+  width: min(100%, 240px);
+  height: 3px;
+  margin-top: 9px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #c4d8ee40;
+}
+
+.student-login-intro__progress::after {
+  content: "";
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #67b3e7, #86d0b9);
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+.student-login-intro__progress.is-playing::after {
+  animation: student-login-progress var(--intro-duration) linear both;
+}
+
+@keyframes student-login-progress {
+  to { transform: scaleX(1); }
+}
+
+@media (max-width: 420px) {
+  .student-login-intro__header,
+  .student-login-intro__actions {
+    gap: 6px;
+  }
+
+  .student-login-intro .login-brand-emblem {
+    width: 30px;
+    height: 30px;
+    flex-basis: 30px;
+  }
+
+  .student-login-intro .login-brand-emblem svg {
+    width: 21px;
+    height: 21px;
+  }
+}
+
+@media (max-height: 460px) {
+  .student-login-intro__header {
+    padding-block-start: max(8px, env(safe-area-inset-top));
+  }
+
+  .student-login-intro__footer {
+    gap: 3px;
+    padding-block-end: max(9px, env(safe-area-inset-bottom));
+  }
+
+  /* Short landscape screens: keep the room for the scene. These lines stay
+     available to screen readers. */
+  .student-login-intro__status,
+  .student-login-intro__opening {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .student-login-intro__progress {
+    margin-top: 4px;
+  }
 }

@@ -105,12 +105,12 @@ function App() {
   const [showStudentIntro, setShowStudentIntro] = useState(false);
   const dismissStudentIntro = useCallback(() => setShowStudentIntro(false), []);
 
-  function completeSignIn(accountData: Account, firebaseUid: string) {
+  function completeSignIn(accountData: Account) {
     setShowStudentIntro(
       accountData.role === "student" &&
         !window.matchMedia("(prefers-reduced-motion: reduce)").matches
     );
-    setAccount({ ...accountData, firebaseUid });
+    setAccount(accountData);
   }
 
   const [authChecking/* , setAuthChecking */] = useState(false);
@@ -252,7 +252,7 @@ function App() {
   const handleTestLogin = (testAccount: Account) => {
     setError("");
     setMessage("");
-    setAccount(testAccount);
+    completeSignIn(testAccount);
   };
 
   // ==================================================
@@ -471,7 +471,7 @@ function App() {
       // Save account in React
       // ----------------------------------------------
 
-      completeSignIn(accountData, user.uid);
+      completeSignIn({ ...accountData, firebaseUid: user.uid });
 
       setEmail("");
       setPassword("");
@@ -642,7 +642,7 @@ function App() {
       // Save account in React
       // ----------------------------------------------
 
-      completeSignIn(accountData, user.uid);
+      completeSignIn({ ...accountData, firebaseUid: user.uid });
 
     } catch (error: any) {
       console.error(
@@ -748,7 +748,7 @@ function App() {
         }
       );
 
-      completeSignIn(pendingGoogleAccount.accountData, pendingGoogleUser.uid);
+      completeSignIn({ ...pendingGoogleAccount.accountData, firebaseUid: pendingGoogleUser.uid });
 
       // Clear password setup
       setNewPassword("");
@@ -1526,12 +1526,18 @@ function App() {
   // AUTHENTICATED APPLICATION
   // ==================================================
 
-  if (showStudentIntro) {
-    return <StudentLoginIntro onFinish={dismissStudentIntro} />;
-  }
+  // The intro plays on top of the dashboard, which is already rendered
+  // underneath, so when it fades out the student lands on a ready page.
+  const introCover = showStudentIntro
+    ? ({ "aria-hidden": true, inert: "" } as Record<string, unknown>)
+    : {};
 
   return (
-    <div>
+    <>
+    {showStudentIntro && (
+      <StudentLoginIntro firstName={account.firstName?.trim()} onFinish={dismissStudentIntro} />
+    )}
+    <div {...introCover}>
       {/* The student dashboard has its own branded sidebar and top bar,
           so this generic heading is only shown for the other roles. */}
       {account.role !== "student" &&
@@ -1734,6 +1740,7 @@ function App() {
 
 
     </div>
+    </>
   );
 }
 
