@@ -32,3 +32,6 @@ dist-ssr
 # Seed script output: contains temporary passwords. Never commit.
 seed-credentials*.csv
 seed-preview.csv
+
+# Original Uni Sans file. The site embeds the licensed face via CSS.
+src/assets/fonts/uni-sans/UniSans-Heavy.otf
