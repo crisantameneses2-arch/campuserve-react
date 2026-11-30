@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { logout } from "../../services/logout";
-import "./MyProfile.css";
+import "./myprofile.css";
 
 type MyProfileProps = {
   account: {
