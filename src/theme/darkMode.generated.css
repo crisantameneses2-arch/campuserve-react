@@ -574,8 +574,8 @@ html.cs-dark .sdx {
   color: #f2f6fa;
 }
 
-html.cs-dark .sdx :is(.sdx-link, .sdx-bell, .sdx-menu-btn, .sdx-account__trigger, .sdx-track__history,
-  .sdx-mini-btn, .sdx-text-btn, .sdx-service, .sdx-back, .sdx-invite, .sdx-event, .sdx-notif,
+html.cs-dark .sdx :is(.sdx-link, .sdx-bell, .sdx-menu-btn, .sdx-account__trigger,
+  .sdx-mini-btn, .sdx-service, .sdx-back, .sdx-invite, .sdx-event, .sdx-notif,
   .sdx-brand, .sdx-modal__close, .sdx-track-slide, .sdx-tx-row):focus-visible {
   outline: 3px solid #d3cf69;
 }
@@ -597,10 +597,6 @@ html.cs-dark .sdx .sdx-logo {
 
 html.cs-dark .sdx .sdx-brand__text strong {
   color: #f2f6fa;
-}
-
-html.cs-dark .sdx .sdx-brand__text strong b {
-  color: #74c89a;
 }
 
 html.cs-dark .sdx .sdx-brand__text small {
@@ -676,30 +672,24 @@ html.cs-dark .sdx .sdx-topbar__title strong {
   color: #f2f6fa;
 }
 
-html.cs-dark .sdx .sdx-menu-btn {
-  border: 1px solid #223c51;
-  background: #162b3d;
-  color: #45a9e0;
+html.cs-dark .sdx :is(.sdx-menu-btn, .sdx-full-btn) {
+  border: 1px solid #d3bc69;
+  background: #2e3e43;
+  color: #f2f6fa;
 }
 
-html.cs-dark .sdx .sdx-full-btn {
-  border: 1px solid #244055;
-  background: #162b3d;
-  color: #45a9e0;
+html.cs-dark .sdx :is(.sdx-menu-btn, .sdx-full-btn):hover {
+  border-color: #d0b86d;
+  background: #2e3e43;
 }
 
-html.cs-dark .sdx .sdx-full-btn:hover {
-  border-color: #698194;
-  background: #0b1724;
+html.cs-dark .sdx :is(.sdx-menu-btn[aria-expanded="true"], .sdx-full-btn[aria-pressed="true"]) {
+  border-color: #d3b769;
+  background: #857432;
 }
 
-html.cs-dark .sdx .sdx-full-btn[aria-pressed="true"] {
-  border-color: #45a9e0;
-  background: #1f384c;
-}
-
-html.cs-dark .sdx .sdx-full-btn:focus-visible {
-  outline: 3px solid rgba(69, 169, 224, 0.4);
+html.cs-dark .sdx :is(.sdx-menu-btn, .sdx-full-btn):focus-visible {
+  outline: 3px solid #dbc084;
 }
 
 html.cs-dark .sdx .sdx-top-actions__school {
@@ -707,13 +697,13 @@ html.cs-dark .sdx .sdx-top-actions__school {
 }
 
 html.cs-dark .sdx .sdx-bell {
-  border: 1px solid #244055;
-  background: #0b1724;
+  border: 1px solid #7ac2a3;
+  background: #21414a;
   color: #f2f6fa;
 }
 
 html.cs-dark .sdx .sdx-bell:hover {
-  background: #1f384c;
+  background: #21414a;
 }
 
 html.cs-dark .sdx .sdx-bell__count {
@@ -734,14 +724,6 @@ html.cs-dark .sdx .sdx-avatar {
   border: 1px solid #22404b;
   background: linear-gradient(135deg, #223c51, #213b50);
   color: #f2f6fa;
-}
-
-html.cs-dark .sdx .sdx-account__copy strong {
-  color: #f2f6fa;
-}
-
-html.cs-dark .sdx .sdx-account__copy small {
-  color: #8fa5b6;
 }
 
 html.cs-dark .sdx .sdx-tag {
@@ -804,16 +786,6 @@ html.cs-dark .sdx .sdx-track__head h1 em {
 
 html.cs-dark .sdx .sdx-track__head p {
   color: #81bb9d;
-}
-
-html.cs-dark .sdx .sdx-track__history {
-  border: 1px solid rgba(41, 71, 93, 0.38);
-  background: rgba(41, 71, 93, 0.13);
-  color: #f2f6fa;
-}
-
-html.cs-dark .sdx .sdx-track__history:hover {
-  background: rgba(41, 71, 93, 0.22);
 }
 
 html.cs-dark .sdx .sdx-track-box {
@@ -970,34 +942,12 @@ html.cs-dark .sdx .sdx-tl__claim b {
   color: #f2f6fa;
 }
 
-html.cs-dark .sdx .sdx-text-btn {
-  background: #20394e;
-  color: #45a9e0;
-}
-
-html.cs-dark .sdx .sdx-text-btn:hover {
-  background: #214048;
-}
-
-html.cs-dark .sdx .sdx-track-box--item .sdx-text-btn {
-  background: #1f384d;
-  color: #f2f6fa;
-}
-
-html.cs-dark .sdx .sdx-track-box--item .sdx-text-btn:hover {
-  background: #233e53;
-}
-
 html.cs-dark .sdx .sdx-heading h2 {
   color: #f2f6fa;
 }
 
 html.cs-dark .sdx .sdx-heading p {
   color: #9cb0c1;
-}
-
-html.cs-dark .sdx .sdx-heading small {
-  color: #839aac;
 }
 
 html.cs-dark .sdx .sdx-service {
@@ -1319,6 +1269,12 @@ html.cs-dark .sdx .sdx-modal__close {
 html.cs-dark .sdx .sdx-backdrop {
   background: rgba(23, 60, 86, 0.38);
 }
+}
+
+html.cs-dark .sdx:has(> .sdx-app > .sdx-content > .sdx-overview):not(html.cs-dark *) {
+  background: radial-gradient(circle at 94% 2%, color-mix(in srgb, #2585c5 14%, transparent), transparent 27%),
+    radial-gradient(circle at 2% 94%, color-mix(in srgb, #29475d 18%, transparent), transparent 30%),
+    #0b1724;
 }
 
 html.cs-dark .sdx .sdx-welcome h2 {
@@ -2438,6 +2394,11 @@ html.cs-dark .account-settings-option p {
   color: #9eb2c2;
 }
 
+html.cs-dark .account-settings-text-size-slider {
+  --text-size-fill: #d38169;
+  --text-size-track: #45a9e0;
+}
+
 html.cs-dark .settings-slider {
   background: #29475d;
 }
@@ -2469,30 +2430,6 @@ html.cs-dark .account-settings-note {
   border: 1px solid #d3be69;
   background: #2e3e43;
   color: #e1b397;
-}
-
-html.cs-dark .account-settings-password-form label {
-  color: #d4dfe9;
-}
-
-html.cs-dark .account-settings-password-form input {
-  border: 1px solid #29475d;
-  background: #162b3d;
-  color: #f2f6fa;
-}
-
-html.cs-dark .account-settings-password-form small {
-  color: #9eb2c2;
-}
-
-html.cs-dark .account-settings-notice--success {
-  background: #21414a;
-  color: #f2f6fa;
-}
-
-html.cs-dark .account-settings-notice--error {
-  background: #0b1724;
-  color: #d56e6e;
 }
 
 /* ---- src/pages/student/ContactSupport.css ---- */
