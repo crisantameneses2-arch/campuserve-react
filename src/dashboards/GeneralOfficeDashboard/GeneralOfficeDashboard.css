@@ -27,9 +27,10 @@ body {
 .go-sidebar {
     width: 230px;
     min-height: 100vh;
-    background-color: white;
+    background-color: #174b87;
     border-right: 1px solid #dce5ef;
     padding: 20px 15px;
+    
 }
 
 .go-menu-icon {
@@ -87,9 +88,16 @@ body {
     background-color: #174b87;
     color: white;
     display: flex;
+    
     align-items: center;
     justify-content: space-between;
     padding: 0 30px;
+}
+.go-header-title {
+    display: flex;
+    flex-direction: row;
+     align-items: center;
+    gap: 12px;
 }
 
 .go-header-title h1 {
@@ -104,6 +112,7 @@ body {
 
 .go-header-actions {
     display: flex;
+    
     gap: 12px;
 }
 
@@ -394,6 +403,7 @@ body {
 .go-action-card h3 {
     font-size: 15px;
     margin-bottom: 4px;
+    color: white;
 }
 
 .go-action-card p {
@@ -1070,3 +1080,331 @@ body {
     font-size: 10px;
     font-weight: 700;
 }
+
+
+/* =========================================================
+   GENERAL OFFICE — STUDENT DASHBOARD THEME MATCH
+   Theme-only overrides: preserve existing layout and behavior.
+========================================================= */
+:root {
+  --go-theme-forest: #173f60;
+  --go-theme-green: #1e6896;
+  --go-theme-leaf: #42a76f;
+  --go-theme-mint: #86d0b9;
+  --go-theme-blue-deep: #17496d;
+  --go-theme-blue: #2878a9;
+  --go-theme-sky: #59a9d2;
+  --go-theme-sun: #d8d23a;
+  --go-theme-sun-light: #f5de57;
+  --go-theme-paper: #f4f8fb;
+  --go-theme-surface: #fdfeff;
+  --go-theme-line: #dce8ef;
+  --go-theme-muted: #718da2;
+}
+body {
+  font-family: var(--cs-font-body, "Karla", "Segoe UI", system-ui, -apple-system, sans-serif);
+  background:
+    radial-gradient(circle at 94% 2%, rgba(114,188,231,.10), transparent 27%),
+    radial-gradient(circle at 2% 94%, rgba(134,208,185,.12), transparent 30%),
+    var(--go-theme-paper);
+  color: var(--go-theme-forest);
+}
+.general-office-dashboard,
+.reservation-page {
+  background:
+    radial-gradient(circle at 94% 2%, rgba(114,188,231,.10), transparent 27%),
+    radial-gradient(circle at 2% 94%, rgba(134,208,185,.12), transparent 30%),
+    var(--go-theme-paper);
+  color: var(--go-theme-forest);
+  font-family: var(--cs-font-body, "Karla", "Segoe UI", system-ui, -apple-system, sans-serif);
+}
+.go-sidebar {
+  background: #fbfdf9;
+  border-right-color: var(--go-theme-line);
+  box-shadow: 8px 0 28px rgba(23,63,96,.035);
+}
+.go-menu-icon { color: var(--go-theme-blue-deep); }
+.go-nav-item {
+  color: #536e5a;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-family: inherit;
+  font-weight: 700;
+  transition: color .2s, background .2s, transform .2s, box-shadow .2s;
+}
+.go-nav-item:hover {
+  background: #edf6ef;
+  color: var(--go-theme-green);
+  transform: translateX(2px);
+}
+.go-nav-item.active {
+  background: linear-gradient(105deg,#e3eff8,#eaf4fb);
+  border-color: #d1e6d8;
+  color: var(--go-theme-forest);
+  box-shadow: inset 3px 0 var(--go-theme-leaf);
+}
+.go-nav-item span {
+  color: var(--go-theme-blue);
+  transition: transform .2s ease;
+}
+.go-nav-item:hover span { transform: scale(1.06); }
+.go-header {
+  background: rgba(252,254,255,.96);
+  color: var(--go-theme-forest);
+  border-bottom: 1px solid #e0eae2;
+  box-shadow: 0 3px 18px rgba(23,63,96,.035);
+  backdrop-filter: blur(8px);
+}
+.go-header-title h1 { color: var(--go-theme-forest); font-family: var(--cs-font-display,"Karla",system-ui,sans-serif); }
+.go-header-title p { color: #7f93a6; opacity: 1; }
+.go-header-button {
+  background: #dceee4;
+  color: var(--go-theme-blue-deep);
+  border: 1px solid #c4ded1;
+  border-radius: 13px;
+  transition: background .18s, transform .18s, box-shadow .18s;
+}
+.go-header-button:hover {
+  background: #d0e7da;
+  color: var(--go-theme-blue-deep);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(23,63,96,.09);
+}
+.go-header-button:active { transform: scale(.96); }
+.go-content { color: var(--go-theme-forest); }
+.go-summary-card, .go-panel, .go-quick-actions, .go-profile-card,
+.inventory-table-container, .reservation-table-container {
+  background: var(--go-theme-surface);
+  border: 1px solid var(--go-theme-line);
+  border-radius: 17px;
+  box-shadow: 0 8px 27px rgba(10,40,64,.055);
+  transition: transform .22s ease, box-shadow .22s ease;
+}
+.go-summary-card:hover, .go-panel:hover, .go-quick-actions:hover {
+  box-shadow: 0 12px 30px rgba(10,40,64,.10);
+}
+.go-card-icon, .go-user-icon, .go-action-icon {
+  border-radius: 13px;
+  border: 1px solid #dce8ef;
+  background: linear-gradient(145deg,#e5f1f8,#dcefe5);
+  color: var(--go-theme-blue);
+}
+.go-card-icon.blue, .go-card-icon.purple, .go-card-icon.green {
+  background: linear-gradient(145deg,#e5f1f8,#dcefe5);
+}
+.go-summary-card p, .go-summary-card span, .go-reservation-info p,
+.inventory-info p, .inventory-item>span, .inventory-message,
+.inventory-page-header p, .reservation-header p,
+.go-profile-email, .go-profile-row span {
+  color: var(--go-theme-muted);
+}
+.go-summary-card h2, .go-panel-header h2, .go-reservation-info h3,
+.inventory-info h3,  .go-profile-card h2,
+.reservation-header h1, .student-info strong, .item-row strong {
+  color: var(--go-theme-forest);
+}
+.go-panel-header { border-bottom-color: var(--go-theme-line); }
+.go-panel-header button { color: var(--go-theme-blue); transition: color .2s; }
+.go-panel-header button:hover { color: var(--go-theme-blue-deep); }
+.go-reservation, .inventory-item, .reservation-table td,
+.go-profile-row { border-color: #e0ebe3; }
+.go-action-card, .inventory-refresh-button, .go-profile-logout {
+  background: linear-gradient(125deg,var(--go-theme-blue-deep),var(--go-theme-blue));
+  color: #fff;
+  border: 1px solid rgba(134,208,185,.25);
+  border-radius: 12px;
+  font-family: inherit;
+  font-weight: 750;
+  box-shadow: 0 7px 16px rgba(30,104,150,.13);
+  transition: transform .2s, box-shadow .2s, filter .2s;
+}
+.go-action-card:hover, .inventory-refresh-button:hover, .go-profile-logout:hover {
+  filter: brightness(1.07);
+  transform: translateY(-2px);
+  box-shadow: 0 12px 25px rgba(30,104,150,.18);
+}
+.go-action-card:active, .inventory-refresh-button:active, .go-profile-logout:active { transform: scale(.98); }
+.go-action-icon { background: rgba(255,255,255,.16); color: #fff; border-color: rgba(255,255,255,.2); }
+.go-arrow { color: var(--go-theme-sun-light); }
+.inventory-refresh-button { background: linear-gradient(125deg,var(--go-theme-blue-deep),var(--go-theme-blue)); }
+.inventory-table th, .reservation-table th {
+  background: linear-gradient(105deg,#e3eff8,#eaf4fb);
+  color: var(--go-theme-forest);
+}
+.inventory-table td, .reservation-table td { color: #31536c; border-color: var(--go-theme-line); }
+.inventory-table tbody tr:hover, .reservation-table tbody tr:hover { background: #f1f7fb; }
+.inventory-status.available, .status.approved, .status.completed {
+  background: #e5f3e9; color: #23834d; border: 1px solid #d1e8d9;
+}
+.inventory-status.unavailable, .status.cancelled {
+  background: #fde9e7; color: #bd3b32; border: 1px solid #f4d0cc;
+}
+.status.pending, .status.unsettled {
+  background: #fff4d6; color: #9a6400; border: 1px solid #f0e1b7;
+}
+.status.processing {
+  background: #e5f1f8; color: var(--go-theme-blue-deep); border: 1px solid #d1e5f0;
+}
+.stock-bar { background: #e4ebf2; }
+.stock-progress { background: linear-gradient(90deg,var(--go-theme-leaf),var(--go-theme-mint)); }
+.go-notification-popup {
+  border-color: var(--go-theme-line);
+  border-radius: 17px;
+  box-shadow: 0 12px 35px rgba(23,63,96,.14);
+}
+.go-notification-popup-header { border-color: var(--go-theme-line); }
+.go-notification-popup-header h3, .go-notification-item-content strong { color: var(--go-theme-forest); }
+.go-notification-popup-header button { border-radius: 8px; transition: background .2s,color .2s; }
+.go-notification-popup-header button:hover { background: #edf6ef; color: var(--go-theme-blue-deep); }
+.go-notification-item:hover { background: #f1f7fb; }
+.go-notification-item.unread, .go-notification-item.unread:hover { background: #eaf4fb; }
+.go-notification-unread-dot { background: var(--go-theme-blue); }
+.go-notification-badge { background: var(--go-theme-sun-light); color: var(--go-theme-forest); border-color: #fff; }
+.go-notification-empty, .no-data { color: var(--go-theme-muted); }
+.go-profile-card h2, .go-profile-row strong { color: var(--go-theme-forest); }
+.go-profile-picture { filter: drop-shadow(0 8px 18px rgba(23,63,96,.08)); }
+/* Smooth micro-interactions and accessible focus styling */
+.general-office-dashboard button, .reservation-page button, .inventory-page button {
+  font-family: inherit;
+}
+.general-office-dashboard button:focus-visible, .reservation-page button:focus-visible,
+.inventory-page button:focus-visible {
+  outline: 3px solid var(--go-theme-sun);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .general-office-dashboard *, .reservation-page *, .inventory-page * {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}
+.inventory-filter-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.inventory-filter-btn {
+    padding: 9px 17px;
+    border: 1px solid #d1dce5;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #234968;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+.inventory-filter-btn:hover {
+    background: #e8f2f8;
+    border-color: #2879a5;
+}
+
+.inventory-filter-btn.active {
+    background: #155e85;
+    color: #ffffff;
+    border-color: #155e85;
+}
+.inventory-filter-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.inventory-filter-btn {
+    padding: 9px 17px;
+    border: 1px solid #d1dce5;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #234968;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+.inventory-filter-btn:hover {
+    background: #e8f2f8;
+    border-color: #2879a5;
+}
+
+.inventory-filter-btn.active {
+    background: #155e85;
+    color: #ffffff;
+    border-color: #155e85;
+}
+/* SIDEBAR LAYOUT */
+
+.general-office-dashboard {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    width: 100%;
+    min-height: 100vh;
+    transition: grid-template-columns 0.3s ease;
+}
+
+.general-office-dashboard.sidebar-open {
+    grid-template-columns: 260px minmax(0, 1fr);
+}
+
+.general-office-dashboard.sidebar-collapsed {
+    grid-template-columns: 70px minmax(0, 1fr);
+}
+
+/* SIDEBAR */
+.general-office-dashboard .registrar-menu {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    height: 100vh;
+    overflow: hidden;
+    box-sizing: border-box;
+    position: sticky;
+    top: 0;
+}
+
+/* COLLAPSED SIDEBAR */
+.general-office-dashboard .registrar-menu.collapsed {
+    width: 100%;
+}
+
+.general-office-dashboard .registrar-menu.collapsed .nav-item {
+    justify-content: center;
+}
+
+.general-office-dashboard .registrar-menu.collapsed .nav-item span:last-child {
+    display: none;
+}
+
+.general-office-dashboard .registrar-menu.collapsed .menu-brand > div:last-child {
+    display: none;
+}
+
+.general-office-dashboard .registrar-menu.collapsed .brand-mark {
+    margin: 0 auto;
+}
+
+/* MAIN CONTENT */
+.general-office-dashboard .go-main {
+    min-width: 0;
+    width: 100%;
+    max-width: none;
+    grid-column: 2;
+}
+.staff-profile {
+    width: 100%;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px;
+    border-radius: 10px;
+}
+
+.staff-profile:hover {
+    background: rgba(255, 255, 255, 0.1);
+}   

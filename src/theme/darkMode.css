@@ -191,3 +191,28 @@ html.cs-dark .sdx .sdx-txf__chip.is-on {
   background: #2585c5;
   color: #fff;
 }
+
+/* Student menu motion: the shared active pill and the hover background. */
+html.cs-dark .sdx .sdx-nav__pill {
+  border-color: #29475d;
+  background: #173c56;
+}
+
+html.cs-dark .sdx .sdx-nav.has-pill .sdx-link.is-active,
+html.cs-dark .sdx .sdx-link:hover {
+  background: transparent;
+  border-color: transparent;
+}
+
+html.cs-dark .sdx .sdx-link::before {
+  background: #1e364b;
+}
+
+/* Phone live tracking: the strip over the card behind is see-through, so
+   that card's moving icons show. */
+html.cs-dark .sdx .sdx-track--compact .sdx-track-preview {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: #c0d0de;
+}

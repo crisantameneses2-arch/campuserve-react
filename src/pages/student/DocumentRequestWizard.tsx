@@ -1365,7 +1365,7 @@ export default function DocumentRequestWizard({
                   loop={false}
                   escape
                   holdSeconds={1}
-                  foldSeconds={2}
+                  foldSeconds={3}
                   onComplete={() => setSuccessPhase("details")}
                   style={{ background: "transparent" }}
                 />

@@ -5,6 +5,9 @@ import {
     roleAudience,
 } from "../../services/notifications";
 import "./GeneralOfficeDashboard.css";
+import { signOut } from "firebase/auth";
+import { auth } from "../../../firebase";
+import MyProfile from "./myprofile";
 
 import {
     collection,
@@ -19,6 +22,20 @@ import {
 import { db } from "../../../firebase";
 import { logActivity } from "../../services/activityLog";
 
+/* const inventoryFilters = [
+    "All",
+    "Female RTW",
+    "Female Fabric",
+    "Female TOP",
+    "Female SKIRT",
+    "Male RTW",
+    "Male Fabric",
+    "Male TOP",
+    "Male SLACKS",
+    "PE SET",
+    "PE SHIRT",
+    "PE JOGGING"
+]; */
 
 // =========================
 // INVENTORY TYPE
@@ -29,7 +46,14 @@ type InventoryItem = {
     itemName: string;
     size: string;
     price: number;
+
     totalStock: number;
+    onlineStock: number;
+    walkInStock: number;
+
+    availableOnline: number;
+    availableWalkIn: number;
+
     reservedQuantity: number;
     soldOnline: number;
     soldWalkIn: number;
@@ -65,7 +89,6 @@ type ItemReservation = {
     mobileNumber: string;
     program: string;
     pickupDate: string;
-    pickupTime: string;
     claimedAt: any;
     status: string;
     totalAmount: number;
@@ -81,13 +104,20 @@ type GeneralOfficeDashboardProps = {
     account: {
         name?: string;
         email?: string;
+        employeeID?: string;
+        campus?: string;
+        department?: string;
+        mobileNumber?: string;
+        position?: string;
         role?: string;
+        status?: string;
     };
 };
 
 function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
     const [activePage, setActivePage] = useState("Dashboard");
+    const [menuOpen, setMenuOpen] = useState(true);
     const [showNotifications, setShowNotifications] = useState(false);
 
     const notificationUserKey = account.email || "general-office";
@@ -118,9 +148,41 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
     // =========================
     // INVENTORY STATE
     // =========================
+    const handleLogout = async () => {
 
+        try {
+            await signOut(auth);
+            // Make sure the application returns to the login screen
+            // even if the parent authentication state does not refresh immediately.
+            window.location.reload();
+        } catch (logoutError) {
+            setError(
+                `Could not log out: ${logoutError instanceof Error
+                    ? logoutError.message
+                    : "Unknown error"
+                }`,
+            );
+        }
+    };
     const [inventory, setInventory] =
         useState<InventoryItem[]>([]);
+    const [inventoryFilter, setInventoryFilter] = useState<string>("All");
+
+    const inventoryFilters = [
+        "All",
+        ...Array.from(
+            new Set(
+                inventory.map((item) => item.itemName.trim())
+            )
+        ).sort((a, b) => a.localeCompare(b)),
+    ];
+    const filteredInventory = inventory.filter((item) => {
+        if (inventoryFilter === "All") {
+            return true;
+        }
+
+        return item.itemName.trim() === inventoryFilter;
+    });
 
     const [loadingInventory, setLoadingInventory] =
         useState(false);
@@ -169,7 +231,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
         mobileNumber: "",
         program: "",
         pickupDate: "",
-        pickupTime: "8:00AM - 10:00AM",
         status: "Unpaid",
         totalAmount: 0,
         items: [] as ReservationItem[],
@@ -194,6 +255,8 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
     const [showEditStockModal, setShowEditStockModal] =
         useState(false);
+    const [, setError] = useState("");
+
 
     const [selectedInventoryItem, setSelectedInventoryItem] =
         useState<InventoryItem | null>(null);
@@ -201,6 +264,8 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
     const [editStock, setEditStock] = useState({
         price: 0,
         totalStock: 0,
+        onlineStock: 0,
+        walkInStock: 0,
         reservedQuantity: 0,
     });
 
@@ -210,9 +275,10 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
         setEditStock({
             price: Number(item.price || 0),
             totalStock: Number(item.totalStock || 0),
+            onlineStock: Number(item.onlineStock || 0),
+            walkInStock: Number(item.walkInStock || 0),
             reservedQuantity: Number(item.reservedQuantity || 0),
         });
-
         setShowEditStockModal(true);
     };
 
@@ -247,6 +313,13 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 {
                     price: Number(editStock.price),
                     totalStock: Number(editStock.totalStock),
+
+                    onlineStock: Number(editStock.onlineStock),
+                    walkInStock: Number(editStock.walkInStock),
+
+                    availableOnline: Number(editStock.onlineStock),
+                    availableWalkIn: Number(editStock.walkInStock),
+
                     reservedQuantity: Number(editStock.reservedQuantity),
                 }
             );
@@ -310,10 +383,18 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                         itemName: data.itemName || "",
                         size: data.size || "",
                         price: Number(data.price) || 0,
+
                         totalStock: Number(data.totalStock) || 0,
+                        onlineStock: Number(data.onlineStock) || 0,
+                        walkInStock: Number(data.walkInStock) || 0,
+
+                        availableOnline: Number(data.availableOnline) || 0,
+                        availableWalkIn: Number(data.availableWalkIn) || 0,
+
                         reservedQuantity: Number(data.reservedQuantity) || 0,
                         soldOnline: Number(data.soldOnline) || 0,
                         soldWalkIn: Number(data.soldWalkIn) || 0,
+
                         status: data.status || "In Stock",
                     };
                 });
@@ -426,8 +507,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                         claimedAt:
                             data.claimedAt || "",
 
-                        pickupTime:
-                            data.pickupTime || "",
 
                         status:
                             data.status || "Pending",
@@ -525,8 +604,8 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                             message = `${newData.fullName || "A student"}'s reservation status is now ${status}.`;
                         } else if (
-                            newData.pickupDate !== oldData.pickupDate ||
-                            newData.pickupTime !== oldData.pickupTime
+                            newData.pickupDate !== oldData.pickupDate
+
                         ) {
                             title = "Pickup Schedule Updated";
                             message = `${newData.fullName || "A student"}'s pickup schedule has changed.`;
@@ -1191,7 +1270,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             !newRequest.mobileNumber.trim() ||
             !newRequest.program.trim() ||
             !newRequest.pickupDate ||
-            !newRequest.pickupTime ||
+
             newRequest.items.length === 0
         ) {
             alert(
@@ -1229,8 +1308,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                     pickupDate:
                         newRequest.pickupDate,
 
-                    pickupTime:
-                        newRequest.pickupTime,
+
 
                     status:
                         newRequest.status || "Unpaid",
@@ -1276,7 +1354,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 mobileNumber: "",
                 program: "",
                 pickupDate: "",
-                pickupTime: "8:00AM - 10:00AM",
                 status: "Unpaid",
                 totalAmount: 0,
                 items: [],
@@ -1289,7 +1366,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 quantity: 1,
                 size: "",
                 subtotal: 0,
-                purchaseType: "Walk-in",
+                purchaseType: "Walk-in"
             });
 
             await loadReservations();
@@ -1463,6 +1540,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
         (item) => getAvailable(item) <= 5
     );
 
+
     // =========================
     // TOP ITEMS
     // =========================
@@ -1557,85 +1635,191 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
     return (
 
-        <div className="general-office-dashboard">
+        <div className={`general-office-dashboard ${menuOpen ? "sidebar-open" : "sidebar-collapsed"}`}>
+            <aside
+                className={`registrar-menu ${menuOpen ? "open" : "collapsed"}`}
+            >
 
-            {/* ========================= */}
-            {/* SIDEBAR */}
-            {/* ========================= */}
+                <div className="menu-header">
 
-            <aside className="go-sidebar">
+                    <div className="menu-brand">
 
-                <div className="go-menu-icon">
-                    ☰
+                        <div className="brand-mark">
+                            C
+                        </div>
+
+                        <div>
+                            <strong>
+                                CAMPUSERVE
+                            </strong>
+
+                            <span>
+                                General Office
+                            </span>
+                        </div>
+
+                    </div>
+
+                    <button
+                        className="menu-close-button"
+                        onClick={() => setMenuOpen(false)}
+                        aria-label="Close navigation menu"
+                        title="Close menu"
+                    >
+                        ×
+                    </button>
+
                 </div>
 
-                <nav className="go-navigation">
+                <nav
+                    className="registrar-nav"
+                    id="registrar-navigation"
+                >
 
                     <button
-                        className={`go-nav-item ${activePage === "Dashboard" ? "active" : ""}`}
-                        onClick={() => setActivePage("Dashboard")}
+                        className={
+                            activePage === "Dashboard"
+                                ? "nav-item active"
+                                : "nav-item"
+                        }
+                        onClick={() =>
+                            setActivePage("Dashboard")
+                        }
                     >
                         <span>📊</span>
-                        Dashboard
+                        <span>Dashboard</span>
                     </button>
 
                     <button
-                        className={`go-nav-item ${activePage === "Inventory" ? "active" : ""}`}
-                        onClick={() => setActivePage("Inventory")}
+                        className={
+                            activePage === "Inventory"
+                                ? "nav-item active"
+                                : "nav-item"
+                        }
+                        onClick={() =>
+                            setActivePage("Inventory")
+                        }
                     >
                         <span>📦</span>
-                        Inventory
+                        <span>Inventory</span>
                     </button>
 
                     <button
-                        className={`go-nav-item ${activePage === "Requests" ? "active" : ""}`}
-                        onClick={() => setActivePage("Requests")}
+                        className={
+                            activePage === "Requests"
+                                ? "nav-item active"
+                                : "nav-item"
+                        }
+                        onClick={() =>
+                            setActivePage("Requests")
+                        }
                     >
                         <span>📋</span>
-                        Requests
+                        <span>Requests</span>
                     </button>
 
                     <button
-                        className={`go-nav-item ${activePage === "Reservations" ? "active" : ""}`}
-                        onClick={() => setActivePage("Reservations")}
+                        className={
+                            activePage === "Reservations"
+                                ? "nav-item active"
+                                : "nav-item"
+                        }
+                        onClick={() =>
+                            setActivePage("Reservations")
+                        }
                     >
                         <span>📝</span>
-                        Reservations
+                        <span>Reservations</span>
                     </button>
 
                     <button
-                        className={`go-nav-item ${activePage === "Claiming" ? "active" : ""}`}
-                        onClick={() => setActivePage("Claiming")}
+                        className={
+                            activePage === "Claiming"
+                                ? "nav-item active"
+                                : "nav-item"
+                        }
+                        onClick={() =>
+                            setActivePage("Claiming")
+                        }
                     >
                         <span>📦</span>
-                        Claimed Items
+                        <span>Claimed Items</span>
                     </button>
 
                     <button
-                        className={`go-nav-item ${activePage === "Transactions" ? "active" : ""}`}
-                        onClick={() => setActivePage("Transactions")}
+                        className={
+                            activePage === "Transactions"
+                                ? "nav-item active"
+                                : "nav-item"
+                        }
+                        onClick={() =>
+                            setActivePage("Transactions")
+                        }
                     >
                         <span>💳</span>
-                        Transactions
+                        <span>Transactions</span>
                     </button>
 
                     <button
-                        className={`go-nav-item ${activePage === "Reports" ? "active" : ""}`}
-                        onClick={() => setActivePage("Reports")}
+                        className={
+                            activePage === "Reports"
+                                ? "nav-item active"
+                                : "nav-item"
+                        }
+                        onClick={() =>
+                            setActivePage("Reports")
+                        }
                     >
                         <span>📊</span>
-                        Reports
+                        <span>Reports</span>
                     </button>
 
                 </nav>
 
+                <div className="menu-bottom">
+
+                    <button
+                        type="button"
+                        className="staff-profile"
+                        onClick={() => setActivePage("Profile")}
+                    >
+                        <div className="staff-avatar">
+                            {(
+                                account.name?.charAt(0) ||
+                                "G"
+                            ).toUpperCase()}
+                        </div>
+
+                        <div className="staff-info">
+                            <strong>
+                                {account.name || "General Office"}
+                            </strong>
+
+                            <span>
+                                General Office
+                            </span>
+                        </div>
+                    </button>
+
+                    <button
+                        className="logout-button"
+                        onClick={handleLogout}
+                    >
+                        Log Out
+                    </button>
+
+                </div>
+
             </aside>
+
 
             {/* ========================= */}
             {/* MAIN CONTENT */}
             {/* ========================= */}
 
             <main className="go-main">
+
+
 
                 {/* ========================= */}
                 {/* HEADER */}
@@ -1644,6 +1828,13 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 <header className="go-header">
 
                     <div className="go-header-title">
+                        <button
+                            className="menu-button"
+                            onClick={() => setMenuOpen((current) => !current)}
+                            aria-label={menuOpen ? "Close menu" : "Open menu"}
+                        >
+                            ☰
+                        </button>
 
                         <h1>
                             {activePage === "Dashboard"
@@ -1659,6 +1850,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                     </div>
 
                     <div className="go-header-actions">
+
 
                         <button
                             className="go-header-button"
@@ -2050,6 +2242,22 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                 </button>
 
                             </div>
+                            <div className="inventory-filter-buttons">
+                                {inventoryFilters.map((filter) => (
+                                    <button
+                                        key={filter}
+                                        type="button"
+                                        className={
+                                            inventoryFilter === filter
+                                                ? "inventory-filter-btn active"
+                                                : "inventory-filter-btn"
+                                        }
+                                        onClick={() => setInventoryFilter(filter)}
+                                    >
+                                        {filter}
+                                    </button>
+                                ))}
+                            </div>
 
                             {loadingInventory ? (
 
@@ -2070,100 +2278,50 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                     <table className="inventory-table">
 
                                         <thead>
-
                                             <tr>
-
                                                 <th>Item</th>
                                                 <th>Size</th>
                                                 <th>Price</th>
                                                 <th>Total Stock</th>
                                                 <th>Reserved</th>
-                                                <th>Available</th>
+                                                <th>Available Online</th>
+                                                <th>Available Walk-in</th>
                                                 <th>Status</th>
                                                 <th>Action</th>
-
                                             </tr>
-
                                         </thead>
-
                                         <tbody>
 
-                                            {inventory.map((item) => {
-
-                                                const available =
-                                                    getAvailable(item);
-
-                                                return (
-
-                                                    <tr key={item.id}>
-
-                                                        <td>
-
-                                                            <strong>
-                                                                {item.itemName}
-                                                            </strong>
-
-                                                        </td>
-
-                                                        <td>
-                                                            {item.size}
-                                                        </td>
-
-                                                        <td>
-                                                            ₱
-                                                            {item.price.toLocaleString()}
-                                                        </td>
-
-                                                        <td>
-                                                            {item.totalStock}
-                                                        </td>
-
-                                                        <td>
-                                                            {item.reservedQuantity}
-                                                        </td>
-
-                                                        <td>
-                                                            <strong>
-                                                                {available}
-                                                            </strong>
-                                                        </td>
-
-                                                        <td>
-
-                                                            <span
-                                                                className={`inventory-status ${item.status
-                                                                    .toLowerCase()
-                                                                    .replace(
-                                                                        /\s+/g,
-                                                                        "-"
-                                                                    )
-                                                                    }`}
-                                                            >
-
-                                                                {item.status}
-
-                                                            </span>
-
-                                                        </td>
-
-                                                        <td>
-
-                                                            <button
-                                                                className="inventory-action-button"
-                                                                onClick={() =>
-                                                                    openEditStockModal(item)
-                                                                }
-                                                            >
-                                                                Edit Stock
-                                                            </button>
-
-                                                        </td>
-
-                                                    </tr>
-
-                                                );
-                                            })}
-
+                                            {filteredInventory.map((item) => (
+                                                <tr key={item.id}>
+                                                    <td>
+                                                        <strong>{item.itemName}</strong>
+                                                    </td>
+                                                    <td>{item.size}</td>
+                                                    <td>₱{item.price.toLocaleString()}</td>
+                                                    <td>{item.totalStock}</td>
+                                                    <td>{item.reservedQuantity}</td>
+                                                    <td>{item.availableOnline}</td>
+                                                    <td>{item.availableWalkIn}</td>
+                                                    <td>
+                                                        <span
+                                                            className={`inventory-status ${item.status
+                                                                .toLowerCase()
+                                                                .replace(/\s+/g, "-")}`}
+                                                        >
+                                                            {item.status}
+                                                        </span>
+                                                    </td>
+                                                    <td>
+                                                        <button
+                                                            className="inventory-action-button"
+                                                            onClick={() => openEditStockModal(item)}
+                                                        >
+                                                            Edit Stock
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            ))}
                                         </tbody>
 
                                     </table>
@@ -3862,11 +4020,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                                                             <br />
 
-                                                            <small>
-                                                                {
-                                                                    reservation.pickupTime
-                                                                }
-                                                            </small>
 
                                                         </td>
 
@@ -3929,6 +4082,11 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                     </section>
 
                 )}
+                {activePage === "Profile" && (
+                    <section className="go-content">
+                        <MyProfile account={account} />
+                    </section>
+                )}
 
                 {/* ========================= */}
                 {/* OTHER PAGES */}
@@ -3940,7 +4098,8 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                     activePage !== "Reservations" &&
                     activePage !== "Claiming" &&
                     activePage !== "Reports" &&
-                    activePage !== "Transactions" && (
+                    activePage !== "Transactions" &&
+                    activePage !== "Profile" && (
 
                         <section className="go-content">
 
@@ -4208,46 +4367,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                                 <div>
 
-                                    <label>Pickup Time *</label>
-
-                                    <select
-                                        value={newRequest.pickupTime}
-                                        onChange={(e) =>
-                                            setNewRequest((previous) => ({
-                                                ...previous,
-                                                pickupTime:
-                                                    e.target.value,
-                                            }))
-                                        }
-                                        style={{
-                                            width: "100%",
-                                            padding: "10px",
-                                            marginTop: "6px",
-                                        }}
-                                    >
-
-                                        <option value="8:00AM - 10:00AM">
-                                            8:00AM - 10:00AM
-                                        </option>
-
-                                        <option value="10:00AM - 12:00PM">
-                                            10:00AM - 12:00PM
-                                        </option>
-
-                                        <option value="1:00PM - 3:00PM">
-                                            1:00PM - 3:00PM
-                                        </option>
-
-                                        <option value="3:00PM - 5:00PM">
-                                            3:00PM - 5:00PM
-                                        </option>
-
-                                    </select>
-
-                                </div>
-
-                                <div>
-
                                     <label>Status *</label>
 
                                     <select
@@ -4351,7 +4470,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                 Select item
                                             </option>
 
-                                            {inventory.map((item) => (
+                                            {filteredInventory.map((item) => (
 
                                                 <option
                                                     key={item.id}
@@ -4928,6 +5047,48 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                     }}
                                 />
 
+                            </div>
+
+                            <div style={{ marginBottom: "15px" }}>
+                                <label>Online Stock</label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    value={editStock.onlineStock}
+                                    onChange={(e) =>
+                                        setEditStock({
+                                            ...editStock,
+                                            onlineStock: Number(e.target.value),
+                                        })
+                                    }
+                                    style={{
+                                        width: "100%",
+                                        padding: "10px",
+                                        marginTop: "5px",
+                                        boxSizing: "border-box",
+                                    }}
+                                />
+                            </div>
+
+                            <div style={{ marginBottom: "15px" }}>
+                                <label>Walk-in Stock</label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    value={editStock.walkInStock}
+                                    onChange={(e) =>
+                                        setEditStock({
+                                            ...editStock,
+                                            walkInStock: Number(e.target.value),
+                                        })
+                                    }
+                                    style={{
+                                        width: "100%",
+                                        padding: "10px",
+                                        marginTop: "5px",
+                                        boxSizing: "border-box",
+                                    }}
+                                />
                             </div>
 
                             <div style={{ marginBottom: "15px" }}>

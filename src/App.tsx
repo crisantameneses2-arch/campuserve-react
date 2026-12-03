@@ -13,8 +13,9 @@ import "./App.css";
 import LoginBrandPanel from "./components/login/LoginBrandPanel";
 import EyeIcon from "./components/login/EyeIcon";
 import AlumniAccessForm from "./components/login/AlumniAccessForm";
+import StudentLoginIntro from "./components/login/StudentLoginIntro";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   signInWithEmailAndPassword,
@@ -132,6 +133,18 @@ function describeLoginError(code?: string): string {
 function App() {
   const [account, setAccount] =
     useState<Account | null>(null);
+
+  // Students see a short intro after signing in (not on session restore).
+  const [showStudentIntro, setShowStudentIntro] = useState(false);
+  const dismissStudentIntro = useCallback(() => setShowStudentIntro(false), []);
+
+  function completeSignIn(accountData: Account) {
+    setShowStudentIntro(
+      accountData.role === "student" &&
+        !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+    setAccount(accountData);
+  }
 
   const [authChecking/* , setAuthChecking */] = useState(false);
 
@@ -276,7 +289,7 @@ function App() {
   const handleTestLogin = (testAccount: Account) => {
     setError("");
     setMessage("");
-    setAccount(testAccount);
+    completeSignIn(testAccount);
   };
 
   // ==================================================
@@ -498,7 +511,7 @@ function App() {
       // ----------------------------------------------
       // 6. Signed in
       // ----------------------------------------------
-      setAccount({
+      completeSignIn({
         ...accountData,
         firebaseUid: user.uid,
       });
@@ -545,7 +558,7 @@ function App() {
     try {
       await changeOwnPassword(issuedPasswordRef.current, newPassword);
 
-      setAccount({
+      completeSignIn({
         ...pendingAccount.accountData,
         mustChangePassword: false,
         firebaseUid: pendingUser.uid,
@@ -1223,15 +1236,24 @@ function App() {
   // AUTHENTICATED APPLICATION
   // ==================================================
 
+  // The intro plays on top of the dashboard, which is already rendered
+  // underneath, so when it fades out the student lands on a ready page.
+  const introCover = showStudentIntro
+    ? ({ "aria-hidden": true, inert: "" } as Record<string, unknown>)
+    : {};
+
   return (
-    <div>
+    <>
+    {showStudentIntro && (
+      <StudentLoginIntro firstName={account.firstName?.trim()} onFinish={dismissStudentIntro} />
+    )}
+    <div {...introCover}>
       {/* The student dashboard has its own branded sidebar and top bar,
           so this generic heading is only shown for the other roles. */}
       {account.role !== "student" &&
         account.role !== "alumni" && (
           <>
-            <h1>CampuServe</h1>
-
+            
             <hr />
           </>
         )}
@@ -1251,6 +1273,7 @@ function App() {
               "alumni" ? (
               <StudentDashboard
                 account={account}
+                introActive={showStudentIntro}
               />
             ) : (
               <Navigate
@@ -1427,6 +1450,7 @@ function App() {
 
 
     </div>
+    </>
   );
 }
 

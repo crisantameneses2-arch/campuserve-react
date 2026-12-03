@@ -2608,20 +2608,55 @@ body.sdx-body {
     gap: 0;
   }
 
+  /* The two cards share one spot. The one behind sits a little lower and
+     smaller, so a strip of it (with its moving icons) peeks out below. */
+  .sdx .sdx-track__grid {
+    --track-peek: 58px;
+  }
+
   .sdx .sdx-track__grid > section {
     grid-area: 1 / 1;
     z-index: 2;
-    transform-origin: top center;
-    transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform-origin: bottom center;
+    /* Coming forward: solid at once, so the card going back never shows
+       through it. */
+    transition:
+      transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 0.12s ease,
+      filter 0.12s ease;
   }
 
   .sdx .sdx-track__grid > .is-covered {
     z-index: 0;
-    transform: translateY(40px) scaleX(0.94);
-    visibility: hidden;
+    transform: translateY(var(--track-peek)) scale(0.92);
+    opacity: 0.62;
+    filter: saturate(0.75) blur(0.4px);
     pointer-events: none;
-    transition-delay: 0s, 0.35s;
-    transition-property: transform, visibility;
+    transition:
+      transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 0.45s ease,
+      filter 0.45s ease;
+  }
+
+  .sdx .sdx-track__grid > .is-covered:hover {
+    transform: translateY(var(--track-peek)) scale(0.92);
+  }
+
+  /* Behind, the card drops the text under its stage and sits its content
+     at the bottom, so the strip that peeks out shows the moving icons. */
+  .sdx .sdx-track__grid > .is-covered,
+  .sdx .sdx-track__grid > .is-covered .sdx-track-slide {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+
+  .sdx .sdx-track__grid > .is-covered :is(
+    .sdx-tl__stage ~ *,
+    .sdx-tl__side small,
+    .sdx-tl__now strong
+  ) {
+    display: none;
   }
 
   .sdx .sdx-track__grid,
@@ -2629,22 +2664,54 @@ body.sdx-body {
     touch-action: pinch-zoom;
   }
 
+  /* The peeking strip is the button that brings the back card forward.
+     Its own background is clear so the card behind shows through. */
   .sdx .sdx-track--compact .sdx-track-preview {
     display: flex;
     grid-area: 2 / 1;
     z-index: 1;
     flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    min-height: 59px;
-    margin: -15px 3% 0;
-    padding: 20px 14px 8px;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: 4px;
+    height: var(--track-peek);
+    min-height: 0;
+    margin: 0 4%;
+    padding: 0 6px 7px;
+    border: 0;
+    border-radius: 0 0 15px 15px;
+    background: transparent;
+    box-shadow: none;
     color: var(--sdx-forest);
-    font-size: calc(12px * var(--student-text-scale, 1));
+    font-size: calc(10.5px * var(--student-text-scale, 1));
     font-weight: 820;
     text-align: start;
     cursor: pointer;
+  }
+
+  .sdx .sdx-track--compact .sdx-track-preview:hover {
+    transform: none;
+    box-shadow: none;
+  }
+
+  /* Only the arrow shows, so it doesn't cover the peeking icons; the name
+     stays for screen readers. */
+  .sdx .sdx-track-preview__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .sdx .sdx-track--compact .sdx-track-preview {
+    align-items: center;
+    padding: 6px 2px 0;
+  }
+
+  .sdx .sdx-track-preview svg {
+    opacity: 0.7;
   }
 
   .sdx .sdx-track-preview svg {
@@ -3157,4 +3224,173 @@ body.sdx-body:has(.sdx--messages),
 
 .sdx .sdx-tl__updated > svg {
   flex-shrink: 0;
+}
+
+/* =========================================================
+   MENU MOTION
+   - one shared active pill that stretches from the old item
+     to the new one, then settles
+   - hover background grows out from the item's icon
+   - the menu items cascade in when the menu opens
+   - each page rises in from a soft blur, section by section
+   ========================================================= */
+
+.sdx .sdx-nav {
+  position: relative; /* the pill is placed against the nav */
+}
+
+.sdx .sdx-nav__pill {
+  position: absolute;
+  z-index: 0;
+  border: 1px solid #d1e6d8;
+  border-radius: 12px;
+  background: linear-gradient(105deg, #e3eff8, #eaf4fb);
+  box-shadow: inset 3px 0 var(--sdx-leaf);
+  pointer-events: none;
+}
+
+.sdx .sdx-link {
+  position: relative;
+  z-index: 1;
+  isolation: isolate;
+}
+
+/* The pill now draws the active background. */
+.sdx .sdx-nav.has-pill .sdx-link.is-active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.sdx .sdx-nav.has-pill .sdx-link.is-active .sdx-link__icon {
+  animation: sdx-nav-icon-pop 0.46s cubic-bezier(0.3, 1.4, 0.5, 1) 0.12s backwards;
+}
+
+@keyframes sdx-nav-icon-pop {
+  0% { transform: scale(0.82); }
+  55% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+/* Hover: the soft background grows out of the icon. */
+.sdx .sdx-link:hover {
+  background: transparent;
+}
+
+.sdx .sdx-link::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: #edf6ef;
+  opacity: 0;
+  transform: scaleX(0.22);
+  transform-origin: 25px 50%;
+  transition:
+    transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.18s ease;
+}
+
+.sdx .sdx-link:hover:not(.is-active)::before {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.sdx .sdx-link__label {
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.sdx .sdx-link:hover:not(.is-active) .sdx-link__label {
+  transform: translateX(2px);
+}
+
+/* Menu opening: items cascade in from the left. Desktop plays it when the
+   sidebar slides back from full view; phones when the drawer opens. */
+.sdx .sdx-side :is(.sdx-link, .sdx-kicker, .sdx-nav__pill) {
+  animation: sdx-nav-item-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(0.06s + var(--i, 0) * 0.018s);
+}
+
+.sdx.sdx--full .sdx-side :is(.sdx-link, .sdx-kicker, .sdx-nav__pill) {
+  animation: none;
+}
+
+@keyframes sdx-nav-item-in {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translateX(-14px);
+  }
+}
+
+@media (max-width: 800px) {
+  .sdx .sdx-side:not(.is-open) :is(.sdx-link, .sdx-kicker, .sdx-nav__pill) {
+    animation: none;
+  }
+
+  .sdx .sdx-side {
+    transition: left 0.38s cubic-bezier(0.2, 0.85, 0.25, 1);
+  }
+
+  .sdx .sdx-backdrop {
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    animation: sdx-backdrop-in 0.3s ease backwards;
+  }
+}
+
+@keyframes sdx-backdrop-in {
+  from {
+    opacity: 0;
+    backdrop-filter: blur(0);
+    -webkit-backdrop-filter: blur(0);
+  }
+}
+
+/* Page change: sections rise in from a soft blur, one after another.
+   `backwards` only applies before the start, so nothing stays transformed
+   afterwards (pop-ups inside a page are positioned normally). */
+.sdx .sdx-page-in > * {
+  animation: sdx-page-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.sdx .sdx-page-in > :nth-child(2) { animation-delay: 0.05s; }
+.sdx .sdx-page-in > :nth-child(3) { animation-delay: 0.1s; }
+.sdx .sdx-page-in > :nth-child(4) { animation-delay: 0.15s; }
+.sdx .sdx-page-in > :nth-child(n + 5) { animation-delay: 0.2s; }
+
+@keyframes sdx-page-in {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(14px);
+  }
+}
+
+.sdx .sdx-title-in {
+  animation: sdx-title-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+@keyframes sdx-title-in {
+  from {
+    opacity: 0;
+    filter: blur(5px);
+    transform: translateY(5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sdx .sdx-page-in > *,
+  .sdx .sdx-title-in,
+  .sdx .sdx-side :is(.sdx-link, .sdx-kicker, .sdx-nav__pill),
+  .sdx .sdx-nav.has-pill .sdx-link.is-active .sdx-link__icon,
+  .sdx .sdx-backdrop {
+    animation: none;
+  }
+
+  .sdx .sdx-link::before,
+  .sdx .sdx-link__label {
+    transition: none;
+  }
 }
