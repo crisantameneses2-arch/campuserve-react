@@ -673,19 +673,19 @@ html.cs-dark .sdx .sdx-topbar__title strong {
 }
 
 html.cs-dark .sdx :is(.sdx-menu-btn, .sdx-full-btn) {
-  border: 1px solid #d0b86c;
-  background: #2e3d43;
+  border: 1px solid #d3bc69;
+  background: #2e3e43;
   color: #f2f6fa;
 }
 
 html.cs-dark .sdx :is(.sdx-menu-btn, .sdx-full-btn):hover {
-  border-color: #cbb572;
-  background: #2e3d43;
+  border-color: #d0b86d;
+  background: #2e3e43;
 }
 
 html.cs-dark .sdx :is(.sdx-menu-btn[aria-expanded="true"], .sdx-full-btn[aria-pressed="true"]) {
-  border-color: #cbb671;
-  background: #2e3e43;
+  border-color: #d3b769;
+  background: #857432;
 }
 
 html.cs-dark .sdx :is(.sdx-menu-btn, .sdx-full-btn):focus-visible {
@@ -697,13 +697,13 @@ html.cs-dark .sdx .sdx-top-actions__school {
 }
 
 html.cs-dark .sdx .sdx-bell {
-  border: 1px solid #83b99e;
-  background: #224049;
+  border: 1px solid #7ac2a3;
+  background: #21414a;
   color: #f2f6fa;
 }
 
 html.cs-dark .sdx .sdx-bell:hover {
-  background: #224049;
+  background: #21414a;
 }
 
 html.cs-dark .sdx .sdx-bell__count {
@@ -751,16 +751,6 @@ html.cs-dark .sdx .sdx-invite__body small {
 
 html.cs-dark .sdx .sdx-invite__cta {
   background: linear-gradient(125deg, #173c56, #2585c5);
-  color: #f2f6fa;
-}
-
-html.cs-dark .sdx .sdx-queue-alert {
-  border-color: #28455b;
-}
-
-html.cs-dark .sdx .sdx-queue-alert__number {
-  background: #2585c5;
-  border-color: #45a9e0;
   color: #f2f6fa;
 }
 
@@ -1281,16 +1271,6 @@ html.cs-dark .sdx .sdx-backdrop {
 }
 }
 
-@media (max-width: 600px) {
-html.cs-dark .sdx .sdx-track--compact .sdx-track-preview {
-  color: #f2f6fa;
-}
-
-html.cs-dark .sdx .sdx-track-preview:focus-visible {
-  outline: 2px solid #f2f6fa;
-}
-}
-
 html.cs-dark .sdx:has(> .sdx-app > .sdx-content > .sdx-overview):not(html.cs-dark *) {
   background: radial-gradient(circle at 94% 2%, color-mix(in srgb, #2585c5 14%, transparent), transparent 27%),
     radial-gradient(circle at 2% 94%, color-mix(in srgb, #29475d 18%, transparent), transparent 30%),
@@ -1376,13 +1356,8 @@ html.cs-dark .sdx .sdx-tl__updated time {
   color: #d4dfe9;
 }
 
-html.cs-dark .sdx .sdx-nav__pill {
-  border: 1px solid #233f48;
-  background: linear-gradient(105deg, #20394e, #1d364a);
-}
-
-html.cs-dark .sdx .sdx-link::before {
-  background: #1e364b;
+html.cs-dark .sdx .sdx-tl__updated-dot {
+  background: #2585c5;
 }
 
 /* ---- src/pages/student/ItemReservation.css ---- */
@@ -2301,10 +2276,6 @@ html.cs-dark .cst-chip--ready {
   color: #d4dfe9;
 }
 
-html.cs-dark .cst-items:has(.cst-ticket) {
-  background: #0b1724;
-}
-
 html.cs-dark .cst-item {
   border: 1px solid #244055;
   background: #0b1724;
@@ -2329,58 +2300,6 @@ html.cs-dark .cst-item__body strong {
 
 html.cs-dark .cst-item__body small {
   color: #94a9ba;
-}
-
-html.cs-dark .cst-ticket:focus-visible {
-  outline: 3px solid rgba(69, 169, 224, 0.4);
-}
-
-html.cs-dark .cst-ticket__paper {
-  background: #162b3d;
-}
-
-html.cs-dark .cst-ticket__stub {
-  background: #233e53;
-  color: #45a9e0;
-}
-
-html.cs-dark .cst-ticket.is-active .cst-ticket__stub {
-  background: linear-gradient(160deg, #173c56, #2585c5 60%, #2585c5);
-  color: #f2f6fa;
-}
-
-html.cs-dark .cst-ticket--item .cst-ticket__stub {
-  background: #213b4f;
-}
-
-html.cs-dark .cst-ticket--item.is-active .cst-ticket__stub {
-  background: linear-gradient(160deg, #213c50, #27445a);
-}
-
-html.cs-dark .cst-ticket__more {
-  background: #162b3d;
-  color: #45a9e0;
-}
-
-html.cs-dark .cst-ticket__main {
-  background: linear-gradient(#29475d 50%, transparent 0) left top / 1.5px 8px repeat-y,
-    #162b3d;
-}
-
-html.cs-dark .cst-ticket__kind {
-  color: #94a9ba;
-}
-
-html.cs-dark .cst-ticket__title {
-  color: #f2f6fa;
-}
-
-html.cs-dark .cst-ticket__meta {
-  color: #94a9ba;
-}
-
-html.cs-dark .cst-ticket__code {
-  color: #f2f6fa;
 }
 
 html.cs-dark .cst-empty {
@@ -2430,201 +2349,6 @@ html.cs-dark .cst-rows dt {
 
 html.cs-dark .cst-note {
   color: #94a9ba;
-}
-
-/* ---- src/pages/student/QueuePage.css ---- */
-
-html.cs-dark .squ {
-  --squ-ink: #f2f6fa;
-  --squ-blue: #45a9e0;
-  --squ-blue-dark: #45a9e0;
-  --squ-line: #233e53;
-  --squ-muted: #94a9ba;
-  --squ-near: #d5aa6d;
-  --squ-now: #d4dfe9;
-  color: #f2f6fa;
-}
-
-html.cs-dark .squ-label {
-  color: #94a9ba;
-}
-
-html.cs-dark .squ-muted {
-  color: #94a9ba;
-}
-
-html.cs-dark .squ-banner {
-  border: 1px solid #264258;
-  background: #0b1724;
-  color: #45a9e0;
-}
-
-html.cs-dark .squ-banner--ok {
-  border-color: #214147;
-  background: #1f384c;
-  color: #d4dfe9;
-}
-
-html.cs-dark .squ-banner--error {
-  border-color: #2e3343;
-  background: #0b1724;
-  color: #d87979;
-}
-
-html.cs-dark .squ-card {
-  border: 1px solid #233e53;
-  background: #162b3d;
-}
-
-html.cs-dark .squ-ticket {
-  background: linear-gradient(160deg, #2585c5, #2585c5);
-  color: #f2f6fa;
-}
-
-html.cs-dark .squ-ticket .squ-label {
-  color: rgba(242, 246, 250, 0.78);
-}
-
-html.cs-dark .squ-ticket--near {
-  background: linear-gradient(160deg, #856432, #856332);
-}
-
-html.cs-dark .squ-ticket--now {
-  background: linear-gradient(160deg, #2585c5, #173c56);
-}
-
-html.cs-dark .squ-stats div {
-  background: #0b1724;
-}
-
-html.cs-dark .squ-stats dt {
-  color: #94a9ba;
-}
-
-html.cs-dark .squ-stats dd {
-  color: #f2f6fa;
-}
-
-html.cs-dark .squ-code {
-  border: 1.5px dashed #6e8699;
-  background: #0b1724;
-  color: #f2f6fa;
-}
-
-html.cs-dark .squ-leave {
-  border-top: 1px solid #233e53;
-}
-
-html.cs-dark .squ-btn--ghost {
-  border-color: #27445a;
-  background: #162b3d;
-  color: #45a9e0;
-}
-
-html.cs-dark .squ-btn--ghost:hover:not(:disabled) {
-  background: #0b1724;
-}
-
-html.cs-dark .squ-btn--danger {
-  background: #853232;
-  color: #f2f6fa;
-}
-
-html.cs-dark .squ-notice {
-  background: #2e3c43;
-  border: 1px solid #2e3c43;
-}
-
-html.cs-dark .squ-notice p {
-  color: #f2f6fa;
-}
-
-html.cs-dark .squ-steps li::marker {
-  color: #45a9e0;
-}
-
-html.cs-dark .squ-today li {
-  border: 1px solid #244055;
-  background: #0b1724;
-}
-
-html.cs-dark .squ-today small,
-html.cs-dark .squ-today p {
-  color: #94a9ba;
-}
-
-html.cs-dark .squ-chip {
-  background: #214147;
-  color: #d4dfe9;
-}
-
-html.cs-dark .squ-chip--break,
-html.cs-dark .squ-chip--lunch,
-html.cs-dark .squ-chip--busy {
-  background: #2e3c43;
-  color: #e1c498;
-}
-
-html.cs-dark .squ-chip--closed {
-  background: #2e3343;
-  color: #d87979;
-}
-
-html.cs-dark .squ-serving {
-  background: #0b1724;
-}
-
-html.cs-dark .squ-serving strong {
-  color: #45a9e0;
-}
-
-html.cs-dark .squ-num {
-  border: 1px solid #244055;
-  background: #0b1724;
-}
-
-html.cs-dark .squ-num.is-first {
-  border-color: #6e8699;
-}
-
-html.cs-dark .squ-num.is-mine {
-  border-color: #45a9e0;
-  background: #2585c5;
-  color: #f2f6fa;
-}
-
-html.cs-dark .squ-num--more {
-  color: #94a9ba;
-}
-
-html.cs-dark .squ .squ-foot {
-  color: #94a9ba;
-}
-
-html.cs-dark .squ-btn--primary {
-  background: #2585c5;
-  color: #f2f6fa;
-}
-
-html.cs-dark .squ-btn--primary:hover:not(:disabled) {
-  background: #2585c5;
-}
-
-html.cs-dark .squ-scanner__view {
-  background: #173c56;
-}
-
-html.cs-dark .squ-scanner__overlay {
-  color: #f2f6fa;
-}
-
-html.cs-dark .squ .squ-scanner__hint {
-  color: #94a9ba;
-}
-
-html.cs-dark .squ .squ-scanner__error {
-  background: #0b1724;
-  color: #d87979;
 }
 
 /* ---- src/pages/student/AccountSettings.css ---- */
@@ -2702,28 +2426,10 @@ html.cs-dark .account-settings-password-info {
   color: #b7c8d7;
 }
 
-html.cs-dark .account-settings-password-form label {
-  color: #d4dfe9;
-}
-
-html.cs-dark .account-settings-password-form input {
-  border: 1px solid #29475d;
-  background: #162b3d;
-  color: #f2f6fa;
-}
-
-html.cs-dark .account-settings-password-form small {
-  color: #9eb2c2;
-}
-
-html.cs-dark .account-settings-notice--success {
-  background: #21414a;
-  color: #f2f6fa;
-}
-
-html.cs-dark .account-settings-notice--error {
-  background: #0b1724;
-  color: #d56e6e;
+html.cs-dark .account-settings-note {
+  border: 1px solid #d3be69;
+  background: #2e3e43;
+  color: #e1b397;
 }
 
 /* ---- src/pages/student/ContactSupport.css ---- */
@@ -2768,7 +2474,7 @@ html.cs-dark .contact-support-form-card {
   background: #162b3d;
 }
 
-html.cs-dark .contact-support-form-head h3 {
+html.cs-dark .contact-support-form-card h3 {
   color: #d4dfe9;
 }
 
@@ -2899,16 +2605,6 @@ html.cs-dark .help-center-section .help-center-hero h2 {
 
 html.cs-dark .help-center-hero .help-center-subtitle {
   color: #a7b9c9;
-}
-
-@media (max-width: 760px) {
-html.cs-dark .help-center-ground {
-  background: #254156;
-}
-
-html.cs-dark .help-center-arrow {
-  color: #a7b9c9;
-}
 }
 
 /* ---- src/pages/student/MyProfile.css ---- */
@@ -3753,28 +3449,6 @@ html.cs-dark .msx .msx-msg.is-mine time {
 html.cs-dark .msx .msx-composer {
   border-top: 1px solid #20394e;
   background: #162b3d;
-}
-
-html.cs-dark .msx .msx-send {
-  --msx-send-cut: #45a9e0;
-  background: linear-gradient(135deg, #2585c5, #2585c5);
-  color: #f2f6fa;
-}
-
-html.cs-dark .msx .msx-send:disabled {
-  --msx-send-cut: #203a4f;
-  background: #203a4f;
-  color: #758da0;
-}
-
-html.cs-dark .msx .msx-send.is-sending {
-  --msx-send-cut: #45a9e0;
-  background: linear-gradient(135deg, #2585c5, #2585c5);
-  color: #f2f6fa;
-}
-
-html.cs-dark .msx .msx-send:focus-visible {
-  outline: 3px solid rgba(69, 169, 224, 0.35);
 }
 
 html.cs-dark .msx .msx-hint {

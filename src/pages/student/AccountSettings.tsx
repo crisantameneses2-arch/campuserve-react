@@ -9,11 +9,6 @@ import {
   saveNotificationPreferences,
   subscribeToNotificationPreferences,
 } from "../../services/notificationPreferences";
-import {
-  changeOwnPassword,
-  MIN_PASSWORD_LENGTH,
-  validateNewPassword,
-} from "../../services/passwordChange";
 
 export default function AccountSettings({
   studentId = "",
@@ -58,54 +53,7 @@ export default function AccountSettings({
     });
   }
   const [systemNotifications, setSystemNotifications] = useState(true);
-  // Change-password form (Security section)
-  const [showPasswordForm, setShowPasswordForm] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [passwordBusy, setPasswordBusy] = useState(false);
-  const [passwordNotice, setPasswordNotice] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
-
-  function closePasswordForm() {
-    setShowPasswordForm(false);
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
-  }
-
-  async function handleChangePassword() {
-    setPasswordNotice(null);
-
-    if (!currentPassword) {
-      setPasswordNotice({ type: "error", text: "Please enter your current password." });
-      return;
-    }
-
-    const problem = validateNewPassword(newPassword, confirmPassword, currentPassword);
-
-    if (problem) {
-      setPasswordNotice({ type: "error", text: problem });
-      return;
-    }
-
-    setPasswordBusy(true);
-
-    try {
-      await changeOwnPassword(currentPassword, newPassword);
-      closePasswordForm();
-      setPasswordNotice({ type: "success", text: "Your password has been changed." });
-    } catch (error) {
-      setPasswordNotice({
-        type: "error",
-        text: error instanceof Error ? error.message : "We couldn't change your password.",
-      });
-    } finally {
-      setPasswordBusy(false);
-    }
-  }
+  const [showPassword, setShowPassword] = useState(false);
   const [darkMode, setDarkMode] = useDarkMode();
 
   return (
@@ -228,73 +176,29 @@ export default function AccountSettings({
 
         <div className="account-settings-option">
           <div>
-            <strong>{t("Password")}</strong>
-            <p>{t("Change the password you use to sign in. You will need your current password.")}</p>
+            <strong>Password</strong>
+            <p>{t("For your security, update your password through the password reset process.")}</p>
           </div>
           <button
             type="button"
             className="account-settings-action"
-            onClick={() => {
-              setPasswordNotice(null);
-              if (showPasswordForm) closePasswordForm();
-              else setShowPasswordForm(true);
-            }}
+            onClick={() => setShowPassword(!showPassword)}
           >
-            {showPasswordForm ? t("Cancel") : t("Change password")}
+            {showPassword ? t("Hide instructions") : t("View instructions")}
           </button>
         </div>
-        {showPasswordForm && (
-          <div className="account-settings-password-info account-settings-password-form">
-            <label>
-              {t("Current password")}
-              <input
-                type="password"
-                autoComplete="current-password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                disabled={passwordBusy}
-              />
-            </label>
-            <label>
-              {t("New password")}
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                disabled={passwordBusy}
-              />
-              <small>{t("At least {count} characters", { count: MIN_PASSWORD_LENGTH })}</small>
-            </label>
-            <label>
-              {t("Confirm new password")}
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                disabled={passwordBusy}
-              />
-            </label>
-            <button
-              type="button"
-              className="account-settings-action"
-              onClick={handleChangePassword}
-              disabled={passwordBusy}
-            >
-              {passwordBusy ? t("Saving...") : t("Save password")}
-            </button>
-          </div>
-        )}
-        {passwordNotice && (
-          <div
-            role={passwordNotice.type === "error" ? "alert" : "status"}
-            className={`account-settings-notice account-settings-notice--${passwordNotice.type}`}
-          >
-            {t(passwordNotice.text)}
+
+        {showPassword && (
+          <div className="account-settings-password-info">
+            {t("To change your password, log out and select")}{" "} <strong>{t("Forgot Password")}</strong>
+            {t("on the CampuServe login page. Follow the instructions sent to your registered email address.")}
           </div>
         )}
       </section>
+
+      <div className="account-settings-note">
+        <strong>{t("Note:")}</strong> {" "}{t("These notification preferences are currently interface-only. They will not change actual notification delivery until connected to your account settings in Firebase.")}
+      </div>
     </div>
   );
 }
