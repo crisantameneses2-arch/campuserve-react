@@ -134,19 +134,9 @@ const COLLEGE_PROGRAMS = {
   ],
 };
 
-// Lingayen is listed three times so it is picked more often, like a main campus.
+// All seeded accounts are on the Lingayen campus.
 const CAMPUSES = [
   "Lingayen Campus",
-  "Lingayen Campus",
-  "Lingayen Campus",
-  "Alaminos City Campus",
-  "Asingan Campus",
-  "Bayambang Campus",
-  "Binmaley Campus",
-  "Infanta Campus",
-  "San Carlos City Campus",
-  "Sta. Maria Campus",
-  "Urdaneta City Campus",
 ];
 
 // Two-letter campus codes used in the student ID / login email.
