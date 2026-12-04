@@ -630,6 +630,9 @@ export default function OwlHelper({ pose, nudge = 0 }: OwlHelperProps) {
       ref={svgRef}
       className={`owlh owlh--${pose}`}
       viewBox={art.viewBox}
+      /* keeps his feet / bust on the bottom edge when a page
+         stretches the box (Contact Support) */
+      preserveAspectRatio="xMidYMax meet"
       xmlns="http://www.w3.org/2000/svg"
       role="button"
       tabIndex={0}

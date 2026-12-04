@@ -1,6 +1,7 @@
 import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import { DOCUMENTS } from "../../constants/documents";
 import { formatPeso } from "./formatPeso";
+import { useIconPaint } from "./iconPaint";
 
 export interface SelectedDocument {
   id: string;
@@ -186,12 +187,22 @@ export default function StepDocuments({
   );
 }
 
+/*
+ * Document icons in the dashboard's layered style: a front shape, a lighter
+ * shape behind it and white details, painted with blue gradients.
+ */
 function DocumentIcon({ id }: { id: string }) {
+  const paint = useIconPaint();
   const common = {
-    viewBox: "0 0 32 32",
+    viewBox: "0 0 24 24",
+    fill: paint.front,
+    stroke: "none",
+  };
+  const soft = { fill: paint.back };
+  const white = {
     fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1.8,
+    stroke: "#fff",
+    strokeWidth: 1.7,
     strokeLinecap: "round" as const,
     strokeLinejoin: "round" as const,
   };
@@ -200,19 +211,23 @@ function DocumentIcon({ id }: { id: string }) {
     case "diploma":
       return (
         <svg {...common}>
-          <rect x="5" y="8" width="22" height="15" rx="2" />
-          <path d="M10 13h12M10 17h7" />
-          <circle cx="22" cy="23" r="3.2" />
-          <path d="m20.5 25.8-.8 3.2 2.3-1.2 2.3 1.2-.8-3.2" />
+          {paint.defs}
+          <rect {...soft} x="2" y="4" width="20" height="13" rx="2.6" />
+          <rect x="2" y="4" width="14" height="13" rx="2.6" />
+          <path {...white} d="M5.5 8.5h7M5.5 12h4.5" />
+          <circle cx="17.5" cy="15.5" r="3.6" />
+          <path d="m15.6 18.4-.8 3.6 2.7-1.4 2.7 1.4-.8-3.6z" />
+          <circle cx="17.5" cy="15.5" r="1.3" fill="#fff" />
         </svg>
       );
 
     case "transfer":
       return (
         <svg {...common}>
-          <path d="M8 4h11l6 6v18H8z" />
-          <path d="M19 4v6h6" />
-          <path d="M12 19h9m-3-3 3 3-3 3" />
+          {paint.defs}
+          <rect {...soft} x="8" y="2" width="13" height="16.5" rx="2.6" />
+          <rect x="3" y="5.5" width="13" height="16.5" rx="2.6" />
+          <path {...white} d="M6.5 13.8h6m-2.2-2.4 2.4 2.4-2.4 2.4" />
         </svg>
       );
 
@@ -220,41 +235,51 @@ function DocumentIcon({ id }: { id: string }) {
     case "authentication":
       return (
         <svg {...common}>
-          <path d="M16 4 25 8v7c0 6-3.8 10-9 13-5.2-3-9-7-9-13V8z" />
-          <path d="m11 16 3.2 3.2L21 12" />
+          {paint.defs}
+          <circle {...soft} cx="17" cy="7" r="5" />
+          <path d="M11 2.6a1 1 0 0 1 .8 0l7 2.9a1 1 0 0 1 .6.9v5.2c0 5.2-3.4 8.6-7.8 10.7a1.1 1.1 0 0 1-1 0C6.2 20.2 2.8 16.8 2.8 11.6V6.4a1 1 0 0 1 .6-.9z" />
+          <path {...white} strokeWidth={1.9} d="m7.6 12 2.4 2.4 4.6-4.8" />
         </svg>
       );
 
     case "certified_true_copy":
       return (
         <svg {...common}>
-          <rect x="10" y="9" width="15" height="19" rx="2" />
-          <path d="M7 23V6a2 2 0 0 1 2-2h11" />
-          <path d="m14 19 2.3 2.3L21 16.5" />
+          {paint.defs}
+          <rect {...soft} x="3" y="2" width="13" height="16.5" rx="2.6" />
+          <rect x="8" y="5.5" width="13" height="16.5" rx="2.6" />
+          <path {...white} strokeWidth={1.9} d="m11.3 14 2.2 2.2 4.2-4.4" />
         </svg>
       );
 
     case "report_rating":
       return (
         <svg {...common}>
-          <path d="M6 6h20v20H6z" />
-          <path d="M11 21v-5m5 5V11m5 10v-8" />
+          {paint.defs}
+          <rect {...soft} x="2.5" y="2.5" width="19" height="19" rx="4.5" />
+          <rect x="6" y="12" width="3" height="6.5" rx="1.5" />
+          <rect x="10.5" y="7" width="3" height="11.5" rx="1.5" />
+          <rect x="15" y="10" width="3" height="8.5" rx="1.5" />
         </svg>
       );
 
     case "others":
       return (
         <svg {...common}>
-          <circle cx="16" cy="16" r="11" />
-          <path d="M16 10v12M10 16h12" />
+          {paint.defs}
+          <rect {...soft} x="9" y="2" width="13" height="13" rx="3.4" />
+          <circle cx="10" cy="14" r="8" />
+          <path {...white} strokeWidth={2} d="M10 10.5v7M6.5 14h7" />
         </svg>
       );
 
     default:
       return (
         <svg {...common}>
-          <path d="M8 4h16v24H8z" />
-          <path d="M12 10h8M12 15h8M12 20h8M12 24h5" />
+          {paint.defs}
+          <rect {...soft} x="8" y="2" width="13" height="16.5" rx="2.6" />
+          <rect x="3" y="5.5" width="13" height="16.5" rx="2.6" />
+          <path {...white} d="M6.5 11h6M6.5 14.5h6M6.5 18h3.5" />
         </svg>
       );
   }

@@ -116,7 +116,14 @@
 
 .cst-items {
   display: grid;
-  gap: 10px;
+  gap: 12px;
+}
+
+/* tinted tray behind the tickets so their notches read clearly */
+.cst-items:has(.cst-ticket) {
+  padding: 12px;
+  border-radius: 16px;
+  background: #eef5fa;
 }
 
 .cst-item {
@@ -167,6 +174,206 @@
   color: var(--cst-muted);
 }
 
+/* ---------- Ticket stubs (ready documents & items) ----------
+   Each entry is a little ticket: a tear-off stub on the left, a
+   perforated line, and the details on the right. Semicircle notches
+   are cut at both ends of the perforation and in the right edge with
+   a mask, so they show whatever is behind the card. The button only
+   draws the shadow / outline (drop-shadow follows the cut shape). */
+
+.cst-ticket {
+  --tk-stub: 82px;
+  --tk-notch: 9px;
+  --tk-edge: 11px;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  filter:
+    drop-shadow(0 0 0.75px rgba(23, 73, 109, 0.3))
+    drop-shadow(0 4px 10px rgba(22, 73, 109, 0.08));
+  transition: filter 0.2s ease, transform 0.2s ease;
+}
+
+.cst-ticket:hover {
+  transform: translateY(-1px);
+  filter:
+    drop-shadow(0 0 0.75px rgba(23, 73, 109, 0.6))
+    drop-shadow(0 10px 18px rgba(22, 73, 109, 0.12));
+}
+
+.cst-ticket.is-active {
+  transform: none;
+  filter:
+    drop-shadow(0 0 1px var(--cst-blue))
+    drop-shadow(0 0 1px var(--cst-blue))
+    drop-shadow(0 10px 20px rgba(30, 104, 150, 0.18));
+}
+
+.cst-ticket:focus-visible {
+  outline: 3px solid rgba(40, 120, 169, 0.4);
+  outline-offset: 4px;
+  border-radius: 16px;
+}
+
+.cst-ticket__paper {
+  display: flex;
+  min-height: 104px;
+  border-radius: 14px;
+  background: #fff;
+  -webkit-mask:
+    radial-gradient(circle var(--tk-notch) at var(--tk-stub) 0, #0000 98%, #000) ,
+    radial-gradient(circle var(--tk-notch) at var(--tk-stub) 100%, #0000 98%, #000),
+    radial-gradient(circle var(--tk-edge) at 100% 50%, #0000 98%, #000);
+  -webkit-mask-composite: source-in;
+  mask:
+    radial-gradient(circle var(--tk-notch) at var(--tk-stub) 0, #0000 98%, #000) ,
+    radial-gradient(circle var(--tk-notch) at var(--tk-stub) 100%, #0000 98%, #000),
+    radial-gradient(circle var(--tk-edge) at 100% 50%, #0000 98%, #000);
+  mask-composite: intersect;
+}
+
+/* tear-off stub */
+.cst-ticket__stub {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--tk-stub);
+  background: #d7e8f4;
+  color: var(--cst-blue);
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.cst-ticket.is-active .cst-ticket__stub {
+  background: linear-gradient(160deg, #17496d, #1e6896 60%, #2878a9);
+  color: #fff;
+}
+
+.cst-ticket--item .cst-ticket__stub {
+  background: #dfedf7;
+}
+
+.cst-ticket--item.is-active .cst-ticket__stub {
+  background: linear-gradient(160deg, #dcecf7, #c9e1f1);
+}
+
+.cst-ticket__icon {
+  display: block;
+}
+
+.cst-ticket__photo {
+  display: block;
+  width: 62px;
+  height: 74px;
+  object-fit: contain;
+}
+
+.cst-ticket__photo.is-photo {
+  width: 58px;
+  height: 58px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.cst-ticket__more {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--cst-blue-dark);
+  font-size: calc(10px * var(--student-text-scale, 1));
+  font-weight: 800;
+}
+
+/* ticket body, with the perforation on its left edge */
+.cst-ticket__main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  padding: 13px calc(var(--tk-edge) + 14px) 13px 16px;
+  background:
+    linear-gradient(#a9cbe2 50%, transparent 0) left top / 1.5px 8px repeat-y,
+    #fff;
+}
+
+.cst-ticket__kind {
+  font-size: calc(9.5px * var(--student-text-scale, 1));
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cst-muted);
+}
+
+.cst-ticket__title {
+  overflow: hidden;
+  font-size: calc(14.5px * var(--student-text-scale, 1));
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--cst-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cst-ticket__meta {
+  overflow: hidden;
+  font-size: calc(11px * var(--student-text-scale, 1));
+  color: var(--cst-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cst-ticket__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.cst-ticket__code {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--cs-font-mono);
+  font-size: calc(15px * var(--student-text-scale, 1));
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #17496d;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+  .cst-ticket {
+    --tk-stub: 68px;
+  }
+
+  .cst-ticket__photo {
+    width: 52px;
+    height: 62px;
+  }
+
+  .cst-ticket__main {
+    padding-left: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cst-ticket {
+    transition: none;
+  }
+}
+
 .cst-empty {
   padding: 22px 16px;
   border: 1px dashed #c9dce8;
@@ -182,7 +389,7 @@
 }
 
 .cst-foot {
-  margin-top: 14px;
+  margin-top: 16px;
   font-size: calc(11.5px * var(--student-text-scale, 1));
   line-height: 1.6;
   color: var(--cst-muted);

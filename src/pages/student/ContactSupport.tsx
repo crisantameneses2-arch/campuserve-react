@@ -28,50 +28,57 @@ export default function ContactSupport() {
 
   return (
     <div className="contact-support-page">
-      <div className="contact-support-content">
+      {/* "We're here to help" band, with the support owl standing in
+          it on the right and his head rising above its top edge */}
+      <section className="contact-support-hero">
         <div className="contact-support-info">
           <h3>{t("We're here to help.")}</h3>
           <p>
             {t("Use the form to describe your concern about document requests, item reservations, or your account.")}
           </p>
 
-          <div className="contact-support-info-item">
-            <span>01</span>
-            <div>
-              <strong>{t("Describe your concern")}</strong>
-              <p>{t("Choose a category and provide a clear subject.")}</p>
+          <div className="contact-support-steps">
+            <div className="contact-support-info-item">
+              <span>01</span>
+              <div>
+                <strong>{t("Describe your concern")}</strong>
+                <p>{t("Choose a category and provide a clear subject.")}</p>
+              </div>
             </div>
-          </div>
 
-          <div className="contact-support-info-item">
-            <span>02</span>
-            <div>
-              <strong>{t("Provide details")}</strong>
-              <p>{t("Explain the issue so the support team can understand it.")}</p>
+            <div className="contact-support-info-item">
+              <span>02</span>
+              <div>
+                <strong>{t("Provide details")}</strong>
+                <p>{t("Explain the issue so the support team can understand it.")}</p>
+              </div>
             </div>
-          </div>
 
-          <div className="contact-support-info-item">
-            <span>03</span>
-            <div>
-              <strong>{t("Submit your message")}</strong>
-              <p>{t("Send your concern through the support form.")}</p>
+            <div className="contact-support-info-item">
+              <span>03</span>
+              <div>
+                <strong>{t("Submit your message")}</strong>
+                <p>{t("Send your concern through the support form.")}</p>
+              </div>
             </div>
           </div>
         </div>
 
-        <div className="contact-support-desk">
-        {/* support owl standing behind the form card (the card is his desk) */}
         <div className="contact-support-owl">
           <OwlHelper pose="headset" nudge={ring} />
         </div>
+      </section>
 
-        <div className="contact-support-form-card">
+      {/* "Send us a message" heading, then the form underneath */}
+      <section className="contact-support-form-section">
+        <header className="contact-support-form-head">
           <h3>{t("Send us a message")}</h3>
           <p className="contact-support-form-description">
             {t("Fill out the fields below.")}
           </p>
+        </header>
 
+        <div className="contact-support-form-card">
           {submitted && (
             <div className="contact-support-success">
               {t("Message submitted in this demo. Actual sending and saving have not been connected yet.")}
@@ -129,8 +136,7 @@ export default function ContactSupport() {
             </button>
           </form>
         </div>
-        </div>
-      </div>
+      </section>
     </div>
   );
 }

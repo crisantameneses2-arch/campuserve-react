@@ -7,6 +7,7 @@ import {
 } from "react-router-dom";
 
 import ClaimStub from "./pages/student/ClaimStub";
+import { QueueCheckInRedirect } from "./pages/student/QueuePage";
 import DocumentRequestList from "./pages/student/DocumentRequestList";
 
 import "./App.css";
@@ -1275,6 +1276,28 @@ function App() {
                 account={account}
                 introActive={showStudentIntro}
               />
+            ) : (
+              <Navigate
+                to="/"
+                replace
+              />
+            )
+          }
+        />
+
+        {/* -------------------------------------------
+            SMART QUEUE CHECK-IN (printed office QR code)
+            /student/queue?checkin=REGISTRAR
+        ------------------------------------------- */}
+
+        <Route
+          path="/student/queue"
+          element={
+            account.role ===
+              "student" ||
+              account.role ===
+              "alumni" ? (
+              <QueueCheckInRedirect />
             ) : (
               <Navigate
                 to="/"

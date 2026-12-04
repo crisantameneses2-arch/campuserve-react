@@ -1,6 +1,6 @@
 import { StudentLanguageContext, studentText, readStudentLanguage, saveStudentLanguage, studentLocale, useStudentTranslation, type StudentLanguage } from "./studentLanguage";
 import { studentNotificationCopy } from "./studentNotificationCopy";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   collection,
   doc,
@@ -19,6 +19,10 @@ import ItemReservation from "../../pages/student/ItemReservation";
 import DocumentRequestWizard from "../../pages/student/DocumentRequestWizard";
 import DocumentRequestList from "../../pages/student/DocumentRequestList";
 import ClaimStubPage from "../../pages/student/ClaimStubPage";
+import QueuePage from "../../pages/student/QueuePage";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useQueue } from "../../hooks/useQueue";
+import { QUEUE_OFFICES, type QueueOffice } from "../../constants/queue";
 import HelpCenter from "../../pages/student/HelpCenter";
 import ContactSupport from "../../pages/student/ContactSupport";
 import MessagesPanel from "../../components/messaging/MessagesPanel";
@@ -97,6 +101,7 @@ type DashboardPage =
   | "requests"
   | "itemReservation"
   | "claimStub"
+  | "queue"
   | "transactions"
   | "notifications"
   | "messages"
@@ -133,6 +138,7 @@ const PAGE_TITLES: Record<DashboardPage, string> = {
   requests: "Document requests",
   itemReservation: "Item Reservation",
   claimStub: "Claim & release",
+  queue: "Queue",
   transactions: "Transaction history",
   notifications: "Notifications",
   messages: "Messages",
@@ -165,8 +171,41 @@ export default function StudentDashboard({
 
   const studentName = account.name || account.email || "Student";
 
+  /*
+   * Smart queue: the office QR code opens /student/queue?checkin=REGISTRAR,
+   * which App.tsx forwards here as router state. Open the Queue page and
+   * let it check the student in once.
+   */
+  const location = useLocation();
+  const navigate = useNavigate();
+  const routeState = location.state as { queueCheckIn?: string; queueKey?: string; openQueue?: boolean } | null;
+  const queueCheckIn = (() => {
+    const office = routeState?.queueCheckIn;
+    return office && office in QUEUE_OFFICES ? (office as QueueOffice) : null;
+  })();
+  const openQueue = Boolean(queueCheckIn || routeState?.openQueue);
+  const [checkInOffice, setCheckInOffice] = useState<QueueOffice | null>(queueCheckIn);
+  const [checkInKey, setCheckInKey] = useState(routeState?.queueKey || "");
   const [activePage, setActivePage] =
-    useState<DashboardPage>("dashboard");
+    useState<DashboardPage>(openQueue ? "queue" : "dashboard");
+
+  useEffect(() => {
+    if (queueCheckIn) {
+      setCheckInOffice(queueCheckIn);
+      setCheckInKey(routeState?.queueKey || "");
+    }
+    if (openQueue) setActivePage("queue");
+    if (routeState?.openQueue) navigate("/student", { replace: true, state: null });
+  }, [queueCheckIn, openQueue, routeState?.openQueue, routeState?.queueKey, navigate]);
+
+  const handleCheckInHandled = useCallback(() => {
+    setCheckInOffice(null);
+    // Clear the router state so a reload doesn't check in again.
+    navigate("/student", { replace: true, state: null });
+  }, [navigate]);
+
+  const myQueue = useQueue("REGISTRAR", studentId);
+
   const [language, setStudentLanguage] = useState(readStudentLanguage);
   const [textSize, setTextSize] = useState(readStudentTextSize);
 
@@ -570,6 +609,17 @@ export default function StudentDashboard({
     [trackingTransactions]
   );
 
+  /* approved item reservations, shown as tickets on Claim & release */
+  const readyItemReservations = useMemo(
+    () =>
+      itemTransactions.filter((transaction) =>
+        ["APPROVED", "READY_FOR_PICKUP", "READY"].includes(
+          normalizeStatus(transaction.status)
+        )
+      ),
+    [itemTransactions]
+  );
+
   const itemTrackingTransactions = useMemo(
     () =>
       trackingTransactions.filter(
@@ -909,6 +959,41 @@ export default function StudentDashboard({
                 </button>
               )}
 
+              {/* SMART QUEUE: the student's place in line */}
+
+              {myQueue.inLine && myQueue.ticket && (
+                <button
+                  className="sdx-invite sdx-queue-alert"
+                  type="button"
+                  onClick={() => go("queue")}
+                >
+                  <span className="sdx-invite__mark sdx-queue-alert__number">
+                    {myQueue.ticket.queue_number}
+                  </span>
+
+                  <span className="sdx-invite__body">
+                    <span className="sdx-tag">{t("YOU'RE IN LINE · REGISTRAR")}</span>
+                    <strong>
+                      {myQueue.ticket.status === "CALLED"
+                        ? t("It's your turn!")
+                        : myQueue.ticket.status === "SERVING"
+                          ? t("You're at the window")
+                          : myQueue.ahead === 0
+                            ? t("You're next!")
+                            : myQueue.ahead === null
+                              ? t("You're in line")
+                              : studentText(language, myQueue.ahead === 1 ? "{count} person ahead of you" : "{count} people ahead of you", { count: myQueue.ahead })}
+                    </strong>
+                    <small>
+                      {studentText(language, "Now serving: {number}", { number: myQueue.office?.now_serving || "—" })}
+                    </small>
+                  </span>
+
+                  <span className="sdx-invite__cta">{t("View line")} <span aria-hidden="true">↗</span>
+                  </span>
+                </button>
+              )}
+
               {/* LIVE TRACKING */}
 
               <div className="sdx-track-wrap">
@@ -1108,7 +1193,19 @@ export default function StudentDashboard({
               {activePage === "claimStub" && (
                 <ClaimStubPage
                   studentId={studentId}
+                  readyItems={readyItemReservations}
                   onBack={() => go("dashboard")}
+                />
+              )}
+
+              {activePage === "queue" && (
+                <QueuePage
+                  studentId={studentId}
+                  studentName={studentName}
+                  checkInOffice={checkInOffice}
+                  checkInKey={checkInKey}
+                  onCheckInHandled={handleCheckInHandled}
+                  onOpenClaimStub={() => go("claimStub")}
                 />
               )}
 
@@ -1351,6 +1448,7 @@ const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
       },
       { page: "itemReservation", label: "Item Reservations", icon: "bag" },
       { page: "claimStub", label: "Claim & Release", icon: "ticket" },
+      { page: "queue", label: "Queue", icon: "queue" },
       { page: "transactions", label: "Transaction History", icon: "clock" },
     ],
   },
@@ -1361,7 +1459,7 @@ const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
       { page: "notifications", label: "Notifications", icon: "bell" },
       { page: "guide", label: "User Guide", icon: "compass" },
       { page: "help", label: "Help Center & FAQs", icon: "help" },
-      { page: "contact", label: "Contact Support", icon: "chat" },
+      { page: "contact", label: "Contact Support", icon: "support" },
     ],
   },
   {
@@ -1535,7 +1633,7 @@ function StudentSidebar({
                   onClick={() => onNavigate(item.page)}
                 >
                   <span className="sdx-link__icon" aria-hidden="true">
-                    <Icon name={item.icon} size={16} />
+                    <Icon name={item.icon} size={18} />
                   </span>
 
                   <span className="sdx-link__label">{t(item.label)}</span>
@@ -1683,6 +1781,30 @@ function StudentTopbar({
 
 const PHONE_TRACKING_QUERY = "(max-width: 600px)";
 
+/*
+ * Phone stack: both cards live in one 3D space (the grid has the
+ * perspective). The card behind is pushed back, hinged on its top edge
+ * and tipped so its bottom edge leans away, like a card lying behind the
+ * front one. Tipping it makes it look shorter, so it is moved down by
+ * exactly the amount that leaves BACK_PEEK px of it showing. Because the
+ * browser sorts the cards by real depth, a swap never pops: the new card
+ * rises from behind while the old one tips back.
+ */
+const BACK_TILT_DEG = 36;
+const BACK_PERSPECTIVE = 640;
+const BACK_DEPTH = 44;
+const BACK_PEEK = 82;
+
+function backCardShift(height: number) {
+  const tilt = (BACK_TILT_DEG * Math.PI) / 180;
+  // where the bottom edge lands after the tilt, measured from the hinge
+  // (the perspective is centred on the hinge)
+  const bottom =
+    (height * Math.cos(tilt) * BACK_PERSPECTIVE) /
+    (BACK_PERSPECTIVE + BACK_DEPTH + height * Math.sin(tilt));
+  return Math.round(height + BACK_PEEK - bottom);
+}
+
 function TrackingCarousel({
   loading,
   documentTransactions,
@@ -1699,6 +1821,21 @@ function TrackingCarousel({
   const [active, setActive] = useState<"document" | "item">("document");
   const touchStart = useRef<{ id: number; x: number; y: number } | null>(null);
   const didSwipe = useRef(false);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [backShift, setBackShift] = useState<number | null>(null);
+
+  // Both cards share one grid cell, so they are always the same height.
+  // Re-measure whenever that changes (another request slides in, text size).
+  useLayoutEffect(() => {
+    const card = gridRef.current?.querySelector<HTMLElement>(":scope > section");
+    if (!card) return;
+    const measure = () => setBackShift(backCardShift(card.offsetHeight));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const phone = window.matchMedia(PHONE_TRACKING_QUERY);
@@ -1714,7 +1851,15 @@ function TrackingCarousel({
 
   return (
     <div
+      ref={gridRef}
       className="sdx-track__grid"
+      style={{
+        "--track-tilt": `${-BACK_TILT_DEG}deg`,
+        "--track-persp": `${BACK_PERSPECTIVE}px`,
+        "--track-depth": `${BACK_DEPTH}px`,
+        "--track-peek": `${BACK_PEEK}px`,
+        ...(backShift !== null ? { "--track-back-y": `${backShift}px` } : {}),
+      } as CSSProperties}
       onPointerDown={(event) => {
         if (!event.isPrimary) return;
         didSwipe.current = false;
@@ -1809,6 +1954,19 @@ function TrackingBox({
   // Which way the new card slides in from.
   const [direction, setDirection] = useState<"next" | "prev">("next");
 
+  // The card that is sliding out while the new one slides in. It starts
+  // from wherever the finger left it, so a swipe flows straight on.
+  const [outgoing, setOutgoing] = useState<{
+    transaction: StudentTransaction;
+    dir: "next" | "prev";
+    fromX: number;
+    index: number;
+    id: number;
+  } | null>(null);
+  const outgoingTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(outgoingTimer.current), []);
+
   // Swipe: the card follows the finger, then slides to the next or
   // previous one (or springs back if the swipe was too short).
   const [dragX, setDragX] = useState(0);
@@ -1816,35 +1974,51 @@ function TrackingBox({
   const pointer = useRef<{ id: number; x: number; y: number; horizontal: boolean | null } | null>(null);
   const swiped = useRef(false);
 
+  // Moves to another card: the current one slides out one way while the
+  // new one slides in from the other side.
+  const goTo = useCallback(
+    (index: number, dir: "next" | "prev", fromX = 0) => {
+      const leaving = transactions[safeIndex];
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      if (leaving && index !== safeIndex && !reduceMotion) {
+        window.clearTimeout(outgoingTimer.current);
+        setOutgoing({ transaction: leaving, dir, fromX, index: safeIndex, id: Date.now() });
+        outgoingTimer.current = window.setTimeout(() => setOutgoing(null), 650);
+      }
+
+      setDirection(dir);
+      setActiveIndex(index);
+    },
+    [transactions, safeIndex]
+  );
+
   // Automatically rotate every 5 seconds (paused on hover / focus / drag).
   useEffect(() => {
     if (count <= 1 || paused || dragging || covered) return;
 
     const timer = window.setInterval(() => {
-      setDirection("next");
-      setActiveIndex((index) => (index + 1) % count);
+      goTo((safeIndex + 1) % count, "next");
     }, 5000);
 
     return () => {
       window.clearInterval(timer);
     };
-  }, [count, paused, dragging, covered]);
+  }, [count, paused, dragging, covered, goTo, safeIndex]);
 
   // Reset when the number of tracked transactions changes.
   useEffect(() => {
     setActiveIndex(0);
   }, [count]);
 
-  function previous() {
+  function previous(fromX = 0) {
     if (safeIndex === 0) return;
-    setDirection("prev");
-    setActiveIndex(safeIndex - 1);
+    goTo(safeIndex - 1, "prev", fromX);
   }
 
-  function next() {
+  function next(fromX = 0) {
     if (safeIndex >= count - 1) return;
-    setDirection("next");
-    setActiveIndex(safeIndex + 1);
+    goTo(safeIndex + 1, "next", fromX);
   }
 
   function onPointerDown(event: React.PointerEvent<HTMLDivElement>) {
@@ -1885,8 +2059,8 @@ function TrackingBox({
     if (start.horizontal) {
       const dx = event.clientX - start.x;
       swiped.current = Math.abs(dx) > 8; // a drag is not a click
-      if (dx <= -45) next();
-      else if (dx >= 45) previous();
+      if (dx <= -45) next(dragX);
+      else if (dx >= 45) previous(dragX);
     }
 
     setDragging(false);
@@ -1928,6 +2102,20 @@ function TrackingBox({
       ) : (
         <>
           <div className="sdx-track-viewport">
+            {outgoing && outgoing.transaction.key !== current.key && (
+              <div
+                key={`out-${outgoing.id}`}
+                className={`sdx-track-slide is-leaving is-to-${outgoing.dir}`}
+                style={{ "--slide-from": `${outgoing.fromX}px` } as CSSProperties}
+                aria-hidden="true"
+              >
+                <TrackingContent
+                  transaction={outgoing.transaction}
+                  position={{ index: outgoing.index + 1, count }}
+                />
+              </div>
+            )}
+
             <div
               className={`sdx-track-slide is-from-${direction} ${dragging ? "is-dragging" : ""}`}
               data-tour={covered ? undefined : "tracking-card"}
@@ -4384,6 +4572,11 @@ function getMonthName(date: string, language: StudentLanguage): string {
    ICONS
 ========================================= */
 
+/*
+ * Layered flat icons: a solid front shape, a lighter shape tucked behind
+ * it (same colour, lower opacity) and small white details, so every
+ * icon reads as two overlapping pieces. Colour comes from currentColor.
+ */
 function Icon({
   name,
   size = 20,
@@ -4395,156 +4588,210 @@ function Icon({
     width: size,
     height: size,
     viewBox: "0 0 24 24",
+    fill: "currentColor",
+    stroke: "none",
+    "aria-hidden": true as const,
+  };
+
+  /* the lighter back layer */
+  const soft = { opacity: 0.42 };
+  /* white details drawn on top */
+  const white = {
     fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 2,
+    stroke: "#fff",
+    strokeWidth: 1.8,
     strokeLinecap: "round" as const,
     strokeLinejoin: "round" as const,
-    "aria-hidden": true as const,
+  };
+  /* thick solid strokes for the line-only icons */
+  const bold = {
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 2.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
   };
 
   switch (name) {
     case "compass":
       return (
         <svg {...common}>
-          <circle cx="12" cy="12" r="9" />
-          <path d="m15.5 8.5-2 5-5 2 2-5z" />
+          <circle {...soft} cx="12" cy="12" r="9.5" />
+          <path d="M16.6 7.4 13.9 13.9 7.4 16.6l2.7-6.5z" />
+          <circle cx="12" cy="12" r="1.3" fill="#fff" />
         </svg>
       );
 
     case "menu":
       return (
         <svg {...common}>
-          <line x1="4" y1="6" x2="20" y2="6" />
-          <line x1="4" y1="12" x2="20" y2="12" />
-          <line x1="4" y1="18" x2="20" y2="18" />
+          <path {...bold} d="M4.5 6.5h15M4.5 17.5h15" />
+          <path {...bold} {...soft} d="M4.5 12h10" />
         </svg>
       );
 
     case "chevron-up":
       return (
         <svg {...common}>
-          <path d="m6 15 6-6 6 6" />
+          <path {...bold} d="m6.5 15 5.5-5.5 5.5 5.5" />
         </svg>
       );
 
     case "bell":
       return (
         <svg {...common}>
-          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+          <circle {...soft} cx="12" cy="19" r="3" />
+          <path d="M12 2.8a1.4 1.4 0 0 1 1.4 1.4v.4a6 6 0 0 1 4.6 5.8v4l1.7 2.1a.9.9 0 0 1-.7 1.5H5a.9.9 0 0 1-.7-1.5L6 14.4v-4a6 6 0 0 1 4.6-5.8v-.4A1.4 1.4 0 0 1 12 2.8z" />
+          <path {...white} d="M9 10.2a3 3 0 0 1 2-2.6" />
         </svg>
       );
 
     case "file":
       return (
         <svg {...common}>
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-          <polyline points="14 2 14 8 20 8" />
-          <line x1="8" y1="13" x2="16" y2="13" />
-          <line x1="8" y1="17" x2="16" y2="17" />
+          <rect {...soft} x="7.5" y="2" width="13" height="16.5" rx="2.6" />
+          <rect x="3.5" y="5.5" width="13" height="16.5" rx="2.6" />
+          <path {...white} d="M7 11h6M7 14.5h6M7 18h3.5" />
         </svg>
       );
 
     case "bag":
       return (
         <svg {...common}>
-          <path d="M6 8h12l1 13H5L6 8z" />
-          <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+          <path
+            {...soft}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.6}
+            strokeLinecap="round"
+            d="M8.5 9V6.8a3.5 3.5 0 0 1 7 0V9"
+          />
+          <path d="M6.2 8h11.6a1.5 1.5 0 0 1 1.5 1.4l.8 9.6a2.8 2.8 0 0 1-2.8 3H6.7a2.8 2.8 0 0 1-2.8-3l.8-9.6A1.5 1.5 0 0 1 6.2 8z" />
+          <path {...white} d="M9.2 12.5a2.8 2.8 0 0 0 5.6 0" />
         </svg>
       );
 
     case "ticket":
       return (
         <svg {...common}>
-          <path d="M3 9a3 3 0 0 0 0 6v4h18v-4a3 3 0 0 0 0-6V5H3v4z" />
-          <line
-            x1="13"
-            y1="5"
-            x2="13"
-            y2="19"
-            strokeDasharray="2 2"
-          />
+          <path {...soft} d="M15.6 5H19a2.5 2.5 0 0 1 2.5 2.5v2a2.5 2.5 0 0 0 0 5v2A2.5 2.5 0 0 1 19 19h-3.4z" />
+          <path d="M5 5h9v14H5a2.5 2.5 0 0 1-2.5-2.5v-2a2.5 2.5 0 0 0 0-5v-2A2.5 2.5 0 0 1 5 5z" />
+          <path {...white} d="m8.25 9.6.7 1.5 1.6.2-1.2 1.1.3 1.6-1.4-.8-1.4.8.3-1.6-1.2-1.1 1.6-.2z" strokeWidth={1.2} fill="#fff" />
         </svg>
       );
 
     case "calendar":
       return (
         <svg {...common}>
-          <rect x="3" y="4" width="18" height="17" rx="2" />
-          <line x1="16" y1="2" x2="16" y2="6" />
-          <line x1="8" y1="2" x2="8" y2="6" />
-          <line x1="3" y1="10" x2="21" y2="10" />
+          <rect {...soft} x="3" y="4.5" width="18" height="17" rx="3.2" />
+          <path d="M6.2 4.5h11.6A3.2 3.2 0 0 1 21 7.7V10H3V7.7a3.2 3.2 0 0 1 3.2-3.2z" />
+          <rect x="6.6" y="2" width="2.4" height="5" rx="1.2" />
+          <rect x="15" y="2" width="2.4" height="5" rx="1.2" />
+          <rect x="6.5" y="13.2" width="4" height="4" rx="1.2" />
+        </svg>
+      );
+
+    case "queue":
+      return (
+        <svg {...common}>
+          <rect {...soft} x="3" y="13.5" width="18" height="7.5" rx="2.6" />
+          <rect x="3" y="3" width="18" height="8" rx="2.6" />
+          <path {...white} d="M7 7h3.5M13.5 7h3.5" />
         </svg>
       );
 
     case "clock":
       return (
         <svg {...common}>
-          <circle cx="12" cy="12" r="9" />
-          <polyline points="12 7 12 12 15 14" />
+          <rect {...soft} x="10" y="10" width="12" height="12" rx="3.2" />
+          <circle cx="10.5" cy="10.5" r="8" />
+          <path {...white} d="M10.5 6.6v4l2.6 1.6" />
         </svg>
       );
 
     case "users":
       return (
         <svg {...common}>
-          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-          <circle cx="9" cy="7" r="4" />
-          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          <circle {...soft} cx="16.5" cy="7.6" r="3.2" />
+          <path {...soft} d="M16.5 12.6a6 6 0 0 1 6 6v.9a1.3 1.3 0 0 1-1.3 1.3h-4.4z" />
+          <circle cx="9" cy="8" r="3.8" />
+          <path d="M9 13.2a7 7 0 0 1 7 7v.2a1.3 1.3 0 0 1-1.3 1.3H3.3A1.3 1.3 0 0 1 2 20.4v-.2a7 7 0 0 1 7-7z" />
         </svg>
       );
 
     case "grid":
       return (
         <svg {...common}>
-          <rect x="3.5" y="3.5" width="7" height="7" rx="1.8" />
-          <rect x="13.5" y="3.5" width="7" height="7" rx="1.8" />
-          <rect x="3.5" y="13.5" width="7" height="7" rx="1.8" />
-          <path d="M13.5 17h7M17 13.5v7" />
+          <rect {...soft} x="5" y="9" width="14" height="12.5" rx="2.6" />
+          <path d="M11.2 3.1a1.3 1.3 0 0 1 1.6 0l7.9 6.4a1 1 0 0 1-.6 1.8H3.9a1 1 0 0 1-.6-1.8z" />
+          <rect x="9.8" y="14.5" width="4.4" height="7" rx="1.6" />
+          <circle cx="12" cy="8" r="1.1" fill="#fff" />
         </svg>
       );
 
     case "help":
       return (
         <svg {...common}>
-          <rect x="4" y="3.5" width="16" height="17" rx="3" />
-          <path d="M9.5 9.1a2.8 2.8 0 0 1 5 .9c0 1.5-2.5 1.9-2.5 3.7" />
-          <path d="M12 17.2h.01" />
+          <rect {...soft} x="9" y="2" width="13" height="13" rx="3.4" />
+          <circle cx="10" cy="14" r="8" />
+          <path {...white} strokeWidth={2} d="M7.9 12.2a2.2 2.2 0 0 1 4.2.7c0 1.3-2.1 1.5-2.1 2.9" />
+          <circle cx="10" cy="18.4" r="1.05" fill="#fff" />
         </svg>
       );
 
     case "chat":
       return (
         <svg {...common}>
-          <path d="M6.5 4h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H10l-5.5 3v-4.2A3 3 0 0 1 3.5 15V7a3 3 0 0 1 3-3Z" />
-          <path d="M8 10h8M8 13.5h6" />
+          <path {...soft} d="M16.5 10.5a5.5 5.5 0 0 1 4.6 8.5l.8 2.6-2.8-.8a5.5 5.5 0 1 1-2.6-10.3z" />
+          <path d="M10 2.5a7.5 7.5 0 1 1-3.9 13.9l-3.6 1.1 1.1-3.5A7.5 7.5 0 0 1 10 2.5z" />
+          <path {...white} d="M7 9h6M7 12.2h3.8" />
+        </svg>
+      );
+
+    case "support":
+      return (
+        <svg {...common}>
+          <path
+            {...soft}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.4}
+            strokeLinecap="round"
+            d="M4 12.5V11a8 8 0 0 1 16 0v1.5"
+          />
+          <rect {...soft} x="1.8" y="11" width="4" height="7.5" rx="2" />
+          <rect {...soft} x="18.2" y="11" width="4" height="7.5" rx="2" />
+          <rect x="5" y="7.5" width="14" height="14" rx="4" />
+          <path {...white} d="M7.8 14.5h2l1.3-2.4 1.8 4.8 1.3-2.4h2" />
         </svg>
       );
 
     case "user":
       return (
         <svg {...common}>
-          <circle cx="12" cy="8" r="3.4" />
-          <path d="M5 20v-1.3a7 7 0 0 1 14 0V20H5Z" />
+          <path {...soft} d="M12 12.5a7.8 7.8 0 0 1 7.8 7.8v.2a1.5 1.5 0 0 1-1.5 1.5H5.7a1.5 1.5 0 0 1-1.5-1.5v-.2a7.8 7.8 0 0 1 7.8-7.8z" />
+          <circle cx="12" cy="8.2" r="4.6" />
+          <path {...white} d="M10.2 9.4a2.3 2.3 0 0 0 3.6 0" />
         </svg>
       );
 
     case "sliders":
       return (
         <svg {...common}>
-          <path d="M4 7h16M4 12h16M4 17h16" />
-          <circle cx="9" cy="7" r="2" fill="var(--sdx-surface, #fff)" />
-          <circle cx="15" cy="12" r="2" fill="var(--sdx-surface, #fff)" />
-          <circle cx="10.5" cy="17" r="2" fill="var(--sdx-surface, #fff)" />
+          <rect {...soft} x="2.5" y="5.6" width="19" height="2.8" rx="1.4" />
+          <rect {...soft} x="2.5" y="15.6" width="19" height="2.8" rx="1.4" />
+          <circle cx="9" cy="7" r="3.6" />
+          <circle cx="15" cy="17" r="3.6" />
+          <circle cx="9" cy="7" r="1.2" fill="#fff" />
+          <circle cx="15" cy="17" r="1.2" fill="#fff" />
         </svg>
       );
 
     case "activity":
       return (
         <svg {...common}>
-          <polyline points="3 12 7 12 10 4 14 20 17 12 21 12" />
+          <rect {...soft} x="2.5" y="2.5" width="19" height="19" rx="5" />
+          <path {...bold} strokeWidth={2.4} d="M5.5 12h2.8l2-4.5 3.4 9 2-4.5h2.8" />
         </svg>
       );
 

@@ -25,6 +25,7 @@ import {
 import "./RegistrarDashboard.css";
 import MessagesPanel from "../../components/messaging/MessagesPanel";
 import UnreadMessagesBadge from "../../components/messaging/UnreadMessagesBadge";
+import RegistrarQueue from "./RegistrarQueue";
 
 type Account = {
   email?: string;
@@ -37,6 +38,8 @@ type Account = {
   campus?: string;
   status?: string;
   position?: string;
+  /** Head of the Registrar (set in Admin → User Accounts). */
+  isRegistrarHead?: boolean;
 };
 
 interface RegistrarDashboardProps {
@@ -114,6 +117,7 @@ const PAGE_TITLES: Record<string, string> = {
   overview: "Overview",
   requests: "Document Requests",
   claiming: "Claiming & Release",
+  queue: "Queue",
   schedule: "Claiming Schedule",
   reschedule: "Rescheduling",
   history: "Transaction History",
@@ -319,6 +323,11 @@ export default function RegistrarDashboard({
   const registrarId =
     account.firebaseUid || account.email || "registrar";
   const registrarName = account.name || "Registrar Staff";
+  // The Head of the Registrar prints the queue QR poster. Set in Admin →
+  // User Accounts; a position such as "Head Registrar" also counts.
+  const isRegistrarHead =
+    account.isRegistrarHead === true ||
+    /\b(head|chief)\b/i.test(account.position || "");
   const registrarAssignmentLabel =
     isAllCollegesDepartment(account.department)
       ? "All Colleges"
@@ -2645,6 +2654,18 @@ export default function RegistrarDashboard({
         return renderRequests();
       case "claiming":
         return renderClaiming();
+      case "queue":
+        return (
+          <RegistrarQueue
+            registrarId={registrarId}
+            registrarName={registrarName}
+            isHead={isRegistrarHead}
+            requests={allRequests}
+            documentLabel={(requestId) =>
+              (requestDetails[requestId] || []).map(documentName).join(", ")
+            }
+          />
+        );
       case "schedule":
         return renderSchedule();
       case "reschedule":
@@ -2740,6 +2761,20 @@ export default function RegistrarDashboard({
           >
             <span>
               Claiming & Release
+            </span>
+          </button>
+          <button
+            className={
+              activePage === "queue"
+                ? "nav-item active"
+                : "nav-item"
+            }
+            onClick={() =>
+              changePage("queue")
+            }
+          >
+            <span>
+              Queue
             </span>
           </button>
           <button

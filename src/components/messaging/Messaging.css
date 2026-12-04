@@ -543,9 +543,97 @@
   line-height: 1.5;
 }
 
+/* Send: a round paper-plane button. It lights up once there is something
+   to send, and the plane flies off while the message is on its way. */
 .msx .msx-send {
-  min-height: 44px;
-  min-width: 84px;
+  --msx-send-cut: #2a78a8;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0 0 0 2px;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--msx-blue-dark), var(--msx-blue));
+  color: #fff;
+  box-shadow: 0 6px 14px rgba(23, 73, 109, 0.22);
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.18s, opacity 0.18s, background 0.18s;
+}
+
+.msx .msx-send svg {
+  transition: transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.msx .msx-send:hover:not(:disabled) {
+  transform: scale(1.06);
+  box-shadow: 0 8px 18px rgba(23, 73, 109, 0.28);
+}
+
+.msx .msx-send:hover:not(:disabled) svg {
+  transform: translateX(1px) rotate(-8deg);
+}
+
+.msx .msx-send:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.msx .msx-send:disabled {
+  --msx-send-cut: #e3eef5;
+  background: #e3eef5;
+  color: #9dbbd0;
+  box-shadow: none;
+  cursor: default;
+}
+
+.msx .msx-send.is-sending {
+  --msx-send-cut: #2a78a8;
+  background: linear-gradient(135deg, var(--msx-blue-dark), var(--msx-blue));
+  color: #fff;
+}
+
+.msx .msx-send.is-sending svg {
+  animation: msx-plane-fly 0.7s cubic-bezier(0.5, 0, 0.3, 1) infinite;
+}
+
+.msx .msx-send:focus-visible {
+  outline: 3px solid rgba(40, 120, 169, 0.35);
+  outline-offset: 2px;
+}
+
+@keyframes msx-plane-fly {
+  0% { transform: none; opacity: 1; }
+  45% { transform: translate(18px, -18px) rotate(-20deg) scale(0.7); opacity: 0; }
+  46% { transform: translate(-18px, 18px) scale(0.7); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+
+/* ---------- Messenger-style arrivals ----------
+   A new bubble springs up from its own corner: yours from the bottom
+   right, theirs from the bottom left. */
+.msx .msx-msg.is-new {
+  transform-origin: 0% 100%;
+  animation: msx-bubble-in 0.42s cubic-bezier(0.2, 1.25, 0.4, 1) both;
+}
+
+.msx .msx-msg.is-mine.is-new {
+  transform-origin: 100% 100%;
+}
+
+@keyframes msx-bubble-in {
+  0% { opacity: 0; transform: translateY(16px) scale(0.55); }
+  45% { opacity: 1; }
+  100% { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msx .msx-msg.is-new,
+  .msx .msx-send.is-sending svg {
+    animation: none;
+  }
 }
 
 .msx .msx-hint {

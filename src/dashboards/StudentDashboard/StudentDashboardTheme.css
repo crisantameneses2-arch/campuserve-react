@@ -602,6 +602,26 @@ body.sdx-body {
   box-shadow: 0 7px 16px rgba(30, 104, 150, 0.15);
 }
 
+/* ---------- Smart queue banner (reuses the invitation banner) ---------- */
+
+.sdx .sdx-queue-alert {
+  border-color: #c9dfee;
+}
+
+.sdx .sdx-queue-alert__number {
+  width: auto;
+  min-width: 72px;
+  flex: 0 0 auto;
+  padding: 0 10px;
+  background: #2878a9;
+  border-color: #1e6896;
+  color: #fff;
+  font-family: var(--cs-font-mono);
+  font-size: calc(17px * var(--student-text-scale, 1));
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
 /* ---------- Live tracking feature ---------- */
 
 .sdx .sdx-track {
@@ -771,6 +791,7 @@ body.sdx-body {
 
 /* Clips the card while it slides in or follows a swipe. */
 .sdx .sdx-track-viewport {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -788,7 +809,21 @@ body.sdx-body {
   touch-action: pan-y; /* sideways swipes go to the carousel, not the page */
   user-select: none;
   transition: background 0.18s, box-shadow 0.18s, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
-  animation: sdx-slide-from-next 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation: sdx-slide-from-next 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* The card on its way out slides off the other side at the same time,
+   on top of the same spot, starting where a swipe left it. */
+.sdx .sdx-track-slide.is-leaving {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  pointer-events: none;
+  animation: sdx-slide-to-next 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.sdx .sdx-track-slide.is-leaving.is-to-prev {
+  animation-name: sdx-slide-to-prev;
 }
 
 .sdx .sdx-track-slide.is-from-prev {
@@ -801,13 +836,23 @@ body.sdx-body {
 }
 
 @keyframes sdx-slide-from-next {
-  from { opacity: 0; transform: translateX(60%); }
+  from { opacity: 0.35; transform: translateX(calc(100% + 16px)) scale(0.97); }
   to { opacity: 1; transform: none; }
 }
 
 @keyframes sdx-slide-from-prev {
-  from { opacity: 0; transform: translateX(-60%); }
+  from { opacity: 0.35; transform: translateX(calc(-100% - 16px)) scale(0.97); }
   to { opacity: 1; transform: none; }
+}
+
+@keyframes sdx-slide-to-next {
+  from { opacity: 1; transform: translateX(var(--slide-from, 0px)); }
+  to { opacity: 0.35; transform: translateX(calc(-100% - 16px)) scale(0.97); }
+}
+
+@keyframes sdx-slide-to-prev {
+  from { opacity: 1; transform: translateX(var(--slide-from, 0px)); }
+  to { opacity: 0.35; transform: translateX(calc(100% + 16px)) scale(0.97); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2608,54 +2653,100 @@ body.sdx-body {
     gap: 0;
   }
 
-  /* The two cards share one spot. The one behind sits a little lower and
-     smaller, so a strip of it (with its moving icons) peeks out below. */
+  /* =======================================================
+     Phone stack in perspective.
+     Both cards share one spot and one 3D space: the grid holds the
+     perspective, centred on the back card's hinge. The card behind is
+     pushed back, hinged on its top edge and tipped so its bottom edge
+     leans away: the strip below the front card narrows toward the
+     bottom and its icons are foreshortened.
+     The numbers come from TrackingCarousel (the push-down is measured
+     there); the values here are only fallbacks.
+     Both poses use the same list of transforms, and the browser sorts
+     the cards by real depth, so a swap is one continuous motion: the
+     new card rises from behind as the old one tips back and down.
+     ======================================================= */
   .sdx .sdx-track__grid {
-    --track-peek: 58px;
+    --track-tilt: -36deg;
+    --track-persp: 640px;
+    --track-depth: 44px;
+    --track-peek: 82px;
+    --track-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --track-front: translateY(0) translateZ(0) rotateX(0deg);
+    --track-back: translateY(var(--track-back-y, calc(40% + var(--track-peek))))
+      translateZ(calc(var(--track-depth) * -1)) rotateX(var(--track-tilt));
+    perspective: var(--track-persp);
+    perspective-origin: 50% var(--track-back-y, 60%);
+    transform-style: preserve-3d;
   }
 
   .sdx .sdx-track__grid > section {
+    position: relative;
     grid-area: 1 / 1;
     z-index: 2;
-    transform-origin: bottom center;
-    /* Coming forward: solid at once, so the card going back never shows
-       through it. */
+    transform: var(--track-front);
+    transform-origin: 50% 0;
+    /* the front card lifts off the one behind and casts a soft shadow
+       onto it */
+    box-shadow:
+      0 1px 2px rgba(8, 30, 48, 0.08),
+      0 22px 30px -18px rgba(5, 24, 40, 0.55);
     transition:
-      transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
-      opacity 0.12s ease,
-      filter 0.12s ease;
+      transform 0.75s var(--track-ease),
+      box-shadow 0.75s var(--track-ease),
+      opacity 0.5s ease,
+      filter 0.5s ease;
+  }
+
+  .sdx .sdx-track__grid > section:hover {
+    transform: var(--track-front);
   }
 
   .sdx .sdx-track__grid > .is-covered {
     z-index: 0;
-    transform: translateY(var(--track-peek)) scale(0.92);
-    opacity: 0.62;
-    filter: saturate(0.75) blur(0.4px);
+    transform: var(--track-back);
+    /* farther away = a little dimmer and greyer */
+    opacity: 0.9;
+    filter: saturate(0.8) brightness(0.94);
+    box-shadow: 0 1px 2px rgba(8, 30, 48, 0.04);
     pointer-events: none;
-    transition:
-      transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
-      opacity 0.45s ease,
-      filter 0.45s ease;
   }
 
   .sdx .sdx-track__grid > .is-covered:hover {
-    transform: translateY(var(--track-peek)) scale(0.92);
+    transform: var(--track-back);
   }
 
-  /* Behind, the card drops the text under its stage and sits its content
-     at the bottom, so the strip that peeks out shows the moving icons. */
-  .sdx .sdx-track__grid > .is-covered,
-  .sdx .sdx-track__grid > .is-covered .sdx-track-slide {
+  /* Cards keep their content at the bottom in both poses (so nothing
+     jumps when they swap); behind, that puts the stage (icons and
+     labels) and when it last changed in the strip that shows. */
+  .sdx .sdx-track__grid .sdx-track-slide {
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
   }
 
-  .sdx .sdx-track__grid > .is-covered :is(
-    .sdx-tl__stage ~ *,
-    .sdx-tl__side small,
-    .sdx-tl__now strong
-  ) {
+  .sdx .sdx-track__grid > .is-covered {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+
+  /* Behind, the heading, title and claim line fade out (they stay in
+     place, so both cards keep one height and no sliver of them shows
+     under the front card); in front they fade back in. */
+  .sdx .sdx-track__grid > section :is(.sdx-box-head, .sdx-tl__head, .sdx-tl__claim) {
+    transition: opacity 0.3s ease 0.06s, visibility 0s linear 0s;
+  }
+
+  .sdx .sdx-track__grid > .is-covered :is(.sdx-box-head, .sdx-tl__head, .sdx-tl__claim) {
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.25s ease, visibility 0s linear 0.25s;
+  }
+
+  /* the whole strip is the button; no arrow drawn over its icons
+     (the button keeps its name for screen readers) */
+  .sdx .sdx-track--compact .sdx-track-preview svg {
     display: none;
   }
 
@@ -2707,7 +2798,8 @@ body.sdx-body {
 
   .sdx .sdx-track--compact .sdx-track-preview {
     align-items: center;
-    padding: 6px 2px 0;
+    margin: 0 15%;
+    padding: 10px 2px 0;
   }
 
   .sdx .sdx-track-preview svg {

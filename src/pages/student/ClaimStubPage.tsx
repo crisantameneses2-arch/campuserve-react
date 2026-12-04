@@ -12,6 +12,8 @@ import {
   millis,
 } from "../../utils/format";
 
+import ItemImage from "../../components/items/ItemImage";
+
 import "./ClaimStubPage.css";
 
 /*
@@ -24,21 +26,47 @@ import "./ClaimStubPage.css";
  *
  * The student only shows the code at the Registrar's window; the Registrar
  * checks it and releases the document. Nothing is entered here.
+ *
+ * Item reservations the General Office has approved (passed in by the
+ * dashboard as `readyItems`) are listed too. Every ready entry is drawn as
+ * a ticket stub: a small stub on the left (document icon or item photo),
+ * a perforated line, and the details on the right.
  */
 
 type ReadyRequest = {
   key: string;
+  kind: "DOCUMENT" | "ITEM";
   requestId: string;
   claimCode: string;
   pickupDate: string;
   pickupPeriod: string;
   updatedAt: unknown;
   isGroup: boolean;
+  /* items only */
+  itemTitle?: string;
+  itemLines?: { name: string; quantity: number; size: string; imageUrl: string }[];
 };
 
-type Props = { studentId: string; onBack?: () => void };
+/** An item reservation as the student dashboard already loads it. */
+export type ReadyItemReservation = {
+  key: string;
+  id: string;
+  title: string;
+  status: string;
+  date: string;
+  time: string;
+  claimCode: string;
+  createdAt: unknown;
+  details: Record<string, unknown>;
+};
 
-export default function ClaimStubPage({ studentId }: Props) {
+type Props = {
+  studentId: string;
+  onBack?: () => void;
+  readyItems?: ReadyItemReservation[];
+};
+
+export default function ClaimStubPage({ studentId, readyItems = [] }: Props) {
   const { language, t } = useStudentTranslation();
   const locale = studentLocale(language);
   const [requests, setRequests] = useState<Record<string, unknown>[]>([]);
@@ -61,7 +89,7 @@ export default function ClaimStubPage({ studentId }: Props) {
     });
   }, [studentId]);
 
-  const ready: ReadyRequest[] = useMemo(
+  const readyDocs: ReadyRequest[] = useMemo(
     () =>
       requests
         .filter(
@@ -69,8 +97,9 @@ export default function ClaimStubPage({ studentId }: Props) {
             String(row.status || "").toUpperCase() === "READY_FOR_PICKUP" &&
             row.claim_code
         )
-        .map((row) => ({
-          key: String(row.request_id || ""),
+        .map((row): ReadyRequest => ({
+          key: `DOC-${String(row.request_id || "")}`,
+          kind: "DOCUMENT",
           requestId: String(row.request_id || ""),
           claimCode: String(row.claim_code),
           pickupDate: String(row.requested_date || ""),
@@ -83,8 +112,48 @@ export default function ClaimStubPage({ studentId }: Props) {
     [requests]
   );
 
+  const readyItemRows: ReadyRequest[] = useMemo(
+    () =>
+      readyItems.map((item) => {
+        const details = item.details || {};
+        const lines = Array.isArray(details.items)
+          ? (details.items as Record<string, unknown>[]).map((line) => ({
+              name: String(line.itemName || "Item"),
+              quantity: Number(line.quantity || 1),
+              size: String(line.size || ""),
+              imageUrl: String(line.imageUrl || ""),
+            }))
+          : [];
+
+        return {
+          key: item.key,
+          kind: "ITEM",
+          requestId: item.id,
+          claimCode: item.claimCode,
+          pickupDate: item.date,
+          pickupPeriod: item.time,
+          updatedAt: details.approvedAt ?? details.updatedAt ?? item.createdAt,
+          isGroup: false,
+          itemTitle: item.title,
+          itemLines: lines,
+        };
+      }),
+    [readyItems]
+  );
+
+  const ready: ReadyRequest[] = useMemo(
+    () =>
+      [...readyDocs, ...readyItemRows].sort(
+        (a, b) => millis(b.updatedAt) - millis(a.updatedAt)
+      ),
+    [readyDocs, readyItemRows]
+  );
+
+  const docCount = readyDocs.length;
+  const itemCount = readyItemRows.length;
+
   // Document names for each ready request ("Good Moral Certificate", …).
-  const readyIds = ready.map((row) => row.requestId).join("|");
+  const readyIds = readyDocs.map((row) => row.requestId).join("|");
 
   useEffect(() => {
     if (!readyIds) return;
@@ -112,7 +181,20 @@ export default function ClaimStubPage({ studentId }: Props) {
   const selected = ready.find((row) => row.key === selectedId) ?? null;
 
   const titleFor = (row: ReadyRequest) =>
-    names[row.requestId] || "Document request";
+    row.kind === "ITEM"
+      ? row.itemTitle || t("Item reservation")
+      : names[row.requestId] || t("Document request");
+
+  const countLabel = () => {
+    const parts: string[] = [];
+    if (docCount > 0 || itemCount === 0) {
+      parts.push(t(docCount === 1 ? "{count} document" : "{count} documents", { count: docCount }));
+    }
+    if (itemCount > 0) {
+      parts.push(t(itemCount === 1 ? "{count} item" : "{count} items", { count: itemCount }));
+    }
+    return parts.join(" · ");
+  };
 
   return (
     <section className="cst" aria-label={t("Claim and release")}>
@@ -123,9 +205,7 @@ export default function ClaimStubPage({ studentId }: Props) {
           <div className="cst-list__head">
             <h2>{t("Ready to claim")}</h2>
             {!loading && (
-              <span className="cst-chip">
-                {t(ready.length === 1 ? "{count} document" : "{count} documents", { count: ready.length })}
-              </span>
+              <span className="cst-chip">{countLabel()}</span>
             )}
           </div>
 
@@ -135,35 +215,79 @@ export default function ClaimStubPage({ studentId }: Props) {
             <div className="cst-empty">
               <strong>{t("Nothing to claim yet")}</strong>
               <p>
-                {t("When the Registrar marks one of your documents Ready for Claiming, it will appear here with its claim code.")}
+                {t("When the Registrar marks one of your documents Ready for Claiming, it will appear here with its claim code.")}{" "}
+                {t("Approved item reservations show up here too.")}
               </p>
             </div>
           ) : (
             <div className="cst-items" role="list">
-              {ready.map((row) => (
-                <button
-                  key={row.key}
-                  type="button"
-                  role="listitem"
-                  className={`cst-item ${selected?.key === row.key ? "is-active" : ""}`}
-                  aria-pressed={selected?.key === row.key}
-                  onClick={() => setSelectedId(row.key)}
-                >
-                  <span className="cst-item__body">
-                    <strong>{titleFor(row)}</strong>
-                    <small>
-                      {row.requestId}
-                      {row.updatedAt ? ` · ${t("Ready {date}", { date: formatDateTime(row.updatedAt, locale) })}` : ""}
-                    </small>
-                  </span>
-                  <span className="cst-chip cst-chip--ready">{t("Ready")}</span>
-                </button>
-              ))}
+              {ready.map((row) => {
+                const isActive = selected?.key === row.key;
+                const firstLine = row.itemLines?.[0];
+                const extraLines = (row.itemLines?.length ?? 0) - 1;
+
+                return (
+                  <button
+                    key={row.key}
+                    type="button"
+                    role="listitem"
+                    className={`cst-ticket cst-ticket--${row.kind === "ITEM" ? "item" : "doc"}${isActive ? " is-active" : ""}`}
+                    aria-pressed={isActive}
+                    onClick={() => setSelectedId(row.key)}
+                  >
+                    <span className="cst-ticket__paper">
+                      {/* the tear-off stub */}
+                      <span className="cst-ticket__stub" aria-hidden="true">
+                        {row.kind === "ITEM" && firstLine ? (
+                          <ItemImage
+                            itemName={firstLine.name}
+                            imageUrl={firstLine.imageUrl || undefined}
+                            className="cst-ticket__photo"
+                          />
+                        ) : (
+                          <svg viewBox="0 0 24 24" width="26" height="26" className="cst-ticket__icon">
+                            <path
+                              d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M14 3v5h5 M9 13h6 M9 17h4"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.7"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        )}
+                        {extraLines > 0 && (
+                          <span className="cst-ticket__more">+{extraLines}</span>
+                        )}
+                      </span>
+
+                      {/* the ticket itself */}
+                      <span className="cst-ticket__main">
+                        <span className="cst-ticket__kind">
+                          {row.kind === "ITEM" ? t("Item reservation") : t("Document")}
+                        </span>
+                        <strong className="cst-ticket__title">{titleFor(row)}</strong>
+                        <small className="cst-ticket__meta">
+                          {row.requestId}
+                          {row.updatedAt ? ` · ${t("Ready {date}", { date: formatDateTime(row.updatedAt, locale) })}` : ""}
+                        </small>
+                        <span className="cst-ticket__foot">
+                          <span className="cst-ticket__code">
+                            {row.claimCode || t("Code at pickup")}
+                          </span>
+                          <span className="cst-chip cst-chip--ready">{t("Ready")}</span>
+                        </span>
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           )}
 
           <p className="cst-foot">
-            {t("Documents still being reviewed, paid for or processed are not listed here. Released documents move to your Transaction History.")}
+            {t("Documents still being reviewed, paid for or processed are not listed here. Released documents move to your Transaction History.")}{" "}
+            {t("Items move there too once you have claimed them.")}
           </p>
         </div>
 
@@ -175,7 +299,7 @@ export default function ClaimStubPage({ studentId }: Props) {
               <span className="cst-placeholder__mark" aria-hidden="true">
                 CS
               </span>
-              <strong>{t("Choose a ready document")}</strong>
+              <strong>{t(itemCount > 0 ? "Choose a ready ticket" : "Choose a ready document")}</strong>
               <p>
                 {t("Your claim stub will appear here with your claim code and pickup schedule.")}
               </p>
@@ -185,16 +309,24 @@ export default function ClaimStubPage({ studentId }: Props) {
               <header className="cst-stub__top">
                 <span>{t("YOUR CLAIM STUB")}</span>
                 <h2>{titleFor(selected)}</h2>
-                <small>{selected.requestId}</small>
+                <small>
+                  {selected.kind === "ITEM" ? `${t("Item reservation")} · ` : ""}
+                  {selected.requestId}
+                </small>
               </header>
 
               <div className="cst-stub__body">
                 <span className="cst-label">{t("CLAIM CODE")}</span>
-                <div className="cst-code" aria-label={t("Claim code {code}", { code: selected.claimCode })}>
-                  {selected.claimCode}
+                <div
+                  className="cst-code"
+                  aria-label={t("Claim code {code}", { code: selected.claimCode || selected.requestId })}
+                >
+                  {selected.claimCode || selected.requestId}
                 </div>
                 <p className="cst-code-hint">
-                  {t("Show this code to the Registrar when you claim your document.")}
+                  {selected.kind === "ITEM"
+                    ? t("Show this code to the General Office when you claim your items.")
+                    : t("Show this code to the Registrar when you claim your document.")}
                 </p>
 
                 <dl className="cst-rows">
@@ -207,7 +339,9 @@ export default function ClaimStubPage({ studentId }: Props) {
                     <dd>
                       {selected.pickupDate
                         ? formatClaimDate(selected.pickupDate, locale)
-                        : t("To be set by the Registrar")}
+                        : selected.kind === "ITEM"
+                          ? t("To be set by the General Office")
+                          : t("To be set by the Registrar")}
                     </dd>
                   </div>
                   <div>
@@ -215,13 +349,27 @@ export default function ClaimStubPage({ studentId }: Props) {
                     <dd>
                       {selected.pickupPeriod
                         ? formatClaimTime(selected.pickupPeriod)
-                        : t("To be set by the Registrar")}
+                        : selected.kind === "ITEM"
+                          ? t("To be set by the General Office")
+                          : t("To be set by the Registrar")}
                     </dd>
                   </div>
                   <div>
                     <dt>{t("Pickup office")}</dt>
-                    <dd>{t("Registrar's Office")}</dd>
+                    <dd>{selected.kind === "ITEM" ? t("General Office") : t("Registrar's Office")}</dd>
                   </div>
+                  {selected.kind === "ITEM" && (selected.itemLines?.length ?? 0) > 0 && (
+                    <div>
+                      <dt>{t("Items")}</dt>
+                      <dd>
+                        {selected.itemLines!
+                          .map((line) =>
+                            `${line.name}${line.size ? ` (${line.size})` : ""} × ${line.quantity}`
+                          )
+                          .join(", ")}
+                      </dd>
+                    </div>
+                  )}
                   <div>
                     <dt>{t("Bring")}</dt>
                     <dd>{t("Valid student ID")}</dd>
@@ -235,7 +383,9 @@ export default function ClaimStubPage({ studentId }: Props) {
                 </dl>
 
                 <p className="cst-note">
-                  {t("The pickup schedule is assigned by the Registrar. If you can't come on that date, message the Registrar Office from Messages.")}
+                  {selected.kind === "ITEM"
+                    ? t("If you can't come on your pickup date, message the General Office from Messages.")
+                    : t("The pickup schedule is assigned by the Registrar. If you can't come on that date, message the Registrar Office from Messages.")}
                 </p>
               </div>
             </article>
