@@ -97,6 +97,21 @@ export default function HelpCenter() {
                     <div className="help-center-owl">
                         <OwlHelper pose="thinking" nudge={ponder} />
                     </div>
+                    {/* phone layout only: the ground the owl stands on,
+                        and an arrow pointing down to the questions */}
+                    <span className="help-center-ground" aria-hidden="true" />
+                    <span className="help-center-arrow" aria-hidden="true">
+                        <svg viewBox="0 0 16 40" width="14" height="36">
+                            <path
+                                d="M8 2v33M2.5 29.5L8 35l5.5-5.5"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                            />
+                        </svg>
+                    </span>
                 </header>
 
                 <div className="help-center-faq-list">

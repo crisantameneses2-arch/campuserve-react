@@ -61,6 +61,9 @@ type Account = {
   employeeId?: string;
   department?: string;
   position?: string;
+
+  // Head of the Registrar: can print and renew the queue QR poster.
+  isRegistrarHead?: boolean;
 };
 
 // ========================================
@@ -316,6 +319,7 @@ const [editCampus, setEditCampus] = useState("");
 const [editContactNumber, setEditContactNumber] = useState(""); 
 const [editEmployeeId, setEditEmployeeId] = useState("");
 const [editPosition, setEditPosition] = useState("");
+const [editIsRegistrarHead, setEditIsRegistrarHead] = useState(false);
 
   const [editMessage, setEditMessage] =
     useState("");
@@ -691,6 +695,7 @@ setEditCampus(account.campus || "");
 setEditContactNumber(account.contactNumber || "");
 setEditEmployeeId(account.employeeId || "");
 setEditPosition(account.position || "");
+setEditIsRegistrarHead(account.isRegistrarHead === true);
 setEditSemester(account.semester || "");
 setEditYearGraduated(account.yearGraduated || "");
 
@@ -773,6 +778,7 @@ setEditCampus("");
 setEditContactNumber("");
 setEditEmployeeId("");
 setEditPosition("");
+setEditIsRegistrarHead(false);
     setEditMessage("");
     setEditSemester("");
 setEditYearGraduated("");
@@ -900,6 +906,7 @@ status: editStatus,
       employeeId: deleteField(),
       department: deleteField(),
       position: deleteField(),
+      isRegistrarHead: deleteField(),
 
       // Student and alumni information
       ...(isStudentAccount
@@ -927,6 +934,11 @@ status: editStatus,
             department: editDepartment.trim(),
             position: editPosition.trim(),
           }
+        : {}),
+
+      // Only Registrar accounts can be the Head of the Registrar
+      ...(editRole === "registrar" && editIsRegistrarHead
+        ? { isRegistrarHead: true }
         : {}),
     };
 
@@ -2085,6 +2097,27 @@ status: editStatus,
         }
       />
     </div>
+
+    {editRole === "registrar" && (
+      <div className="edit-account-field">
+        <label
+          style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}
+        >
+          <input
+            type="checkbox"
+            checked={editIsRegistrarHead}
+            onChange={(event) =>
+              setEditIsRegistrarHead(event.target.checked)
+            }
+            style={{ width: "auto" }}
+          />
+          Head of the Registrar
+        </label>
+        <small style={{ color: "#6b7f90" }}>
+          Can print and renew the queue QR poster.
+        </small>
+      </div>
+    )}
   </>
 )}
 

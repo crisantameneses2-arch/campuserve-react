@@ -20,6 +20,7 @@ const SOURCES = [
   "src/pages/student/ItemReservationTheme.css",
   "src/pages/student/ItemStocks.css",
   "src/pages/student/ClaimStubPage.css",
+  "src/pages/student/QueuePage.css",
   "src/pages/student/AccountSettings.css",
   "src/pages/student/ContactSupport.css",
   "src/pages/student/HelpCenter.css",

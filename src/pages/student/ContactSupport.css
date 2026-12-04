@@ -49,16 +49,11 @@
   font-size: calc(28px * var(--student-text-scale, 1));
 }
 
-.contact-support-content {
-  display: grid;
-  grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.5fr);
-  gap: 24px;
-  align-items: start;
-}
-
 .contact-support-info {
-  padding: 26px;
-  border-radius: 14px;
+  position: relative;
+  z-index: 0;
+  padding: 28px 30px 30px;
+  border-radius: 16px;
   background: #1e3a8a;
   color: white;
 }
@@ -69,7 +64,8 @@
 }
 
 .contact-support-info > p {
-  margin: 0 0 28px;
+  max-width: 460px;
+  margin: 0 0 6px;
   color: #dbeafe;
   font-size: calc(13px * var(--student-text-scale, 1));
   line-height: 1.7;
@@ -116,14 +112,14 @@
   box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
 }
 
-.contact-support-form-card h3 {
-  margin: 0 0 6px;
+.contact-support-form-head h3 {
+  margin: 0 0 4px;
   color: #1e293b;
   font-size: calc(19px * var(--student-text-scale, 1));
 }
 
 .contact-support-form-description {
-  margin: 0 0 22px;
+  margin: 0 0 14px;
   color: #64748b;
   font-size: calc(13px * var(--student-text-scale, 1));
 }
@@ -200,19 +196,78 @@
   line-height: 1.5;
 }
 
-@media (max-width: 800px) {
-  .contact-support-content {
-    grid-template-columns: 1fr;
+/* =========================================================
+   Layout
+   1. "We're here to help" band across the page. The support owl
+      stands inside it on the right: his box starts --cs-lift above
+      the band and ends at its bottom edge, so his head and raised
+      wing rise out of the top of the band.
+   2. "Send us a message" heading, then a narrower form card
+      centred underneath.
+========================================================= */
+.contact-support-hero {
+  --cs-lift: 96px;
+  --cs-owl-col: 38%;
+  position: relative;
+  max-width: 1040px;
+  margin: var(--cs-lift) auto 0;
+}
+
+/* keep the text out of the owl's column */
+.contact-support-hero .contact-support-info {
+  padding-right: calc(var(--cs-owl-col) + 24px);
+}
+
+.contact-support-owl {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--cs-lift) * -1);
+  /* runs a few px past the band and is clipped there, so the
+     owl's gentle bob never opens a gap at the bottom */
+  bottom: -6px;
+  right: 3%;
+  width: var(--cs-owl-col);
+  clip-path: inset(-40px -40px 6px -40px);
+  pointer-events: none;
+}
+
+.contact-support-owl .owlh {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  pointer-events: auto;
+}
+
+.contact-support-form-section {
+  max-width: 760px;
+  margin: 30px auto 0;
+}
+
+.contact-support-form-head {
+  padding: 0 4px;
+}
+
+@media (max-width: 900px) {
+  .contact-support-hero {
+    --cs-lift: 80px;
+    --cs-owl-col: 36%;
+  }
+
+  .contact-support-hero .contact-support-info {
+    padding-right: calc(var(--cs-owl-col) + 12px);
   }
 }
 
+/* Phone: the owl can't share the band's width with the steps, so he
+   peeks over its top-right corner beside the heading and fades out
+   into the band below his headset. */
 @media (max-width: 600px) {
   .contact-support-page {
     padding: 16px;
   }
 
-  .contact-support-header h2 {
-    font-size: calc(22px * var(--student-text-scale, 1));
+  .contact-support-hero {
+    --cs-lift: 64px;
   }
 
   .contact-support-form-card,
@@ -220,60 +275,42 @@
     padding: 20px;
   }
 
+  .contact-support-hero .contact-support-info {
+    padding-right: 20px;
+  }
+
+  .contact-support-info h3,
+  .contact-support-info > p {
+    padding-right: 118px;
+  }
+
+  .contact-support-owl {
+    bottom: auto;
+    right: 8px;
+    width: 116px;
+    height: calc(116px * 1.151);
+    clip-path: none;
+    -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent 98%);
+    mask-image: linear-gradient(to bottom, #000 70%, transparent 98%);
+  }
+
+  .contact-support-form-section {
+    margin-top: 24px;
+  }
+
   .contact-support-submit {
     width: 100%;
   }
 }
 
-/* =========================================================
-   Support owl behind the form card.
-   The card is his desk: the owl sits behind it (z-index 0),
-   so only his head, headset and raised wing show above it.
-   Visible part = owl width × 0.665 (see OwlHelper.css).
-========================================================= */
-.contact-support-desk {
-  --owlh-w: 168px;
-  position: relative;
-  min-width: 0;
-  padding-top: calc(var(--owlh-w) * 0.665);
-}
-
-.contact-support-owl {
-  position: absolute;
-  top: 0;
-  right: 34px;
-  z-index: 0;
-}
-
-.contact-support-desk > .contact-support-form-card {
-  position: relative;
-  z-index: 1;
-}
-
-/* line the blue panel up with the card, not with the owl's head */
-@media (min-width: 801px) {
-  .contact-support-info {
-    margin-top: calc(168px * 0.665);
-  }
-}
-
-@media (max-width: 800px) {
-  .contact-support-desk {
-    --owlh-w: 140px;
-    margin-top: 4px;
+@media (max-width: 380px) {
+  .contact-support-info h3,
+  .contact-support-info > p {
+    padding-right: 96px;
   }
 
   .contact-support-owl {
-    right: 22px;
-  }
-}
-
-@media (max-width: 600px) {
-  .contact-support-desk {
-    --owlh-w: 124px;
-  }
-
-  .contact-support-owl {
-    right: 14px;
+    width: 96px;
+    height: calc(96px * 1.151);
   }
 }

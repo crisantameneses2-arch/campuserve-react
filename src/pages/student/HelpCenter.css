@@ -324,48 +324,111 @@
   to { opacity: 1; transform: none; }
 }
 
+/* ground line + arrow only exist in the phone layout */
+.help-center-ground,
+.help-center-arrow {
+  display: none;
+}
+
+/* =========================================================
+   Phone layout: title on top, the owl standing in the middle
+   of the screen on a ground line, an arrow pointing down,
+   then the questions underneath.
+========================================================= */
 @media (max-width: 760px) {
   .help-center-page {
-    padding: 16px 12px;
+    padding: 18px 14px;
   }
 
   .help-center-hero {
-    --owlh-w: 84px;
-    padding: 0 calc(var(--owlh-w) + 14px) 14px 2px;
+    --owlh-w: 118px;
+    flex-direction: column;
+    align-items: stretch;
+    min-height: 0;
+    padding: 4px 4px 0;
+  }
+
+  .help-center-hero-text {
+    max-width: none;
   }
 
   .help-center-section .help-center-hero h2 {
-    font-size: calc(19px * var(--student-text-scale, 1));
+    font-size: calc(26px * var(--student-text-scale, 1));
+    line-height: 1.1;
   }
 
   .help-center-hero .help-center-subtitle {
-    font-size: calc(12.5px * var(--student-text-scale, 1));
+    font-size: calc(13.5px * var(--student-text-scale, 1));
   }
 
+  /* the whole owl, centred, no longer tucked behind a card */
   .help-center-owl {
-    right: 6px;
+    position: relative;
+    right: auto;
+    bottom: auto;
+    align-self: center;
+    height: auto;
+    margin-top: 22px;
+    overflow: visible;
+    animation: help-center-hero-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.25s both;
+  }
+
+  .help-center-ground {
+    display: block;
+    align-self: center;
+    width: min(78%, 300px);
+    height: 2px;
+    margin-top: -2px;
+    border-radius: 2px;
+    background: #d5e3ee;
+  }
+
+  .help-center-arrow {
+    display: grid;
+    place-items: center;
+    align-self: center;
+    margin: 18px 0 20px;
+    color: #557085;
+    animation: help-center-arrow-bob 1.8s ease-in-out infinite;
   }
 
   .help-center-faq-question {
-    gap: 10px;
-    padding: 14px 14px;
-    font-size: calc(14px * var(--student-text-scale, 1));
+    gap: 12px;
+    padding: 15px 14px;
+    font-size: calc(14.5px * var(--student-text-scale, 1));
   }
 
   .help-center-faq-number {
-    width: 28px;
-    height: 28px;
-    font-size: calc(11px * var(--student-text-scale, 1));
+    width: 34px;
+    height: 34px;
+    font-size: calc(12px * var(--student-text-scale, 1));
   }
 
   .help-center-faq-panel p {
-    padding: 0 16px 16px 52px;
+    padding: 0 16px 16px 60px;
     font-size: calc(13.5px * var(--student-text-scale, 1));
   }
 }
 
+@media (max-width: 380px) {
+  .help-center-hero {
+    --owlh-w: 100px;
+  }
+
+  .help-center-section .help-center-hero h2 {
+    font-size: calc(22px * var(--student-text-scale, 1));
+  }
+}
+
+@keyframes help-center-arrow-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(4px); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .help-center-hero-text,
+  .help-center-owl,
+  .help-center-arrow,
   .help-center-faq {
     animation: none;
   }

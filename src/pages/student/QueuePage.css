@@ -1,0 +1,519 @@
+/* =========================================================
+   SMART QUEUE — student queue page
+   Scoped under `.squ`; same blue theme as Claim & Release.
+   ========================================================= */
+
+.squ {
+  --squ-ink: #173f60;
+  --squ-blue: #2878a9;
+  --squ-blue-dark: #1e6896;
+  --squ-line: #dce8ef;
+  --squ-muted: #6f879b;
+  --squ-near: #b7791f;
+  --squ-now: #28633d;
+
+  color: var(--squ-ink);
+  font-family: var(--cs-font-body);
+  font-size: calc(13px * var(--student-text-scale, 1));
+  line-height: 1.5;
+  text-align: left;
+}
+
+.squ *,
+.squ *::before,
+.squ *::after {
+  box-sizing: border-box;
+}
+
+.squ h2,
+.squ p,
+.squ ol,
+.squ ul,
+.squ dl,
+.squ dd {
+  margin: 0;
+}
+
+.squ-label {
+  display: block;
+  font-size: calc(10px * var(--student-text-scale, 1));
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--squ-muted);
+}
+
+.squ-muted {
+  color: var(--squ-muted);
+}
+
+/* ---------- Banner ---------- */
+
+.squ-banner {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid #cfe3f0;
+  background: #eef6fb;
+  color: var(--squ-blue-dark);
+  font-weight: 700;
+}
+
+.squ-banner--ok {
+  border-color: #c7e6d0;
+  background: #e8f6ec;
+  color: var(--squ-now);
+}
+
+.squ-banner--error {
+  border-color: #f0cfcf;
+  background: #fcefef;
+  color: #9b2c2c;
+}
+
+/* ---------- Layout ---------- */
+
+.squ-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.squ-card {
+  padding: 22px;
+  border: 1px solid var(--squ-line);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 14px 34px rgba(22, 73, 109, 0.06);
+}
+
+/* ---------- Your number ---------- */
+
+.squ-ticket {
+  padding: 22px 18px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #2878a9, #1e5f8a);
+  color: #fff;
+  text-align: center;
+}
+
+.squ-ticket .squ-label {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.squ-ticket--near {
+  background: linear-gradient(160deg, #d6922b, #b7791f);
+}
+
+.squ-ticket--now {
+  background: linear-gradient(160deg, #34894f, #28633d);
+  animation: squ-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes squ-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(52, 137, 79, 0.45); }
+  50% { box-shadow: 0 0 0 10px rgba(52, 137, 79, 0); }
+}
+
+.squ-number {
+  display: block;
+  margin: 6px 0 10px;
+  font-family: var(--cs-font-mono);
+  font-size: calc(clamp(44px, 12vw, 64px) * var(--student-text-scale, 1));
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+
+.squ-turn {
+  display: grid;
+  gap: 2px;
+}
+
+.squ-turn strong {
+  font-size: calc(16px * var(--student-text-scale, 1));
+}
+
+.squ-turn span {
+  opacity: 0.9;
+}
+
+.squ-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.squ-stats div {
+  padding: 12px 8px;
+  border-radius: 14px;
+  background: #eef6fb;
+  text-align: center;
+}
+
+.squ-stats dt {
+  font-size: calc(10.5px * var(--student-text-scale, 1));
+  font-weight: 700;
+  color: var(--squ-muted);
+}
+
+.squ-stats dd {
+  margin-top: 2px;
+  font-family: var(--cs-font-mono);
+  font-size: calc(18px * var(--student-text-scale, 1));
+  font-weight: 800;
+  color: var(--squ-ink);
+}
+
+.squ-codes {
+  margin-top: 16px;
+}
+
+.squ-codes__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.squ-code {
+  padding: 8px 14px;
+  border: 1.5px dashed #a9cbe2;
+  border-radius: 12px;
+  background: #eef6fb;
+  color: #17496d;
+  font-family: var(--cs-font-mono);
+  font-size: calc(18px * var(--student-text-scale, 1));
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  user-select: all;
+}
+
+.squ-leave {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--squ-line);
+}
+
+.squ-leave__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---------- Buttons ---------- */
+
+.squ-btn {
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.squ-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.squ-btn--ghost {
+  border-color: #cfe0eb;
+  background: #fff;
+  color: var(--squ-blue-dark);
+}
+
+.squ-btn--ghost:hover:not(:disabled) {
+  background: #eef6fb;
+}
+
+.squ-btn--danger {
+  background: #b83232;
+  color: #fff;
+}
+
+/* ---------- Not in line ---------- */
+
+.squ-empty {
+  display: grid;
+  gap: 16px;
+}
+
+.squ-notice {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #fff6e6;
+  border: 1px solid #f1dcb5;
+}
+
+.squ-notice p {
+  margin-top: 2px;
+  color: #7a5a1e;
+}
+
+.squ-steps {
+  display: grid;
+  gap: 8px;
+  padding-left: 20px;
+}
+
+.squ-steps li::marker {
+  font-weight: 800;
+  color: var(--squ-blue);
+}
+
+.squ-today ul {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.squ-today li {
+  display: grid;
+  padding: 10px 14px;
+  border: 1px solid #d6e6f0;
+  border-radius: 12px;
+  background: #f7fbfe;
+}
+
+.squ-today small,
+.squ-today p {
+  color: var(--squ-muted);
+}
+
+.squ-today p {
+  margin-top: 6px;
+}
+
+.squ-empty .squ-btn {
+  justify-self: start;
+}
+
+/* ---------- Live line ---------- */
+
+.squ-line__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.squ-line__head h2 {
+  margin-top: 2px;
+  font-size: calc(16px * var(--student-text-scale, 1));
+  font-weight: 800;
+}
+
+.squ-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: #e2f3e7;
+  color: var(--squ-now);
+  font-size: calc(11px * var(--student-text-scale, 1));
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.squ-chip i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.squ-chip--break,
+.squ-chip--lunch,
+.squ-chip--busy {
+  background: #fff1d9;
+  color: #8a5a12;
+}
+
+.squ-chip--closed {
+  background: #fbe5e5;
+  color: #9b2c2c;
+}
+
+.squ-serving {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 16px;
+  background: #eef6fb;
+  text-align: center;
+}
+
+.squ-serving strong {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--cs-font-mono);
+  font-size: calc(36px * var(--student-text-scale, 1));
+  font-weight: 800;
+  color: var(--squ-blue-dark);
+  line-height: 1.1;
+}
+
+.squ-waiting {
+  margin-top: 16px;
+}
+
+.squ-waiting .squ-muted {
+  margin-top: 6px;
+}
+
+.squ-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.squ-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid #d6e6f0;
+  border-radius: 10px;
+  background: #f7fbfe;
+  font-family: var(--cs-font-mono);
+  font-weight: 800;
+}
+
+.squ-num.is-first {
+  border-color: #a9cbe2;
+}
+
+.squ-num.is-mine {
+  border-color: var(--squ-blue);
+  background: var(--squ-blue);
+  color: #fff;
+}
+
+.squ-num small {
+  font-family: var(--cs-font-body);
+  font-size: calc(10px * var(--student-text-scale, 1));
+  opacity: 0.9;
+}
+
+.squ-num--more {
+  color: var(--squ-muted);
+}
+
+.squ .squ-foot {
+  margin-top: 16px;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
+  color: var(--squ-muted);
+}
+
+/* ---------- Phones ---------- */
+
+@media (max-width: 860px) {
+  .squ-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 420px) {
+  .squ-card {
+    padding: 16px;
+  }
+
+  .squ-stats dd {
+    font-size: calc(15px * var(--student-text-scale, 1));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .squ-ticket--now {
+    animation: none;
+  }
+}
+
+/* ---------- In-app QR scanner ---------- */
+
+.squ-btn--primary {
+  background: var(--squ-blue);
+  color: #fff;
+}
+
+.squ-btn--primary:hover:not(:disabled) {
+  background: var(--squ-blue-dark);
+}
+
+.squ .squ-scan-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  justify-self: stretch;
+  min-height: 48px;
+  font-size: calc(14px * var(--student-text-scale, 1));
+}
+
+.squ-scan-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.squ-scanner {
+  display: grid;
+  gap: 12px;
+}
+
+.squ-scanner__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.squ-scanner__view {
+  position: relative;
+  min-height: 260px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #0f2233;
+}
+
+/* html5-qrcode puts a <video> inside the reader. */
+.squ-scanner__view video {
+  display: block;
+  width: 100% !important;
+  height: auto !important;
+}
+
+.squ-scanner__overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #dbe8f2;
+  font-weight: 700;
+}
+
+.squ .squ-scanner__hint {
+  color: var(--squ-muted);
+  text-align: center;
+}
+
+.squ .squ-scanner__error {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fcefef;
+  color: #9b2c2c;
+  font-weight: 700;
+}

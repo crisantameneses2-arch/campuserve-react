@@ -223,6 +223,9 @@ export default function MessagesPanel(props: MessagesPanelProps) {
   /* ---------------- messages of the open thread ---------------- */
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  // Which conversation `messages` belongs to (it lags behind for a moment
+  // after switching threads, until the new thread's messages arrive).
+  const [messagesFor, setMessagesFor] = useState<string | null>(null);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const selectedConversationId = selected?.conversationId ?? null;
 
@@ -238,6 +241,7 @@ export default function MessagesPanel(props: MessagesPanelProps) {
       selectedConversationId,
       (rows) => {
         setMessages(rows);
+        setMessagesFor(selectedConversationId);
         setMessagesLoading(false);
       },
       (error) => {
@@ -256,11 +260,41 @@ export default function MessagesPanel(props: MessagesPanelProps) {
     }
   }, [selectedConversationId, selectedUnread, side]);
 
-  // Keep the newest message in view.
+  /* Messenger-style arrivals: only messages that come in (or are sent)
+     while a thread is open pop in. Opening a thread shows its history
+     as it is, without animating every old message. */
+  const seenRef = useRef<{ conversation: string | null; ids: Set<string>; fresh: Set<string> }>({
+    conversation: null,
+    ids: new Set(),
+    fresh: new Set(),
+  });
+  const seen = seenRef.current;
+
+  if (messagesFor && seen.conversation !== messagesFor) {
+    seen.conversation = messagesFor;
+    seen.ids = new Set(messages.map((message) => message.id));
+    seen.fresh = new Set();
+  } else if (messagesFor) {
+    for (const message of messages) {
+      if (!seen.ids.has(message.id)) {
+        seen.ids.add(message.id);
+        seen.fresh.add(message.id);
+      }
+    }
+  }
+
+  // Keep the newest message in view: jump when a thread opens, glide
+  // when a new message arrives in the open thread.
   const threadEndRef = useRef<HTMLDivElement>(null);
+  const scrolledFor = useRef<string | null>(null);
 
   useEffect(() => {
-    threadEndRef.current?.scrollIntoView({ block: "end" });
+    const sameThread = scrolledFor.current === selectedConversationId;
+    scrolledFor.current = selectedConversationId;
+    threadEndRef.current?.scrollIntoView({
+      block: "end",
+      behavior: sameThread ? "smooth" : "auto",
+    });
   }, [messages.length, selectedConversationId]);
 
   /* ---------------- composer ---------------- */
@@ -695,6 +729,7 @@ export default function MessagesPanel(props: MessagesPanelProps) {
               ) : (
                 messages.map((message, index) => {
                   const mine = message.senderRole === side;
+                  const fresh = seen.fresh.has(message.id);
                   const previous = messages[index - 1];
                   const showDay =
                     !previous ||
@@ -708,7 +743,7 @@ export default function MessagesPanel(props: MessagesPanelProps) {
                         </div>
                       )}
 
-                      <div className={`msx-msg ${mine ? "is-mine" : ""}`}>
+                      <div className={`msx-msg${mine ? " is-mine" : ""}${fresh ? " is-new" : ""}`}>
                         {!mine && (
                           <span className="msx-msg__name">
                             {message.senderName}
@@ -807,12 +842,14 @@ export default function MessagesPanel(props: MessagesPanelProps) {
 
                 <button
                   type="submit"
-                  className="msx-btn msx-btn--primary msx-send"
+                  className={`msx-send${sending ? " is-sending" : ""}`}
                   disabled={
                     sending || preparingImage || (!text.trim() && !pendingImage)
                   }
+                  aria-label={sending ? t("Sending…") : t("Send")}
+                  title={t("Send")}
                 >
-                  {sending ? t("Sending…") : t("Send")}
+                  <SendIcon />
                 </button>
               </div>
 
@@ -900,6 +937,18 @@ function ChatPhoto({
     >
       {src ? <img src={src} alt={t("Shared photo")} loading="lazy" /> : <span className="msx-photo__loading" />}
     </button>
+  );
+}
+
+function SendIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+      <path
+        d="M4.4 4.6 20.2 11a1.1 1.1 0 0 1 0 2L4.4 19.4a1 1 0 0 1-1.4-1.2L5.6 12 3 5.8a1 1 0 0 1 1.4-1.2z"
+        fill="currentColor"
+      />
+      <path d="M5.6 12h7" stroke="var(--msx-send-cut, #fff)" strokeWidth="1.8" strokeLinecap="round" opacity="0.9" />
+    </svg>
   );
 }
 

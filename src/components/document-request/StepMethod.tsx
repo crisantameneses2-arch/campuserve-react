@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import {
   KeyboardEvent,
@@ -9,6 +10,7 @@ import {
   type GroupStudent,
 } from "../../services/groupRequests";
 import { MAX_GROUP_INVITES } from "../../services/documentRequests";
+import { useIconPaint } from "./iconPaint";
 
 /* =========================================================
    TYPES
@@ -474,11 +476,7 @@ export default function StepMethod({
           onClick={() => selectMethod("OWN")}
         >
           <span className="rwx-choice__art" aria-hidden="true">
-            <svg viewBox="0 0 64 64" fill="none">
-              <circle cx="32" cy="19" r="9" stroke="currentColor" strokeWidth="2.5" />
-              <path d="M13 52c1.8-11 8.2-17 19-17s17.2 6 19 17H13Z" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" />
-              <path d="M25 44h14" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-            </svg>
+            <SoloIcon />
           </span>
 
           <span className="rwx-choice__copy">
@@ -496,12 +494,7 @@ export default function StepMethod({
           onClick={() => selectMethod("WITH_OTHERS")}
         >
           <span className="rwx-choice__art" aria-hidden="true">
-            <svg viewBox="0 0 64 64" fill="none">
-              <circle cx="24" cy="21" r="8" stroke="currentColor" strokeWidth="2.5" />
-              <circle cx="43" cy="24" r="7" stroke="currentColor" strokeWidth="2.5" />
-              <path d="M7 52c1.5-10 7-15 17-15s15.5 5 17 15H7Z" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" />
-              <path d="M39 39c9-1 15 4 17 13H43" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <GroupIcon />
           </span>
 
           <span className="rwx-choice__copy">
@@ -700,20 +693,110 @@ export default function StepMethod({
   );
 }
 
-function PersonIcon() {
+/*
+ * Icons in the dashboard's layered style: a front shape, a lighter shape
+ * behind it and small white details, painted with blue gradients.
+ */
+/*
+ * Request-method icons, glass style: bold gradient figures sit behind a
+ * frosted-glass request card. Where the card covers a figure, that part
+ * is drawn again blurred and clipped to the card, so it reads like real
+ * frosted glass.
+ */
+type Paint = ReturnType<typeof useIconPaint>;
+
+/* the glass card both icons share: a frosted pane with a light rim and
+   two gradient text lines */
+const CARD = "M10 23h15a5 5 0 0 1 5 5v11a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5V28a5 5 0 0 1 5-5z";
+
+function GlassCard({ paint, behind }: { paint: Paint; behind: ReactNode }) {
+  const clip = `rwx-glass-clip-${paint.uid}`;
+  const blur = `rwx-glass-blur-${paint.uid}`;
+  const rim = `rwx-glass-rim-${paint.uid}`;
   return (
-    <svg
-      viewBox="0 0 24 24"
-      width="18"
-      height="18"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="12" cy="8" r="3.4" />
-      <path d="M5 20v-1.3a7 7 0 0 1 14 0V20H5Z" />
+    <g>
+      <defs>
+        <clipPath id={clip}>
+          <path d={CARD} />
+        </clipPath>
+        <filter id={blur} x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="2.4" />
+        </filter>
+        <linearGradient id={rim} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.95" />
+          <stop offset="1" stopColor="#fff" stopOpacity="0.35" />
+        </linearGradient>
+      </defs>
+
+      {/* what is behind the glass, softened */}
+      <g clipPath={`url(#${clip})`}>
+        <g filter={`url(#${blur})`}>{behind}</g>
+      </g>
+
+      {/* the pane itself */}
+      <path d={CARD} fill="#fff" fillOpacity={0.5} />
+      <path d={CARD} fill="none" stroke={`url(#${rim})`} strokeWidth={1.2} />
+
+      {/* text lines on the card */}
+      <rect x="10" y="30" width="15" height="3" rx="1.5" fill={paint.front} />
+      <rect x="10" y="36" width="9" height="3" rx="1.5" fill={paint.front} opacity={0.55} />
+    </g>
+  );
+}
+
+/* Solo request: one person, with their request card in front. */
+function SoloIcon() {
+  const paint = useIconPaint();
+  const person = (
+    <g fill={paint.front}>
+      <circle cx="29" cy="12.5" r="7.5" />
+      <path d="M29 22.5c7.7 0 14 5.6 14 13.2V40a4 4 0 0 1-4 4H19a4 4 0 0 1-4-4v-4.3c0-7.6 6.3-13.2 14-13.2z" />
+    </g>
+  );
+  return (
+    <svg viewBox="0 0 48 48" fill="none">
+      {paint.defs}
+      {person}
+      <GlassCard paint={paint} behind={person} />
+    </svg>
+  );
+}
+
+/* Group request: two people, one behind the other, with the shared
+   request card in front. */
+function GroupIcon() {
+  const paint = useIconPaint();
+  const people = (
+    <g>
+      <g fill={paint.mid}>
+        <circle cx="16" cy="11" r="5.6" />
+        <path d="M16 18.6c5.8 0 10.4 4.2 10.4 9.8v2.4a3 3 0 0 1-3 3H8.6a3 3 0 0 1-3-3v-2.4c0-5.6 4.6-9.8 10.4-9.8z" />
+      </g>
+      <g fill={paint.front}>
+        <circle cx="32" cy="13" r="7" />
+        <path d="M32 22.4c7.2 0 13 5.3 13 12.4V40a4 4 0 0 1-4 4H23a4 4 0 0 1-4-4v-5.2c0-7.1 5.8-12.4 13-12.4z" />
+      </g>
+    </g>
+  );
+  return (
+    <svg viewBox="0 0 48 48" fill="none">
+      {paint.defs}
+      {people}
+      <GlassCard paint={paint} behind={people} />
+    </svg>
+  );
+}
+
+function PersonIcon() {
+  const paint = useIconPaint();
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill={paint.front}>
+      {paint.defs}
+      <path
+        fill={paint.back}
+        d="M12 12.5a7.8 7.8 0 0 1 7.8 7.8v.2a1.5 1.5 0 0 1-1.5 1.5H5.7a1.5 1.5 0 0 1-1.5-1.5v-.2a7.8 7.8 0 0 1 7.8-7.8z"
+      />
+      <circle cx="12" cy="8.2" r="4.6" />
     </svg>
   );
 }

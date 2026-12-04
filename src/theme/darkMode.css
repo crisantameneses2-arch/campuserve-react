@@ -216,3 +216,12 @@ html.cs-dark .sdx .sdx-track--compact .sdx-track-preview {
   box-shadow: none;
   color: #c0d0de;
 }
+
+/* Smart queue: keep "almost" amber and "your turn" green in dark mode. */
+html.cs-dark .squ .squ-ticket--near {
+  background: linear-gradient(160deg, #a8741f, #8a5f19);
+}
+
+html.cs-dark .squ .squ-ticket--now {
+  background: linear-gradient(160deg, #2f7a47, #245c36);
+}
