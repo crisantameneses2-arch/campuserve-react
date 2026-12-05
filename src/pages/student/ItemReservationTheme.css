@@ -547,8 +547,7 @@
   margin-top: 8px;
   font-size: calc(19px * var(--student-text-scale, 1));
   font-weight: 850;
-  color: #fff;
-  text-shadow: 0 1px 2px rgba(10, 40, 30, 0.25);
+  color: #081f3d;
   white-space: nowrap;
 }
 
@@ -586,7 +585,7 @@
 .irx .irx-price {
   font-size: calc(15px * var(--student-text-scale, 1));
   font-weight: 850;
-  color: var(--irx-leaf);
+  color: #081f3d;
   white-space: nowrap;
 }
 
@@ -636,6 +635,11 @@
 .irx .irx-tone--sand {
   --irx-tone: #ede5c4;
   --irx-tone-deep: #a8862a;
+}
+
+.irx .irx-tone--lace {
+  --irx-tone: #fff2a8;
+  --irx-tone-deep: #d9b928;
 }
 
 /* ---------- Item detail ---------- */
@@ -938,6 +942,18 @@
 
 .irx .irx-btn--primary:hover:not(:disabled) {
   background: var(--irx-green);
+  transform: translateY(-1px);
+}
+
+.irx .irx-btn--cart {
+  border: 1.5px solid #e1e9e2;
+  background: #fff;
+  color: var(--irx-forest);
+  box-shadow: 0 8px 18px rgba(36, 63, 36, 0.06);
+}
+
+.irx .irx-btn--cart:hover:not(:disabled) {
+  border-color: var(--irx-leaf);
   transform: translateY(-1px);
 }
 

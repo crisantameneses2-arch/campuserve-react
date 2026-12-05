@@ -40,7 +40,21 @@ type Props = {
   checkInKey: string;
   /** Called once the check-in from the QR code has been handled. */
   onCheckInHandled: () => void;
-  onOpenClaimStub: () => void;
+  /** Optional: shows a "View my claim stub" link when given. */
+  onOpenClaimStub?: () => void;
+  /**
+   * Compact: only the student's own number or the Scan QR code button, with
+   * no live line. Used at the top of a document's claim stub.
+   */
+  compact?: boolean;
+  /**
+   * Track only: the student's number and the live line, nothing to change.
+   * Getting a number (Scan QR code) and leaving the line happen on the
+   * document's claim stub in Claim & Release.
+   */
+  trackOnly?: boolean;
+  /** In compact mode, the document whose stub is open (for its schedule hint). */
+  requestId?: string;
 };
 
 const OFFICE: QueueOffice = "REGISTRAR";
@@ -55,6 +69,9 @@ export default function QueuePage({
   checkInKey,
   onCheckInHandled,
   onOpenClaimStub,
+  compact = false,
+  trackOnly = false,
+  requestId,
 }: Props) {
   const { t } = useStudentTranslation();
   const queue = useQueue(OFFICE, studentId);
@@ -284,7 +301,7 @@ export default function QueuePage({
   const turn = turnMessage();
 
   return (
-    <section className="squ" aria-label={t("Queue")}>
+    <section className={`squ${compact ? " squ--compact" : ""}`} aria-label={t("Queue")}>
       {banner && (
         <div className={`squ-banner squ-banner--${banner.tone}`} role="status">
           {banner.text}
@@ -297,10 +314,10 @@ export default function QueuePage({
         </div>
       )}
 
-      <div className="squ-grid">
+      <div className={compact ? "squ-compact" : "squ-grid"}>
         {/* ===== Your number ===== */}
 
-        <div className="squ-card squ-mine">
+        <div className={compact ? "squ-mine" : "squ-card squ-mine"}>
           {queue.loading ? (
             <p className="squ-muted">{t("Loading the line…")}</p>
           ) : inLine && ticket ? (
@@ -337,6 +354,7 @@ export default function QueuePage({
                 </div>
               </dl>
 
+              {!compact && (
               <div className="squ-codes">
                 <span className="squ-label">
                   {t(ticket.claim_codes.length === 1 ? "CLAIM CODE" : "CLAIM CODES")}
@@ -350,8 +368,9 @@ export default function QueuePage({
                   {t("Show your claim code and your valid student ID at the window.")}
                 </p>
               </div>
+              )}
 
-              {ticket.status === "WAITING" && (
+              {ticket.status === "WAITING" && !trackOnly && (
                 <div className="squ-leave">
                   {confirmLeave ? (
                     <>
@@ -387,6 +406,11 @@ export default function QueuePage({
                 </div>
               )}
             </>
+          ) : trackOnly ? (
+            <NotTracking
+              ticketStatus={ticket?.status ?? null}
+              onOpenClaimStub={onOpenClaimStub}
+            />
           ) : (
             scanning ? (
               <QueueScanner onScan={handleScanned} onClose={() => setScanning(false)} />
@@ -405,6 +429,11 @@ export default function QueuePage({
                 }))}
                 firstBlocker={ready.length > 0 ? checkInBlocker(ready[0]) : null}
                 onOpenClaimStub={onOpenClaimStub}
+                compact={compact}
+                selectedBlocker={(() => {
+                  const row = requests.find((r) => String(r.request_id) === requestId);
+                  return row ? checkInBlocker(row) : null;
+                })()}
               />
             )
           )}
@@ -412,6 +441,7 @@ export default function QueuePage({
 
         {/* ===== The live line ===== */}
 
+        {!compact && (
         <div className="squ-card squ-line">
           <div className="squ-line__head">
             <div>
@@ -464,8 +494,52 @@ export default function QueuePage({
             {t("Only queue numbers are shown here, never names. The line updates live.")}
           </p>
         </div>
+        )}
       </div>
     </section>
+  );
+}
+
+/* ---------- track-only page: the student has no place in line ---------- */
+
+function NotTracking({
+  ticketStatus,
+  onOpenClaimStub,
+}: {
+  ticketStatus: string | null;
+  onOpenClaimStub?: () => void;
+}) {
+  const { t } = useStudentTranslation();
+
+  const notice =
+    ticketStatus === "DONE"
+      ? { title: t("All done for today"), text: t("You've claimed your documents. Thank you!") }
+      : ticketStatus === "SKIPPED"
+        ? { title: t("Your number was skipped"), text: t("You weren't at the window when called. Scan the QR code at the office again to get a new number.") }
+        : ticketStatus === "LEFT"
+          ? { title: t("You left the line"), text: t("Scan the QR code at the office again if you want a new number.") }
+          : null;
+
+  return (
+    <div className="squ-empty">
+      {notice && (
+        <div className="squ-notice">
+          <strong>{notice.title}</strong>
+          <p>{notice.text}</p>
+        </div>
+      )}
+
+      <span className="squ-label">{t("YOUR QUEUE NUMBER")}</span>
+      <p className="squ-muted">
+        {t("You're not in line. To get a number, open a ready document in Claim & Release and tap Scan QR code at the Registrar's Office.")}
+      </p>
+
+      {onOpenClaimStub && (
+        <button type="button" className="squ-btn squ-btn--ghost" onClick={onOpenClaimStub}>
+          {t("Go to Claim & Release")}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -479,6 +553,8 @@ function NotInLine({
   claimable,
   firstBlocker,
   onOpenClaimStub,
+  compact,
+  selectedBlocker,
 }: {
   onStartScan: () => void;
   checkingIn: boolean;
@@ -486,14 +562,17 @@ function NotInLine({
   readyCount: number;
   claimable: { id: string; name: string }[];
   firstBlocker: string | null;
-  onOpenClaimStub: () => void;
+  onOpenClaimStub?: () => void;
+  compact: boolean;
+  selectedBlocker: string | null;
 }) {
   const { t } = useStudentTranslation();
 
   let notice: { title: string; text: string } | null = null;
 
   if (ticketStatus === "DONE") {
-    notice = {
+    // Documents that became ready after the earlier visit get a new number.
+    if (claimable.length === 0) notice = {
       title: t("All done for today"),
       text: t("You've claimed your documents. Thank you!"),
     };
@@ -530,6 +609,15 @@ function NotInLine({
         {checkingIn ? t("Checking you in…") : t("Scan QR code")}
       </button>
 
+      {compact ? (
+        <p className="squ-muted squ-compact__hint">
+          {selectedBlocker
+            ? t(selectedBlocker)
+            : t("At the Registrar's Office, scan the QR code posted there to get a queue number.")}
+        </p>
+      ) : (
+      <>
+
       <span className="squ-label">{t("HOW TO GET A NUMBER")}</span>
       <ol className="squ-steps">
         <li>{t("Go to the Registrar's Office on your claiming date and period.")}</li>
@@ -557,10 +645,12 @@ function NotInLine({
         )}
       </div>
 
-      {readyCount > 0 && (
+      {readyCount > 0 && onOpenClaimStub && (
         <button type="button" className="squ-btn squ-btn--ghost" onClick={onOpenClaimStub}>
           {t("View my claim stub")}
         </button>
+      )}
+      </>
       )}
     </div>
   );

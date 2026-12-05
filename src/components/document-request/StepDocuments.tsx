@@ -2,6 +2,7 @@ import { useStudentTranslation } from "../../dashboards/StudentDashboard/student
 import { DOCUMENTS } from "../../constants/documents";
 import { formatPeso } from "./formatPeso";
 import { useIconPaint } from "./iconPaint";
+import CheckMark from "../CheckMark";
 
 export interface SelectedDocument {
   id: string;
@@ -14,6 +15,7 @@ export interface SelectedDocument {
 
 interface StepDocumentsProps {
   selectedDocuments: SelectedDocument[];
+  copiesPerMember: boolean;
   onToggleDocument: (documentId: string) => void;
   onQuantityChange: (
     documentId: string,
@@ -27,6 +29,7 @@ interface StepDocumentsProps {
 
 export default function StepDocuments({
   selectedDocuments,
+  copiesPerMember,
   onToggleDocument,
   onQuantityChange,
   onCustomNameChange,
@@ -43,7 +46,9 @@ export default function StepDocuments({
           <h2>{t("What documents do you need?")}</h2>
 
           <p>
-            {t("Select one or more documents. Each document can have 1 to 5 copies.")}
+            {t(copiesPerMember
+              ? "Select one or more documents. Choose 1 to 5 copies of each document per group member."
+              : "Select one or more documents. Each document can have 1 to 5 copies.")}
           </p>
         </div>
 
@@ -93,7 +98,7 @@ export default function StepDocuments({
                 </span>
 
                 <span className="rwx-doc__check" aria-hidden="true">
-                  ✓
+                  <CheckMark size="14px" />
                 </span>
               </label>
 
@@ -125,12 +130,12 @@ export default function StepDocuments({
                   )}
 
                   <div className="rwx-qty-row">
-                    <span className="rwx-qty-label">{t("Copies")}</span>
+                    <span className="rwx-qty-label">{t(copiesPerMember ? "Copies per member" : "Copies")}</span>
 
                     <div
                       className="rwx-qty"
                       role="group"
-                      aria-label={t("Copies of {document}", { document: t(document.name) })}
+                      aria-label={t(copiesPerMember ? "Copies of {document} per member" : "Copies of {document}", { document: t(document.name) })}
                     >
                       <button
                         type="button"
@@ -173,7 +178,9 @@ export default function StepDocuments({
 
                     <span className="rwx-qty-subtotal">
                       {selected.subtotal !== null
-                        ? formatPeso(selected.subtotal)
+                        ? copiesPerMember
+                          ? t("{amount} per member", { amount: formatPeso(selected.subtotal) })
+                          : formatPeso(selected.subtotal)
                         : t("Price set by registrar")}
                     </span>
                   </div>
@@ -188,17 +195,13 @@ export default function StepDocuments({
 }
 
 /*
- * Document icons in the dashboard's layered style: a front shape, a lighter
- * shape behind it and white details, painted with blue gradients.
+ * Document icons: flat shapes in the dashboard's style, each filled with a
+ * soft diagonal gradient in blue, green and yellow. Every document gets
+ * its own symbol (scroll, stamp, magnifier, ribbon...) rather than a
+ * shared badge.
  */
 function DocumentIcon({ id }: { id: string }) {
-  const paint = useIconPaint();
-  const common = {
-    viewBox: "0 0 24 24",
-    fill: paint.front,
-    stroke: "none",
-  };
-  const soft = { fill: paint.back };
+  const p = useIconPaint();
   const white = {
     fill: "none",
     stroke: "#fff",
@@ -207,80 +210,129 @@ function DocumentIcon({ id }: { id: string }) {
     strokeLinejoin: "round" as const,
   };
 
-  switch (id) {
-    case "diploma":
-      return (
-        <svg {...common}>
-          {paint.defs}
-          <rect {...soft} x="2" y="4" width="20" height="13" rx="2.6" />
-          <rect x="2" y="4" width="14" height="13" rx="2.6" />
-          <path {...white} d="M5.5 8.5h7M5.5 12h4.5" />
-          <circle cx="17.5" cy="15.5" r="3.6" />
-          <path d="m15.6 18.4-.8 3.6 2.7-1.4 2.7 1.4-.8-3.6z" />
-          <circle cx="17.5" cy="15.5" r="1.3" fill="#fff" />
-        </svg>
-      );
+  const art = (() => {
+    switch (id) {
+      /* Transcript: a page of lines with a bookmark ribbon */
+      case "tor":
+        return (
+          <>
+            <rect x="7.5" y="2" width="13" height="17" rx="2.4" fill={p.greenSoft} />
+            <rect x="3.5" y="5" width="13" height="17" rx="2.4" fill={p.blue} />
+            <path {...white} d="M6.8 11.5h6.4M6.8 15h6.4M6.8 18.5h3.8" />
+            <path d="M11.5 5h3.4v5.2l-1.7-1.3-1.7 1.3z" fill={p.yellow} />
+          </>
+        );
 
-    case "transfer":
-      return (
-        <svg {...common}>
-          {paint.defs}
-          <rect {...soft} x="8" y="2" width="13" height="16.5" rx="2.6" />
-          <rect x="3" y="5.5" width="13" height="16.5" rx="2.6" />
-          <path {...white} d="M6.5 13.8h6m-2.2-2.4 2.4 2.4-2.4 2.4" />
-        </svg>
-      );
+      /* Diploma, 2nd copy: a graduation cap over two stacked certificates */
+      case "diploma":
+        return (
+          <>
+            <rect x="6" y="6" width="16" height="11.5" rx="2.2" fill={p.blueSoft} />
+            <rect x="2" y="9.5" width="16" height="11.5" rx="2.2" fill={p.blue} />
+            <path {...white} d="M5.5 15h9M5.5 18h5.5" />
+            <path d="M12 2.2 21 6l-9 3.8L3 6z" fill={p.green} />
+            <path d="M7 8v2.2c0 1.1 2.2 2 5 2s5-.9 5-2V8l-5 2.1z" fill={p.green} />
+            <path d="M19.5 6.6v4" stroke="#e6a43c" strokeWidth={1.2} strokeLinecap="round" />
+            <circle cx="19.5" cy="11.4" r="1.3" fill={p.yellow} />
+          </>
+        );
 
-    case "cav":
-    case "authentication":
-      return (
-        <svg {...common}>
-          {paint.defs}
-          <circle {...soft} cx="17" cy="7" r="5" />
-          <path d="M11 2.6a1 1 0 0 1 .8 0l7 2.9a1 1 0 0 1 .6.9v5.2c0 5.2-3.4 8.6-7.8 10.7a1.1 1.1 0 0 1-1 0C6.2 20.2 2.8 16.8 2.8 11.6V6.4a1 1 0 0 1 .6-.9z" />
-          <path {...white} strokeWidth={1.9} d="m7.6 12 2.4 2.4 4.6-4.8" />
-        </svg>
-      );
+      /* Transfer of credential: the record folded into a paper plane,
+         flying off to the new school along a dotted trail */
+      case "transfer":
+        return (
+          <>
+            <path
+              d="M2.6 21.4c1-3.4 3.2-5.2 6.4-5.6"
+              stroke="#e6a43c"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeDasharray="0.1 3"
+              fill="none"
+            />
+            <path d="M22 2.5 2.5 10.2l8.3 2.9z" fill={p.blue} />
+            <path d="M22 2.5 10.8 13.1l3 8.4z" fill={p.green} />
+            <path d="m10.8 13.1-.1 6 3.1-3.5z" fill={p.yellow} />
+            <path {...white} strokeWidth={1.3} d="m8 10.3 6.6-3.1M10.6 11l3.2-1.5" />
+          </>
+        );
 
-    case "certified_true_copy":
-      return (
-        <svg {...common}>
-          {paint.defs}
-          <rect {...soft} x="3" y="2" width="13" height="16.5" rx="2.6" />
-          <rect x="8" y="5.5" width="13" height="16.5" rx="2.6" />
-          <path {...white} strokeWidth={1.9} d="m11.3 14 2.2 2.2 4.2-4.4" />
-        </svg>
-      );
+      /* CAV: a page under a magnifying glass */
+      case "cav":
+        return (
+          <>
+            <rect x="3" y="2.5" width="12.5" height="16" rx="2.4" fill={p.blue} />
+            <path {...white} d="M6.3 7h6M6.3 10.5h3.6" />
+            <path d="m17.6 17.6 3.4 3.4" stroke="#2f9c7c" strokeWidth={2.6} strokeLinecap="round" />
+            <circle cx="14.5" cy="14.5" r="4.6" fill={p.green} />
+            <circle cx="14.5" cy="14.5" r="2.8" fill={p.yellowSoft} />
+          </>
+        );
 
-    case "report_rating":
-      return (
-        <svg {...common}>
-          {paint.defs}
-          <rect {...soft} x="2.5" y="2.5" width="19" height="19" rx="4.5" />
-          <rect x="6" y="12" width="3" height="6.5" rx="1.5" />
-          <rect x="10.5" y="7" width="3" height="11.5" rx="1.5" />
-          <rect x="15" y="10" width="3" height="8.5" rx="1.5" />
-        </svg>
-      );
+      /* Authentication: an official rubber stamp */
+      case "authentication":
+        return (
+          <>
+            <circle cx="12" cy="5.5" r="3.5" fill={p.yellow} />
+            <path d="M10.3 8h3.4l.8 5h-5z" fill={p.yellow} />
+            <rect x="4" y="12.5" width="16" height="4.5" rx="1.6" fill={p.blue} />
+            <rect x="3.5" y="19" width="17" height="2.5" rx="1.25" fill={p.green} />
+          </>
+        );
 
-    case "others":
-      return (
-        <svg {...common}>
-          {paint.defs}
-          <rect {...soft} x="9" y="2" width="13" height="13" rx="3.4" />
-          <circle cx="10" cy="14" r="8" />
-          <path {...white} strokeWidth={2} d="M10 10.5v7M6.5 14h7" />
-        </svg>
-      );
+      /* Certified true copy: two copies, one carrying a ribbon seal */
+      case "certified_true_copy":
+        return (
+          <>
+            <rect x="3" y="2" width="12" height="15.5" rx="2.4" fill={p.blueSoft} />
+            <rect x="7.5" y="5.5" width="12" height="15.5" rx="2.4" fill={p.blue} />
+            <path {...white} d="M10.5 10h6M10.5 13.5h3.5" />
+            <path d="m14.3 18.6-.8 3.9 2.5-1.3 2.5 1.3-.8-3.9z" fill={p.green} />
+            <circle cx="16" cy="17.3" r="3" fill={p.yellow} />
+          </>
+        );
 
-    default:
-      return (
-        <svg {...common}>
-          {paint.defs}
-          <rect {...soft} x="8" y="2" width="13" height="16.5" rx="2.6" />
-          <rect x="3" y="5.5" width="13" height="16.5" rx="2.6" />
-          <path {...white} d="M6.5 11h6M6.5 14.5h6M6.5 18h3.5" />
-        </svg>
-      );
-  }
+      /* Report of rating: a small bar chart */
+      case "report_rating":
+        return (
+          <>
+            <rect x="2.5" y="2.5" width="19" height="19" rx="4.5" fill={p.blueSoft} />
+            <rect x="6" y="12" width="3" height="6.5" rx="1.5" fill={p.yellow} />
+            <rect x="10.5" y="7" width="3" height="11.5" rx="1.5" fill={p.blue} />
+            <rect x="15" y="10" width="3" height="8.5" rx="1.5" fill={p.green} />
+          </>
+        );
+
+      /* Others: a blank page being filled in with a pencil */
+      case "others":
+        return (
+          <>
+            <rect x="3" y="2.5" width="13" height="17" rx="2.4" fill={p.blue} />
+            <path {...white} d="M6.3 7h6.4M6.3 10.5h4.5" />
+            <path d="M6.3 14h3" stroke="#fff" strokeOpacity={0.55} strokeWidth={1.7} strokeLinecap="round" strokeDasharray="0.1 2.4" />
+            <g transform="rotate(45 16 15)">
+              <rect x="14.4" y="7" width="3.2" height="11" rx="0.6" fill={p.yellow} />
+              <rect x="14.4" y="5.4" width="3.2" height="2.6" rx="1" fill={p.green} />
+              <path d="M14.4 18h3.2L16 21.4z" fill={p.yellowSoft} />
+            </g>
+          </>
+        );
+
+      default:
+        return (
+          <>
+            <rect x="7.5" y="2" width="13" height="17" rx="2.4" fill={p.greenSoft} />
+            <rect x="3.5" y="5" width="13" height="17" rx="2.4" fill={p.blue} />
+            <path {...white} d="M6.8 11h6.4M6.8 14.5h6.4M6.8 18h3.8" />
+          </>
+        );
+    }
+  })();
+
+  return (
+    <svg viewBox="0 0 24 24" fill="none">
+      {p.defs}
+      {art}
+    </svg>
+  );
 }

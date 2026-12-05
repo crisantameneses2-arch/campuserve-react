@@ -1,13 +1,13 @@
 import CampuServeLogo from "../CampuServeLogo";
 
-export default function LoginBrandLockup() {
+export default function LoginBrandLockup({ name = "campuserve" }: { name?: string }) {
   return (
     <div className="login-brand-lockup">
       <CampuServeLogo className="login-brand-emblem" />
 
       <span>
         <strong>
-          campuserve<span className="login-brand-dot">.</span>
+          {name}<span className="login-brand-dot">.</span>
         </strong>
         <small>PSU LINGAYEN CAMPUS</small>
       </span>

@@ -522,6 +522,7 @@ body.sdx-body {
 
 .sdx .sdx-tag {
   display: block;
+  font-family: var(--sdx-font-display);
   font-size: calc(10px * var(--student-text-scale, 1));
   font-weight: 850;
   letter-spacing: 1.45px;
@@ -1503,11 +1504,11 @@ body.sdx-body {
 
 .sdx .sdx-heading h2 {
   margin: 7px 0;
-  font-family: var(--sdx-font-display);
+  font-family: var(--sdx-font-body);
   font-size: calc(clamp(24px, 2.35vw, 31px) * var(--student-text-scale, 1));
-  font-weight: 400;
+  font-weight: 700;
   line-height: 1.2;
-  letter-spacing: 0.01em;
+  letter-spacing: normal !important;
   color: var(--sdx-forest);
 }
 
@@ -3131,8 +3132,14 @@ body.sdx-body {
 
 /* The selected chip gets a check, like the category chips. */
 .sdx .sdx-txf__chip.is-on::before {
-  content: "✓";
-  font-weight: 900;
+  content: "";
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+  background: currentColor;
+  /* the same rounded tick as the CheckMark component */
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6.4 12.4 3.8 3.8 7.4-8.2' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6.4 12.4 3.8 3.8 7.4-8.2' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 /* Small count after each status; hidden when there are none. */

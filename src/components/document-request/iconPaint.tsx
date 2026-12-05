@@ -2,48 +2,47 @@ import { useId } from "react";
 
 /*
  * Gradient paint for the document-request icons (method choice, member
- * list and document list). Front shapes run from a light sky blue at the
- * top-left to a deep navy at the bottom-right; the shape behind uses a
- * pale version of the same blue. Each icon gets its own ids so several
- * on one page never clash.
+ * list and document list). Flat shapes, each filled with a simple
+ * two-stop diagonal gradient in the dashboard's style: blue, green and
+ * yellow, plus a pale tint of each for the shape behind. Each icon gets
+ * its own ids so several on one page never clash.
  */
+const TONES = {
+  blue: ["#3a7fc2", "#7fc0ea"],
+  blueSoft: ["#b4daf3", "#e3f2fc"],
+  green: ["#2f9c7c", "#86d4b3"],
+  greenSoft: ["#b2e3cf", "#e2f6ee"],
+  yellow: ["#e6a43c", "#fbd889"],
+  yellowSoft: ["#f8e2a8", "#fff6dc"],
+} as const;
+
+type Tone = keyof typeof TONES;
+
 export function useIconPaint() {
   const id = useId().replace(/:/g, "");
-  const frontId = `rwx-ic-front-${id}`;
-  const backId = `rwx-ic-back-${id}`;
-  const midId = `rwx-ic-mid-${id}`;
-  const shineId = `rwx-ic-shine-${id}`;
+  const ref = (tone: Tone) => `rwx-ic-${tone}-${id}`;
 
   const defs = (
     <defs>
-      <linearGradient id={frontId} x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stopColor="#5cc4f4" />
-        <stop offset="0.55" stopColor="#2a7fbd" />
-        <stop offset="1" stopColor="#173f6b" />
-      </linearGradient>
-      <linearGradient id={backId} x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stopColor="#b9e3fa" />
-        <stop offset="1" stopColor="#5aa4d6" />
-      </linearGradient>
-      {/* a second, lighter front tone (the avatar behind in a stack) */}
-      <linearGradient id={midId} x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stopColor="#9adaf8" />
-        <stop offset="1" stopColor="#3f8fc8" />
-      </linearGradient>
-      {/* glossy highlight laid over the top of a shape */}
-      <linearGradient id={shineId} x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stopColor="#fff" stopOpacity="0.6" />
-        <stop offset="1" stopColor="#fff" stopOpacity="0" />
-      </linearGradient>
+      {(Object.keys(TONES) as Tone[]).map((tone) => (
+        <linearGradient key={tone} id={ref(tone)} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor={TONES[tone][0]} />
+          <stop offset="1" stopColor={TONES[tone][1]} />
+        </linearGradient>
+      ))}
     </defs>
   );
+
+  const url = (tone: Tone) => `url(#${ref(tone)})`;
 
   return {
     uid: id,
     defs,
-    front: `url(#${frontId})`,
-    back: `url(#${backId})`,
-    mid: `url(#${midId})`,
-    shine: `url(#${shineId})`,
+    blue: url("blue"),
+    blueSoft: url("blueSoft"),
+    green: url("green"),
+    greenSoft: url("greenSoft"),
+    yellow: url("yellow"),
+    yellowSoft: url("yellowSoft"),
   };
 }

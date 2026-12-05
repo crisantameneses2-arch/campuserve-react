@@ -9,12 +9,11 @@ const INTRO_FALLBACK_MS = INTRO_DURATION_MS + 2000;
 // How long the intro takes to dissolve into the dashboard beneath it.
 const INTRO_EXIT_MS = 700;
 
-export default function StudentLoginIntro({ firstName, onFinish }: {
-  firstName?: string;
+export default function StudentLoginIntro({ onFinish }: {
   onFinish: () => void;
 }) {
   const { t } = useStandaloneStudentTranslation();
-  const titleId = useId();
+  const sceneId = useId();
   const svgRef = useRef<SVGSVGElement>(null);
   const startedAt = useRef<number | null>(null);
   const audio = useRef<AudioContext | null>(null);
@@ -66,7 +65,7 @@ export default function StudentLoginIntro({ firstName, onFinish }: {
     if (motion.matches) {
       finish();
     } else {
-      const idPrefix = `one-dot-${titleId.replace(/[^a-z0-9]/gi, "")}-`;
+      const idPrefix = `one-dot-${sceneId.replace(/[^a-z0-9]/gi, "")}-`;
       void createOneDotReel(svg, idPrefix).then((drawFrame) => {
         if (!active) return;
         const start = performance.now();
@@ -99,7 +98,7 @@ export default function StudentLoginIntro({ firstName, onFinish }: {
       window.removeEventListener("keydown", handleKeyDown);
       closeAudio();
     };
-  }, [closeAudio, finish, titleId]);
+  }, [closeAudio, finish, sceneId]);
 
   async function toggleSound() {
     if (audio.current) {
@@ -133,14 +132,14 @@ export default function StudentLoginIntro({ firstName, onFinish }: {
   return (
     <main
       className={`cs-owl-login student-login-intro${leaving ? " is-leaving" : ""}`}
-      aria-labelledby={titleId}
+      aria-label="CampuServe"
       style={{
         "--intro-duration": `${INTRO_DURATION_MS}ms`,
         "--intro-exit": `${INTRO_EXIT_MS}ms`,
       } as CSSProperties}
     >
       <header className="student-login-intro__header">
-        <LoginBrandLockup />
+        <LoginBrandLockup name="CampuServe" />
         <div className="student-login-intro__actions">
           {typeof AudioContext !== "undefined" && typeof OfflineAudioContext !== "undefined" && (
             <button type="button" onClick={toggleSound} disabled={!playing} aria-pressed={soundOn}>
@@ -154,15 +153,12 @@ export default function StudentLoginIntro({ firstName, onFinish }: {
         </div>
       </header>
 
-      <svg className="student-login-intro__scene" ref={svgRef} viewBox="300 190 1360 800"
+      <svg className="student-login-intro__scene" ref={svgRef} viewBox="280 140 1360 800"
         preserveAspectRatio="xMidYMid meet"
         aria-hidden="true" />
 
       <footer className="student-login-intro__footer">
         <span className="student-login-intro__status">{t("Signed in")}</span>
-        <h1 id={titleId} className="student-login-intro__title">
-          {firstName ? t("Welcome back, {name}.", { name: firstName }) : t("Welcome back!")}
-        </h1>
         <span className="student-login-intro__opening" role="status">{t("Opening your dashboard…")}</span>
         <div
           className={`student-login-intro__progress${playing ? " is-playing" : ""}`}

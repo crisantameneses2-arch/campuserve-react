@@ -4,11 +4,7 @@ import {
   useMemo,
   useState,
 } from "react";
-
-import {
-  deleteDoc,
-  doc,
-} from "firebase/firestore";
+import { createPortal } from "react-dom";
 
 import StepProgress from "../../components/document-request/StepProgress";
 import PaperPlaneAnimation from "../../components/PaperPlaneAnimation/PaperPlaneAnimation";
@@ -18,31 +14,40 @@ import StepDocuments, {
 } from "../../components/document-request/StepDocuments";
 import StepDetails from "../../components/document-request/StepDetails";
 import { formatPeso } from "../../components/document-request/formatPeso";
+import { getCollegeTone } from "../../components/document-request/collegeTone";
 import "../../components/document-request/DocumentRequestWizard.css";
 
 
 import {
+  cancelDraftGroupDocumentRequest,
   createDocumentDetails,
   createDocumentRequest,
   createDraftGroupDocumentRequest,
   createGroupMember,
   MAX_GROUP_INVITES,
   finalizeDraftGroupDocumentRequest,
+  removeDraftGroupMember,
   subscribeToDocumentRequest,
   subscribeToGroupRequestMembers,
 } from "../../services/documentRequests";
+import { announceGroupInvites } from "../../services/transactionEvents";
+import {
+  lookupGroupStudent,
+  type GroupStudent,
+} from "../../services/groupRequests";
 
 
 import { DOCUMENTS } from "../../constants/documents";
 
-import { db } from "../../../firebase";
 /* =========================================================
    TYPES
 ========================================================= */
 
 type DocumentRequestWizardProps = {
   studentId: string;
+  studentName: string;
   draftRequestId?: string | null;
+  onBackToDashboard: () => void;
 };
 
 type GroupMemberStatus =
@@ -73,7 +78,9 @@ type RequestStatus =
 ========================================================= */
 export default function DocumentRequestWizard({
   studentId,
+  studentName,
   draftRequestId = null,
+  onBackToDashboard,
 }: DocumentRequestWizardProps) {
   const { t } = useStudentTranslation();
   /* =======================================================
@@ -147,6 +154,58 @@ export default function DocumentRequestWizard({
   const [showGroupConfirmation, setShowGroupConfirmation] =
     useState(false);
 
+  /*
+   * Name and department of each invited student, looked up from their
+   * account when the confirmation pop-up opens. null = no account found.
+   */
+  const [memberProfiles, setMemberProfiles] =
+    useState<Record<string, GroupStudent | null>>({});
+
+  useEffect(() => {
+    if (!showGroupConfirmation) return;
+
+    const missing = groupMembers
+      .map((member) => member.student_id)
+      .filter((id) => !(id in memberProfiles));
+
+    if (missing.length === 0) return;
+
+    let cancelled = false;
+
+    void Promise.all(
+      missing.map((id) =>
+        lookupGroupStudent(id).catch(() => null)
+      )
+    ).then((results) => {
+      if (cancelled) return;
+      setMemberProfiles((current) => {
+        const next = { ...current };
+        missing.forEach((id, index) => {
+          next[id] = results[index];
+        });
+        return next;
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showGroupConfirmation, groupMembers, memberProfiles]);
+
+  /* Escape closes the confirmation pop-up. */
+  useEffect(() => {
+    if (!showGroupConfirmation) return;
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setShowGroupConfirmation(false);
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showGroupConfirmation]);
+
   /* =======================================================
      STEP 2 - DOCUMENTS
   ======================================================= */
@@ -167,6 +226,7 @@ export default function DocumentRequestWizard({
 
   const [loading, setLoading] =
     useState(false);
+  const [cancellingDraft, setCancellingDraft] = useState(false);
 
   const [error, setError] =
     useState("");
@@ -202,7 +262,7 @@ export default function DocumentRequestWizard({
     );
   }, [selectedDocuments]);
 
-  const totalAmount = useMemo(() => {
+  const amountPerMember = useMemo(() => {
     return selectedDocuments.reduce(
       (total, document) =>
         total +
@@ -279,6 +339,7 @@ export default function DocumentRequestWizard({
         groupRequestId,
         (requestData) => {
           if (!requestData) {
+            setGroupRequestStatus("CANCELLED");
             return;
           }
 
@@ -375,12 +436,13 @@ export default function DocumentRequestWizard({
         "PENDING"
     );
 
-  const hasAcceptedMembers =
-    groupMembers.some(
-      (member) =>
-        member.invitation_status ===
-        "ACCEPTED"
-    );
+  const acceptedStudentIds = [...new Set(groupMembers
+    .filter((member) => member.invitation_status === "ACCEPTED")
+    .map((member) => member.student_id))];
+  const hasAcceptedMembers = acceptedStudentIds.length > 0;
+  const memberCount = requestMethod === "WITH_OTHERS" ? acceptedStudentIds.length + 1 : 1;
+  const totalAmount = amountPerMember * memberCount;
+  const busy = loading || sendingInvitation || creatingGroupRequest || cancellingDraft;
 
   const allMembersAnswered =
     groupMembers.length > 0 &&
@@ -416,6 +478,7 @@ export default function DocumentRequestWizard({
   async function addGroupMember(
     memberStudentId: string
   ) {
+    if (busy) return;
     const cleanedStudentId =
       memberStudentId.trim();
 
@@ -481,16 +544,20 @@ export default function DocumentRequestWizard({
       const requestId =
         await ensureGroupDraft();
 
-      // 2. Create the Firestore invitation.
-      // The invitation will appear in the
-      // invited student's CampuServe dashboard.
       await createGroupMember(
         requestId,
         cleanedStudentId
       );
 
-      // Firestore subscriptions will automatically
-      // update the host's member list.
+      void announceGroupInvites({
+        kind: "DOCUMENT",
+        id: requestId,
+        studentId,
+        studentName,
+        label: "document",
+      }, [cleanedStudentId]).catch((notificationError) => {
+        console.warn("Could not send the group invitation notification:", notificationError);
+      });
     } catch (addError) {
       console.error(
         "Failed to add group member:",
@@ -515,6 +582,7 @@ export default function DocumentRequestWizard({
   async function removeGroupMember(
     memberStudentId: string
   ) {
+    if (busy || !groupRequestId) return;
     setError("");
 
     /*
@@ -548,23 +616,8 @@ export default function DocumentRequestWizard({
       return;
     }
 
-    const confirmed =
-      window.confirm(
-        `Remove ${member.student_id} from this group request?`
-      );
-
-    if (!confirmed) {
-      return;
-    }
-
     try {
-      await deleteDoc(
-        doc(
-          db,
-          "group_request_members",
-          member.member_id
-        )
-      );
+      await removeDraftGroupMember(groupRequestId, studentId, member.member_id);
 
       /*
        * The Firestore subscription will
@@ -590,6 +643,23 @@ export default function DocumentRequestWizard({
       setError(
         "The group member could not be removed. Please try again."
       );
+    }
+  }
+
+  async function cancelGroupDraft() {
+    if (!groupRequestId || !isGroupDraft || busy) return;
+    if (!window.confirm(t("Cancel this group draft and withdraw its invitations?"))) return;
+
+    setError("");
+    setCancellingDraft(true);
+    try {
+      await cancelDraftGroupDocumentRequest(groupRequestId, studentId);
+      onBackToDashboard();
+    } catch (cancelError) {
+      console.error("Could not cancel the group draft:", cancelError);
+      setError(cancelError instanceof Error ? cancelError.message : "Could not cancel the group draft. Please try again.");
+    } finally {
+      setCancellingDraft(false);
     }
   }
 
@@ -993,6 +1063,7 @@ export default function DocumentRequestWizard({
   function handleStepClick(
     step: number
   ) {
+    if (busy) return;
     setError("");
 
     if (showGroupConfirmation) {
@@ -1074,7 +1145,7 @@ export default function DocumentRequestWizard({
       return;
     }
 
-    if (loading) {
+    if (busy) {
       return;
     }
 
@@ -1125,14 +1196,11 @@ export default function DocumentRequestWizard({
         await finalizeDraftGroupDocumentRequest(
           groupRequestId,
           {
+            student_id: studentId,
             purpose:
               purpose.trim(),
 
-            number_of_copies:
-              numberOfCopies,
-
-            total_amount:
-              totalAmount,
+            acceptedStudentIds,
 
             details:
               selectedDocuments.map(
@@ -1154,8 +1222,6 @@ export default function DocumentRequestWizard({
                   unit_price:
                     document.unit_price,
 
-                  subtotal:
-                    document.subtotal,
                 })
               ),
           }
@@ -1303,9 +1369,7 @@ export default function DocumentRequestWizard({
      DISPLAY HELPERS
   ======================================================= */
 
-  const acceptedCount = groupMembers.filter(
-    (member) => member.invitation_status === "ACCEPTED"
-  ).length;
+  const acceptedCount = acceptedStudentIds.length;
 
   const declinedCount = groupMembers.filter(
     (member) => member.invitation_status === "DECLINED"
@@ -1318,7 +1382,7 @@ export default function DocumentRequestWizard({
         : t("Solo request")
       : selectedDocuments.length === 0
         ? t("No documents selected yet")
-        : `${t(selectedDocuments.length === 1 ? "{count} document" : "{count} documents", { count: selectedDocuments.length })} · ${t(numberOfCopies === 1 ? "{count} copy" : "{count} copies", { count: numberOfCopies })} · ${formatPeso(totalAmount)}`;
+        : `${t(selectedDocuments.length === 1 ? "{count} document" : "{count} documents", { count: selectedDocuments.length })} · ${t(numberOfCopies * memberCount === 1 ? "{count} copy" : "{count} copies", { count: numberOfCopies * memberCount })} · ${formatPeso(totalAmount)}`;
 
   /* =======================================================
      SUCCESS SCREEN
@@ -1415,32 +1479,27 @@ export default function DocumentRequestWizard({
               <div className="rwx-members rwx-members--success">
                 <h3>{t("Group members")}</h3>
 
-                {groupMembers.map((member) => (
+                {acceptedStudentIds.map((memberId) => (
                   <div
                     className="rwx-member"
-                    key={member.member_id ?? member.student_id}
+                    key={memberId}
                   >
                     <div className="rwx-member__copy">
-                      <strong>{member.student_id}</strong>
+                      <strong>{memberId}</strong>
                     </div>
-
-                    <span
-                      className={`rwx-status rwx-status--${member.invitation_status.toLowerCase()}`}
-                    >
-                      {t(getMemberStatusLabel(member.invitation_status))}
-                    </span>
                   </div>
                 ))}
               </div>
             )}
 
-            <button
-              type="button"
-              className="rwx-btn rwx-btn--primary"
-              onClick={resetForm}
-            >
-              {t("Create another request")}
-            </button>
+            <div className="rwx-success__actions">
+              <button type="button" className="rwx-btn rwx-btn--secondary" onClick={resetForm}>
+                {t("Create another request")}
+              </button>
+              <button type="button" className="rwx-btn rwx-btn--primary" onClick={onBackToDashboard}>
+                {t("Back to dashboard")}
+              </button>
+            </div>
             </div>
             )}
             </div>
@@ -1486,7 +1545,7 @@ export default function DocumentRequestWizard({
                 onAddMember={addGroupMember}
                 onRemoveMember={removeGroupMember}
                 currentStudentId={studentId}
-                canEditMembers={isGroupDraft}
+                canEditMembers={isGroupDraft && !cancellingDraft}
               />
 
               {/* GROUP REQUEST STATUS */}
@@ -1529,68 +1588,93 @@ export default function DocumentRequestWizard({
 
               {/* GROUP CONFIRMATION */}
 
-              {showGroupConfirmation && (
-                <div className="rwx-confirm">
-                  <span className="rwx-eyebrow">{t("ALMOST THERE")}</span>
-
-                  <h2>{t("Confirm group request")}</h2>
-
-                  <p>
-                    {t("Please review the students included in this group request before continuing.")}
-                  </p>
-
-                  <div className="rwx-members">
-                    {groupMembers.map((member) => (
-                      <div
-                        className="rwx-member"
-                        key={member.member_id ?? member.student_id}
-                      >
-                        <div className="rwx-member__copy">
-                          <strong>{member.student_id}</strong>
-                        </div>
-
-                        <span
-                          className={`rwx-status rwx-status--${member.invitation_status.toLowerCase()}`}
-                        >
-                          {getMemberStatusLabel(
-                            member.invitation_status
-                          )}
-                        </span>
+              {showGroupConfirmation && createPortal(
+                <div className="rwx">
+                  <div
+                    className="rwx-modal-backdrop"
+                    onClick={(event) => {
+                      if (event.target === event.currentTarget) {
+                        setShowGroupConfirmation(false);
+                      }
+                    }}
+                  >
+                    <div
+                      className="rwx-confirm"
+                      role="dialog"
+                      aria-modal="true"
+                      aria-labelledby="rwx-confirm-title"
+                    >
+                      <h2 id="rwx-confirm-title">{t("Confirm Group Request")}</h2>
+  
+                      <div className="rwx-confirm__list">
+                        {groupMembers.map((member) => {
+                          const profile = memberProfiles[member.student_id];
+                          const loadingProfile = !(member.student_id in memberProfiles);
+                          const name = profile?.name || member.student_id;
+                        const tone = getCollegeTone(profile?.college);
+  
+                          return (
+                            <div
+                              className={`rwx-confirm__member ${tone ? `rwx-tone--${tone}` : ""}`}
+                              key={member.member_id ?? member.student_id}
+                            >
+                              <span className={`rwx-confirm__avatar ${tone ? `rwx-tone--${tone}` : ""}`} aria-hidden="true">
+                                {getInitials(name)}
+                              </span>
+  
+                              <div className="rwx-confirm__who">
+                                <div className="rwx-confirm__line">
+                                  <strong>{loadingProfile ? t("Loading...") : name}</strong>
+                                  {profile?.college && (
+                                    <span className={`rwx-confirm__dept ${tone ? `rwx-tone--${tone}` : ""}`}>{profile.college}</span>
+                                  )}
+                                </div>
+                                <small>{member.student_id}</small>
+                              </div>
+  
+                              <span
+                                className={`rwx-status rwx-status--${member.invitation_status.toLowerCase()}`}
+                              >
+                                {t(getMemberStatusLabel(member.invitation_status))}
+                              </span>
+                            </div>
+                          );
+                        })}
                       </div>
-                    ))}
-                  </div>
-
-                  <div className="rwx-confirm__counts">
-                    <div>
-                      <strong>{acceptedCount}</strong>
-                      <small>{t("Accepted")}</small>
+  
+                      <div className="rwx-confirm__footer">
+                        <div className="rwx-confirm__counts">
+                          <span className="rwx-confirm__count is-declined">
+                            <strong>{declinedCount}</strong> {t("Declined")}
+                          </span>
+                          <span className="rwx-confirm__count is-accepted">
+                            <strong>{acceptedCount}</strong> {t("Accepted")}
+                          </span>
+                        </div>
+  
+                        <div className="rwx-confirm__actions">
+                          <button
+                            type="button"
+                            className="rwx-btn rwx-btn--secondary"
+                            onClick={() => setShowGroupConfirmation(false)}
+                          >
+                            {t("Back")}
+                          </button>
+  
+                          <button
+                            type="button"
+                            className="rwx-btn rwx-btn--primary"
+                            onClick={continueFromGroupConfirmation}
+                            autoFocus
+                          >
+                            {t("Confirm")}
+                          </button>
+                        </div>
+                      </div>
                     </div>
-
-                    <div>
-                      <strong>{declinedCount}</strong>
-                      <small>{t("Declined")}</small>
-                    </div>
                   </div>
-
-                  <div className="rwx-confirm__actions">
-                    <button
-                      type="button"
-                      className="rwx-btn rwx-btn--secondary"
-                      onClick={() => setShowGroupConfirmation(false)}
-                    >
-                      {t("Back")}
-                    </button>
-
-                    <button
-                      type="button"
-                      className="rwx-btn rwx-btn--primary"
-                      onClick={continueFromGroupConfirmation}
-                    >
-                      {t("Confirm &amp; continue")}{" "}
-                      <span aria-hidden="true">→</span>
-                    </button>
-                  </div>
-                </div>
+                </div>,
+                document.body
               )}
             </>
           )}
@@ -1600,6 +1684,7 @@ export default function DocumentRequestWizard({
           {currentStep === 2 && (
             <StepDocuments
               selectedDocuments={selectedDocuments}
+              copiesPerMember={requestMethod === "WITH_OTHERS"}
               onToggleDocument={toggleDocument}
               onQuantityChange={changeQuantity}
               onCustomNameChange={changeCustomName}
@@ -1616,7 +1701,8 @@ export default function DocumentRequestWizard({
                 setError("");
               }}
               selectedDocuments={selectedDocuments}
-              numberOfCopies={numberOfCopies}
+              groupMemberCount={requestMethod === "WITH_OTHERS" ? memberCount : undefined}
+              amountPerMember={amountPerMember}
               totalAmount={totalAmount}
             />
           )}
@@ -1624,54 +1710,56 @@ export default function DocumentRequestWizard({
 
         {/* NAVIGATION */}
 
-        {!showGroupConfirmation && (
-          <div className="rwx-footer">
+        <div className="rwx-footer">
+          <button
+            type="button"
+            className="rwx-btn rwx-btn--secondary"
+            onClick={handleBack}
+            disabled={currentStep === 1 || busy}
+          >
+            {t("Back")}
+          </button>
+
+          {isGroupDraft && groupRequestId && (
+            <button type="button" className="rwx-btn rwx-btn--danger" onClick={cancelGroupDraft} disabled={busy}>
+              {t(cancellingDraft ? "Cancelling draft…" : "Cancel draft")}
+            </button>
+          )}
+
+          <span className="rwx-footer__hint">{footerHint}</span>
+
+          {currentStep < 3 && (
             <button
               type="button"
-              className="rwx-btn rwx-btn--secondary"
-              onClick={handleBack}
-              disabled={
-                currentStep === 1 ||
-                loading ||
-                sendingInvitation ||
-                creatingGroupRequest
-              }
+              className="rwx-btn rwx-btn--primary"
+              onClick={handleNext}
+              disabled={busy}
             >
-              <span aria-hidden="true">←</span> {" "}{t("Back")}
+              {t("Next")}
             </button>
+          )}
 
-            <span className="rwx-footer__hint">{footerHint}</span>
-
-            {currentStep < 3 && (
-              <button
-                type="button"
-                className="rwx-btn rwx-btn--primary"
-                onClick={handleNext}
-                disabled={
-                  loading ||
-                  sendingInvitation ||
-                  creatingGroupRequest
-                }
-              >
-                {t("Next")}{" "} <span aria-hidden="true">→</span>
-              </button>
-            )}
-
-            {currentStep === 3 && (
-              <button
-                type="button"
-                className="rwx-btn rwx-btn--primary"
-                onClick={handleSubmit}
-                disabled={loading}
-              >
-                {loading ? t("Submitting...") : t("Submit request")}
-              </button>
-            )}
-          </div>
-        )}
+          {currentStep === 3 && (
+            <button
+              type="button"
+              className="rwx-btn rwx-btn--primary"
+              onClick={handleSubmit}
+              disabled={busy}
+            >
+              {loading ? t("Submitting...") : t("Submit request")}
+            </button>
+          )}
+        </div>
       </section>
     </div>
   );
+}
+
+function getInitials(value: string) {
+  const parts = value.trim().split(/[\s._-]+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
 function getMemberStatusLabel(status: GroupMemberStatus) {

@@ -6,14 +6,23 @@ interface StepDetailsProps {
   purpose: string;
   onPurposeChange: (purpose: string) => void;
   selectedDocuments: SelectedDocument[];
-  numberOfCopies: number;
+  groupMemberCount?: number;
+  amountPerMember: number;
   totalAmount: number;
 }
+
+const PURPOSE_SUGGESTIONS = [
+  "Scholarship application",
+  "Employment requirement",
+  "Transfer to another school",
+];
 
 export default function StepDetails({
   purpose,
   onPurposeChange,
   selectedDocuments,
+  groupMemberCount,
+  amountPerMember,
   totalAmount,
 }: StepDetailsProps) {
   const { t } = useStudentTranslation();
@@ -55,9 +64,22 @@ export default function StepDetails({
             rows={6}
           />
 
-          <small>
-            {t("Examples: scholarship application, employment requirement, transfer to another school.")}
-          </small>
+          <div className="rwx-purpose-suggestions" role="group" aria-label={t("Suggested purposes")}>
+            {PURPOSE_SUGGESTIONS.map((suggestion) => {
+              const label = t(suggestion);
+              return (
+                <button
+                  key={suggestion}
+                  type="button"
+                  className="rwx-btn rwx-btn--secondary rwx-btn--small"
+                  aria-pressed={purpose === label}
+                  onClick={() => onPurposeChange(label)}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <aside className="rwx-summary" aria-label={t("Request summary")}>
@@ -74,10 +96,10 @@ export default function StepDetails({
                   </strong>
 
                   <small>
-                    {document.quantity}{" "}
-                    {t(document.quantity === 1 ? "copy" : "copies")}
-                    {document.unit_price !== null &&
-                      document.quantity > 1 &&
+                    {groupMemberCount !== undefined
+                      ? t(document.quantity === 1 ? "{count} copy for each group member" : "{count} copies for each group member", { count: document.quantity })
+                      : `${document.quantity} ${t(document.quantity === 1 ? "copy" : "copies")}`}
+                    {document.unit_price !== null && groupMemberCount === undefined && document.quantity > 1 &&
                       ` × ${formatPeso(document.unit_price)}`}
                   </small>
                 </div>
@@ -86,7 +108,7 @@ export default function StepDetails({
                   <span>{t("No price yet")}</span>
                 ) : (
                   showRowSubtotals && (
-                    <span>{formatPeso(document.subtotal)}</span>
+                    <span>{formatPeso((document.subtotal ?? 0) * (groupMemberCount ?? 1))}</span>
                   )
                 )}
               </div>
@@ -96,6 +118,9 @@ export default function StepDetails({
           <div className="rwx-total">
             <div>
               <span>{t("Total amount")}</span>
+              {groupMemberCount !== undefined && (
+                <span>{formatPeso(amountPerMember)} × {groupMemberCount}</span>
+              )}
               <strong className="rwx-total__amount">
                 {formatPeso(totalAmount)}
               </strong>

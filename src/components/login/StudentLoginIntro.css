@@ -16,14 +16,20 @@
   font-display: swap;
 }
 
+html:has(.student-login-intro) {
+  overflow: hidden;
+}
+
 .student-login-intro {
   --owl-sun-light: #f5de57;
   --intro-gutter: clamp(14px, 4vw, 54px);
+  --intro-edge-space: calc(64px + max(clamp(16px, 4vh, 36px), env(safe-area-inset-top), env(safe-area-inset-bottom)));
   position: fixed;
   inset: 0;
   z-index: 1000;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  /* Give the header and footer equal space to center the scene. */
+  grid-template-rows: var(--intro-edge-space) minmax(0, 1fr) var(--intro-edge-space);
   /* The scene draws past its own box (the wipe band runs edge to edge), so
      the page, not the drawing, decides where it stops. */
   overflow: hidden;
@@ -46,29 +52,30 @@
 
 .student-login-intro__header {
   justify-content: space-between;
+  align-content: start;
   padding-block: max(14px, env(safe-area-inset-top)) 0;
   padding-inline:
     max(var(--intro-gutter), env(safe-area-inset-left))
     max(var(--intro-gutter), env(safe-area-inset-right));
 }
 
-.student-login-intro .login-brand-lockup {
+.cs-owl-login.student-login-intro .login-brand-lockup {
   gap: 8px;
   margin: 0;
 }
 
-.student-login-intro .login-brand-emblem {
+.cs-owl-login.student-login-intro .login-brand-emblem {
   width: 36px;
   height: 36px;
   flex-basis: 36px;
   border-radius: 10px;
 }
 
-.student-login-intro .login-brand-lockup strong {
+.cs-owl-login.student-login-intro .login-brand-lockup strong {
   font-size: clamp(17px, 2.5vw, 25px);
 }
 
-.student-login-intro .login-brand-lockup small {
+.cs-owl-login.student-login-intro .login-brand-lockup small {
   margin-top: 4px;
   font-size: clamp(7px, 1.2vw, 9px);
   letter-spacing: 0.13em;
@@ -176,6 +183,7 @@ html.cs-dark .student-login-intro {
 
 .student-login-intro__footer {
   display: grid;
+  align-content: end;
   justify-items: center;
   gap: 5px;
   padding: 0 var(--intro-gutter) max(clamp(16px, 4vh, 36px), env(safe-area-inset-bottom));
@@ -201,16 +209,6 @@ html.cs-dark .student-login-intro {
   border: solid currentColor;
   border-width: 0 2px 2px 0;
   transform: translateY(-1px) rotate(45deg);
-}
-
-.student-login-intro__title {
-  margin: 0;
-  overflow-wrap: anywhere;
-  color: #f5f9ff;
-  font-family: var(--cs-font-display, system-ui, sans-serif);
-  font-size: clamp(1rem, 2.2vw, 1.6rem);
-  font-weight: 800;
-  line-height: 1.2;
 }
 
 .student-login-intro__progress {
@@ -254,7 +252,7 @@ html.cs-dark .student-login-intro {
     gap: 6px;
   }
 
-  .student-login-intro .login-brand-emblem {
+  .cs-owl-login.student-login-intro .login-brand-emblem {
     width: 30px;
     height: 30px;
     flex-basis: 30px;
@@ -285,5 +283,11 @@ html.cs-dark .student-login-intro {
 
   .student-login-intro__progress {
     margin-top: 4px;
+  }
+}
+
+@media (max-height: 460px) and (min-width: 421px) {
+  .student-login-intro {
+    --intro-edge-space: calc(48px + max(9px, env(safe-area-inset-top), env(safe-area-inset-bottom)));
   }
 }

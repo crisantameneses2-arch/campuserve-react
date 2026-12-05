@@ -1246,7 +1246,7 @@ function App() {
   return (
     <>
     {showStudentIntro && (
-      <StudentLoginIntro firstName={account.firstName?.trim()} onFinish={dismissStudentIntro} />
+      <StudentLoginIntro onFinish={dismissStudentIntro} />
     )}
     <div {...introCover}>
       {/* The student dashboard has its own branded sidebar and top bar,

@@ -667,6 +667,7 @@ export default function MessagesPanel(props: MessagesPanelProps) {
             </header>
 
             <GroupInviteChat
+              studentId={studentId}
               studentName={studentName}
               data={group}
               onContinueDraft={

@@ -1,5 +1,5 @@
 import { studentLocale, useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import {
   subscribeToDocumentRequestDetails,
@@ -31,6 +31,10 @@ import "./ClaimStubPage.css";
  * dashboard as `readyItems`) are listed too. Every ready entry is drawn as
  * a ticket stub: a small stub on the left (document icon or item photo),
  * a perforated line, and the details on the right.
+ *
+ * A document's stub opens with the Registrar's queue (Scan QR code, or the
+ * student's number once in line). Items are claimed at the General Office,
+ * which has no queue, so their stub shows only the details.
  */
 
 type ReadyRequest = {
@@ -64,15 +68,25 @@ type Props = {
   studentId: string;
   onBack?: () => void;
   readyItems?: ReadyItemReservation[];
+  /** The Registrar queue, compact, for the document whose stub is open. */
+  renderQueue?: (requestId: string | undefined) => ReactNode;
+  /** In line or checking in: open a document's stub so the number shows. */
+  queueActive?: boolean;
 };
 
-export default function ClaimStubPage({ studentId, readyItems = [] }: Props) {
+export default function ClaimStubPage({
+  studentId,
+  readyItems = [],
+  renderQueue,
+  queueActive = false,
+}: Props) {
   const { language, t } = useStudentTranslation();
   const locale = studentLocale(language);
   const [requests, setRequests] = useState<Record<string, unknown>[]>([]);
   const [loading, setLoading] = useState(Boolean(studentId));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
+  const [looseQueue, setLooseQueue] = useState(false);
 
   useEffect(() => {
     if (!studentId) {
@@ -177,6 +191,14 @@ export default function ClaimStubPage({ studentId, readyItems = [] }: Props) {
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, [readyIds]);
 
+  // In line, or just scanned the office QR code: open the first document's
+  // stub so the queue shows. With no ready document, show the queue on its
+  // own so the check-in message is still seen. Both stay once opened.
+  if (queueActive && renderQueue && selectedId === null && !loading) {
+    if (readyDocs.length > 0) setSelectedId(readyDocs[0].key);
+    else if (!looseQueue) setLooseQueue(true);
+  }
+
   // Keep the selection valid when a document is released.
   const selected = ready.find((row) => row.key === selectedId) ?? null;
 
@@ -198,6 +220,10 @@ export default function ClaimStubPage({ studentId, readyItems = [] }: Props) {
 
   return (
     <section className="cst" aria-label={t("Claim and release")}>
+      {looseQueue && renderQueue && readyDocs.length === 0 && (
+        <div className="cst-card cst-queue cst-queue--loose">{renderQueue(undefined)}</div>
+      )}
+
       <div className="cst-grid">
         {/* ===== Ready list ===== */}
 
@@ -305,6 +331,10 @@ export default function ClaimStubPage({ studentId, readyItems = [] }: Props) {
               </p>
             </div>
           ) : (
+            <>
+            {selected.kind === "DOCUMENT" && renderQueue && (
+              <div className="cst-queue">{renderQueue(selected.requestId)}</div>
+            )}
             <article className="cst-stub" aria-label={t("Claim stub")}>
               <header className="cst-stub__top">
                 <span>{t("YOUR CLAIM STUB")}</span>
@@ -389,6 +419,7 @@ export default function ClaimStubPage({ studentId, readyItems = [] }: Props) {
                 </p>
               </div>
             </article>
+            </>
           )}
         </div>
       </div>

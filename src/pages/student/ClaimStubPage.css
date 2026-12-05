@@ -528,3 +528,15 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- Registrar queue (document stubs only) ---------- */
+
+.cst-queue {
+  padding: 20px 24px;
+  border-bottom: 1px dashed var(--cst-line);
+}
+
+.cst-queue--loose {
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--cst-line);
+}

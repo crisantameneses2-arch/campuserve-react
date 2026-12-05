@@ -54,12 +54,35 @@ export async function createOneDotReel(svg, idPrefix) {
         const a = -Math.PI * 0.75 + 2 * Math.PI * k / NP;
         P.push([r * Math.cos(a), r * Math.sin(a)]);
     } return P; }
+    // Hang tag, tilted so it reads as a tag rather than a house or bookmark.
+    const TAG_A = 0.22;
+    const rotTag = p => [p[0] * Math.cos(TAG_A) - p[1] * Math.sin(TAG_A), p[0] * Math.sin(TAG_A) + p[1] * Math.cos(TAG_A)];
+    // Claim stub: a ticket with half-round notches on both sides.
+    function ticketPts(w, h, r, nr) {
+        const P = [], hw = w / 2, hh = h / 2;
+        const a = (cx, cy, rad, a0, a1, n = 16) => { for (let k = 0; k <= n; k++) {
+            const q = lerp(a0, a1, k / n);
+            P.push([cx + rad * Math.cos(q), cy + rad * Math.sin(q)]);
+        } };
+        P.push([-hw + r, -hh]);
+        a(hw - r, -hh + r, r, -Math.PI / 2, 0);
+        a(hw, 0, nr, -Math.PI / 2, -Math.PI * 1.5);
+        a(hw - r, hh - r, r, 0, Math.PI / 2);
+        a(-hw + r, hh - r, r, Math.PI / 2, Math.PI);
+        a(-hw, 0, nr, Math.PI / 2, -Math.PI / 2);
+        a(-hw + r, -hh + r, r, Math.PI, Math.PI * 1.5);
+        return resample(P, NP);
+    }
     const ICONS = [
-        resample([[-90, -115], [40, -115], [90, -65], [90, 115], [-90, 115]], NP), // document
-        resample([[-82, -58], [82, -58], [104, 115], [-104, 115]], NP), // campus bag
-        circPts(115), // check badge
-        rrPts(230, 160, 24).map(p => [p[0], p[1] + 35]) // school ID (claim)
+        rrPts(190, 236, 26), // request clipboard
+        resample([[-34, -118], [34, -118], [86, -66], [86, 112], [-86, 112], [-86, -66]].map(rotTag), NP), // reserve tag
+        rrPts(220, 220, 64), // track route tile
+        ticketPts(236, 150, 18, 22) // claim stub
     ];
+    // Where each icon lands when the four of them piece together into the card
+    // (in the order they arrive around the ring), and the tile each becomes.
+    const QUAD = [[240, -135], [-240, -135], [-240, 135], [240, 135]];
+    const QUADPTS = rrPts(472, 262, 26);
     const lerpPts = (A, B, k) => A.map((p, i) => [lerp(p[0], B[i][0], k), lerp(p[1], B[i][1], k)]);
     const pathOf = P => 'M' + P.map(p => f1(p[0]) + ' ' + f1(p[1])).join('L') + 'Z';
     const lineOf = P => 'M' + P.map(p => f1(p[0]) + ' ' + f1(p[1])).join('L');
@@ -191,20 +214,15 @@ export async function createOneDotReel(svg, idPrefix) {
         st.sig = tau * (1 - stand);
         st.depth = 72 * stand * (1 - c);
         st.psi = 0.75 * Math.cos(th) * stand * (1 - c);
-        st.ax = lerp(st.ax, NODEX[i], c);
-        const g = GREENT[i];
-        st.m2 = eo(seg(t, g - 0.03, g + 0.06));
-        st.ay = lerp(st.ay, NODEY - (i === 3 ? 35 * 0.25 * (1 - st.m2) : 0), c);
-        st.sc = lerp(1, 0.25, c);
-        st.sc *= 1 + 0.22 * (sp(t, g - 0.03, 40) - sp(t, g + 0.05, 40));
-        if (i !== 2) {
-            st.det *= 1 - st.m2;
-        }
-        else {
-            st.det = Math.max(st.det * (1 - c), st.m2);
-            st.col = mixc(st.col, TRACK, c);
-        }
-        st.col = mixc(st.col, GREEN, st.m2);
+        // They shrink as they spin around the ring...
+        st.sc = lerp(1, 0.42, eio(seg(t, 2.0, 2.6)));
+        // ...then each flies to a quarter of the card and spreads into it.
+        st.card = c;
+        st.ax = lerp(st.ax, QUAD[i][0], c);
+        st.ay = lerp(st.ay, QUAD[i][1], c);
+        st.det *= 1 - eo(seg(t, 2.5, 2.62));
+        st.col = mixc(st.col, PALE, eo(seg(t, 2.5, 2.7)));
+        st.alpha = 1 - seg(t, 2.66, 2.8);
         st.z = plane(st.ax, st.ay, st.tau)[2];
         return st;
     }
@@ -283,7 +301,8 @@ export async function createOneDotReel(svg, idPrefix) {
             const ring = circPts(400 * eo(seg(t, 2.0, 2.35))), card = rrPts(960, 540, 44);
             const P = lerpPts(ring, card, c);
             const scr = P.map(p => proj(plane(p[0], p[1], tau)));
-            const fk = eo(seg(t, 2.52, 2.72));
+            // The fill starts once the four icon tiles have pieced the card together.
+            const fk = eo(seg(t, 2.6, 2.7));
             const fill = P.map(p => proj(plane(p[0] * fk, p[1] * fk, tau)));
             o.push(`<g transform="${gT}"${blur(defs, qv * 300 * KB, qv * 260 * KB)}>`);
             o.push(`<path d="${pathOf(scr)}" fill="none" stroke="${toS(c > 0.5 ? PALE : SKY)}" stroke-width="${f1(lerp(5, 6, c))}"/>`);
@@ -326,17 +345,24 @@ export async function createOneDotReel(svg, idPrefix) {
             o.push(`<ellipse cx="${f1(D.x)}" cy="${f1(D.y)}" rx="${f1(D.r)}" ry="${f1(D.ry)}" fill="${toS(t >= 2.5 && WP(t) < 3.12 ? INK : PALE)}"/>`);
         }
         // ===== B: pills -> icons -> 3D orbit -> UI dock =====
-        if (t >= 1.0 && WP(t) < 3.15) {
+        if (t >= 1.0 && t < 2.8) {
             const sts = [0, 1, 2, 3].map(i => [i, iconState(i, t)]).sort((a, b) => b[1].z - a[1].z);
             o.push(`<g transform="${gT}">`);
             sts.forEach(([i, st]) => {
+                if (st.alpha <= 0)
+                    return;
                 const prev = iconState(i, t - DT);
                 const p0 = iconPoint(0, 0, 0, st), p1 = iconPoint(0, 0, 0, prev);
                 const bx = Math.abs(p0[0] - p1[0]) / DT * KB, by = Math.abs(p0[1] - p1[1]) / DT * KB;
                 const fl = blur(defs, bx + qv * 300 * KB, by + qv * 260 * KB);
-                o.push(`<g${fl}>`);
-                const shp = lerpPts(lerpPts(rrPts(st.pw, st.ph, st.ph / 2), ICONS[i], st.morph), ICONS[2], i === 2 ? 0 : st.m2);
+                o.push(`<g${fl}${st.alpha < 1 ? ` opacity="${st.alpha.toFixed(3)}"` : ''}>`);
+                const iconShp = lerpPts(rrPts(st.pw, st.ph, st.ph / 2), ICONS[i], st.morph);
+                const shp = st.card > 0.001 ? lerpPts(iconShp, QUADPTS.map(p => [p[0] / st.sc, p[1] / st.sc]), st.card) : iconShp;
                 const Pt = (u, v, w) => iconPoint(u, v, w, st);
+                const dotAt = (u, v, r, col) => {
+                    const c0 = Pt(u, v, 0), rx = r * st.sc * c0[2];
+                    o.push(`<ellipse cx="${f1(c0[0])}" cy="${f1(c0[1])}" rx="${f1(rx)}" ry="${f1(rx * Math.cos(st.sig))}" fill="${toS(col)}"/>`);
+                };
                 if (st.depth > 1) {
                     const n = 9;
                     for (let L = n; L >= 1; L--) {
@@ -344,53 +370,78 @@ export async function createOneDotReel(svg, idPrefix) {
                         o.push(`<path d="${pathOf(shp.map(p => Pt(p[0], p[1], w)))}" fill="${toS(mixc(st.col, INK, 0.55 - 0.15 * L / n))}"/>`);
                     }
                 }
-                if (i === 1 && st.det > 0) { // bag handle (behind body)
-                    const hp = trim(arc(0, -58, 48, Math.PI, 2 * Math.PI), st.det);
-                    if (hp)
-                        o.push(`<path d="${lineOf(hp.map(p => Pt(p[0], p[1], 0)))}" fill="none" stroke="${toS(YELLOW)}" stroke-width="${f1(17 * st.sc * p0[2])}" stroke-linecap="round"/>`);
+                const sw = k => f1(k * st.sc * p0[2]);
+                const stroke = (P, col, w, extra = '') => o.push(`<path d="${lineOf(P.map(p => Pt(p[0], p[1], 0)))}" fill="none" stroke="${toS(col)}" stroke-width="${sw(w)}" stroke-linecap="round"${extra}/>`);
+                if (i === 1 && st.det > 0) { // tag string (behind body)
+                    // loops up and away from the punched hole at (0, -72)
+                    const sp0 = trim(arc(-60, -72, 60, 0, -Math.PI * 0.85).map(rotTag), st.det);
+                    if (sp0)
+                        stroke(sp0, INK, 8);
                 }
                 o.push(`<path d="${pathOf(shp.map(p => Pt(p[0], p[1], 0)))}" fill="${toS(st.col)}"/>`);
-                const sw = k => f1(k * st.sc * p0[2]);
                 if (st.det > 0) {
-                    if (i === 0) {
-                        const k = st.det, fc = [40, -65];
-                        const tri = [[40, -115], [40, -65], [90, -65]].map(p => [lerp(fc[0], p[0], k), lerp(fc[1], p[1], k)]);
-                        o.push(`<path d="${pathOf(tri.map(p => Pt(p[0], p[1], 0)))}" fill="${toS(SKY)}"/>`);
-                        [[[-52, -25], [52, -25]], [[-52, 18], [52, 18]], [[-52, 61], [14, 61]]].forEach((ln, j) => {
-                            const tp = trim(ln, k * 1.6 - j * 0.3);
+                    const k = st.det;
+                    if (i === 0) { // clipboard: clip on top, checklist rows
+                        const clip = [[-42, -132], [42, -132], [42, -98], [-42, -98]].map(p => [lerp(0, p[0], k), lerp(-115, p[1], k)]);
+                        o.push(`<path d="${pathOf(clip.map(p => Pt(p[0], p[1], 0)))}" fill="${toS(INK)}"/>`);
+                        [-40, 4, 48].forEach((y, j) => {
+                            dotAt(-54, y, 10 * k, PALE);
+                            const tp = trim([[-26, y], [j === 2 ? 22 : 56, y]], k * 1.6 - j * 0.3);
                             if (tp)
-                                o.push(`<path d="${lineOf(tp.map(p => Pt(p[0], p[1], 0)))}" stroke="${toS(PALE)}" stroke-width="${sw(17)}" stroke-linecap="round"/>`);
+                                stroke(tp, PALE, 15);
                         });
                     }
-                    else if (i === 1) {
-                        const c0 = Pt(0, 30, 0);
-                        o.push(`<ellipse cx="${f1(c0[0])}" cy="${f1(c0[1])}" rx="${f1(20 * st.det * st.sc * c0[2])}" ry="${f1(20 * st.det * st.sc * c0[2] * Math.cos(st.sig))}" fill="${toS(INK)}"/>`);
-                    }
-                    else if (i === 3) {
-                        const k = st.det, ph = [[-90, 2], [-30, 2], [-30, 72], [-90, 72]].map(p => [lerp(-60, p[0], k), lerp(37, p[1], k)]);
-                        o.push(`<path d="${pathOf(ph.map(p => Pt(p[0], p[1], 0)))}" fill="${toS(BLUE)}"/>`);
-                        [[[-8, 20], [80, 20]], [[-8, 55], [50, 55]]].forEach((ln, j) => {
-                            const tp = trim(ln, k * 1.6 - j * 0.3);
+                    else if (i === 1) { // tag: punched hole, two label lines
+                        const h = rotTag([0, -72]);
+                        dotAt(h[0], h[1], 15 * k, INK);
+                        [[[-50, 8], [50, 8]], [[-50, 46], [18, 46]]].forEach((ln, j) => {
+                            const tp = trim(ln.map(rotTag), k * 1.6 - j * 0.3);
                             if (tp)
-                                o.push(`<path d="${lineOf(tp.map(p => Pt(p[0], p[1], 0)))}" stroke="${toS(INK)}" stroke-width="${sw(15)}" stroke-linecap="round"/>`);
+                                stroke(tp, INK, 14);
                         });
                     }
-                    else {
-                        const tp = trim([[-52, 2], [-14, 40], [56, -38]], st.det);
+                    else if (i === 2) { // route tile: a path with a start and a finish
+                        const tp = trim([[-62, 52], [-18, 8], [18, 34], [62, -46]], k);
                         if (tp)
-                            o.push(`<path d="${lineOf(tp.map(p => Pt(p[0], p[1], 0)))}" fill="none" stroke="${toS(INK)}" stroke-width="${sw(26)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+                            stroke(tp, PALE, 17, ' stroke-linejoin="round"');
+                        dotAt(-62, 52, 15 * k, INK);
+                        dotAt(62, -46, 19 * k, PALE);
                     }
-                }
-                if (i !== 2 && st.m2 > 0) {
-                    const tp = trim([[-52, 2], [-14, 40], [56, -38]], st.m2);
-                    if (tp)
-                        o.push(`<path d="${lineOf(tp.map(p => Pt(p[0], p[1], 0)))}" fill="none" stroke="${toS(INK)}" stroke-width="${sw(26)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+                    else { // claim stub: perforation and a numbered side
+                        for (let d = 0; d < 5; d++) {
+                            const y0 = -58 + d * 26, tp = trim([[48, y0], [48, y0 + 12]], k * 1.4 - d * 0.08);
+                            if (tp)
+                                stroke(tp, BLUE, 7);
+                        }
+                        [[[-82, -20], [18, -20]], [[-82, 18], [-12, 18]]].forEach((ln, j) => {
+                            const tp = trim(ln, k * 1.6 - j * 0.3);
+                            if (tp)
+                                stroke(tp, INK, 14);
+                        });
+                        dotAt(74, 0, 13 * k, BLUE);
+                    }
                 }
                 if (t < 1.56 && st.tsy > 0.002 && st.tsx > 0.002) {
                     const words = ['REQUEST', 'RESERVE', 'TRACK', 'CLAIM'];
                     o.push(`<g transform="translate(${f1(p0[0])} ${f1(p0[1])}) scale(${st.tsx.toFixed(3)} ${st.tsy.toFixed(3)})"><text x="0" y="${f1(M.cap60 / 2)}" text-anchor="middle" font-family="OneDotHeavy" font-size="60" letter-spacing="6" fill="${toS(PALE)}">${words[i]}</text></g>`);
                 }
                 o.push('</g>');
+            });
+            o.push('</g>');
+        }
+        // ===== progress nodes on the card (over the travelling dot) =====
+        if (t >= 2.6 && WP(t) < 3.15) {
+            o.push(`<g transform="${gT}">`);
+            NODEX.forEach((nx, i) => {
+                const g = GREENT[i], on = eo(seg(t, g - 0.03, g + 0.06));
+                const k = sp(t, 2.62 + i * 0.03, 30) * (1 + 0.22 * (sp(t, g - 0.03, 40) - sp(t, g + 0.05, 40)));
+                if (k < 0.01)
+                    return;
+                const cx = CX + nx, cy = CY + NODEY, s = 0.25 * k;
+                o.push(`<circle cx="${f1(cx)}" cy="${cy}" r="${f1(115 * s)}" fill="${toS(mixc(TRACK, GREEN, on))}"/>`);
+                const tp = trim([[-52, 2], [-14, 40], [56, -38]], on);
+                if (tp)
+                    o.push(`<path d="${lineOf(tp.map(p => [cx + p[0] * s, cy + p[1] * s]))}" fill="none" stroke="${toS(INK)}" stroke-width="${f1(26 * s)}" stroke-linecap="round" stroke-linejoin="round"/>`);
             });
             o.push('</g>');
         }

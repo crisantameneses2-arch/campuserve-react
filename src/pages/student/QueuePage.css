@@ -517,3 +517,25 @@
   color: #9b2c2c;
   font-weight: 700;
 }
+
+/* ---------- Compact: inside a document's claim stub ---------- */
+
+.squ--compact .squ-banner {
+  margin-bottom: 12px;
+}
+
+.squ--compact .squ-ticket {
+  padding: 16px 14px;
+}
+
+.squ--compact .squ-number {
+  font-size: calc(clamp(36px, 10vw, 48px) * var(--student-text-scale, 1));
+}
+
+.squ--compact .squ-empty {
+  gap: 10px;
+}
+
+.squ-compact__hint {
+  font-size: calc(12px * var(--student-text-scale, 1));
+}

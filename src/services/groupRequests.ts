@@ -18,6 +18,8 @@ export interface GroupStudent {
   studentId: string;
   name: string;
   email: string;
+  /** College / department on the account; empty when not set. */
+  college: string;
 }
 
 export async function lookupGroupStudent(
@@ -46,6 +48,7 @@ export async function lookupGroupStudent(
     studentId: id,
     name: String(data.name ?? id),
     email: String(data.email ?? ""),
+    college: String(data.college ?? "").trim(),
   };
 }
 

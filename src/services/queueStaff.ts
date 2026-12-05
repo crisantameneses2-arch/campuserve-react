@@ -166,7 +166,7 @@ export async function callNextTicket(
   const byNumber = new Map(line.map((ticket) => [ticket.queue_number, ticket]));
   const upNext = order.map((number) => byNumber.get(number)).filter(Boolean) as QueueTicket[];
 
-  void notifyOnce(`queue-${called.id}-called-${called.call_count}`, {
+  void notifyOnce(`queue-${called.id}-${called.queue_number}-called-${called.call_count}`, {
     audience: studentAudience(called.student_id),
     type: "REMINDER",
     title: "It's your turn!",
@@ -227,7 +227,7 @@ export async function recallTicket(ticket: QueueTicket, actor: StaffActor) {
     return count;
   });
 
-  void notifyOnce(`queue-${ticket.id}-called-${callCount}`, {
+  void notifyOnce(`queue-${ticket.id}-${ticket.queue_number}-called-${callCount}`, {
     audience: studentAudience(ticket.student_id),
     type: "REMINDER",
     title: "Calling your number again",
@@ -285,7 +285,7 @@ export async function skipTicket(office: QueueOffice, ticket: QueueTicket, actor
     });
   });
 
-  void notifyOnce(`queue-${ticket.id}-skipped-${ticket.call_count || 1}`, {
+  void notifyOnce(`queue-${ticket.id}-${ticket.queue_number}-skipped-${ticket.call_count || 1}`, {
     audience: studentAudience(ticket.student_id),
     type: "REMINDER",
     title: "Your queue number was skipped",
@@ -443,7 +443,7 @@ export async function releaseTicket(
     return ready.map((item) => String(item.data()?.request_id || item.id));
   });
 
-  void notifyOnce(`queue-${ticket.id}-done`, {
+  void notifyOnce(`queue-${ticket.id}-${ticket.queue_number}-done`, {
     audience: studentAudience(ticket.student_id),
     type: "STATUS",
     title: "Documents released",

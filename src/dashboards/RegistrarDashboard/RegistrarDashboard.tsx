@@ -1823,7 +1823,7 @@ export default function RegistrarDashboard({
                   <h3>Request Information</h3>
                   <div className="rd-detail-grid">
                     <div><span>Student ID</span><strong>{selected.student_id || "—"}</strong></div>
-                    <div><span>Request Method</span><strong>{selected.request_method || "—"}</strong></div>
+                    <div><span>Request Method</span><strong>{selected.request_method === "WITH_OTHERS" ? "Group request" : selected.request_method ? "Individual" : "—"}</strong></div>
                     <div><span>Date Submitted</span><strong>{dateOnly(selected.submitted_at || selected.created_at)}</strong></div>
                     {selected.claiming_schedule_id && <div><span>Pickup Schedule</span><strong>{selected.requested_date || "—"} · {selected.requested_time || "—"}</strong></div>}
                     <div><span>Number of Copies</span><strong>{selected.number_of_copies ?? "—"}</strong></div>
@@ -1860,7 +1860,7 @@ export default function RegistrarDashboard({
                   )}
                 </section>
 
-                <section className="rd-detail-section rd-detail-card">
+                <section className={`rd-detail-section rd-detail-card rd-purpose-card${selected.claim_code ? "" : " is-wide"}`}>
                   <h3>Purpose</h3>
                   <p className="rd-detail-purpose">
                     {selected.purpose?.trim() || "No purpose provided."}

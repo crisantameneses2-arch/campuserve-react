@@ -297,11 +297,19 @@ export async function checkInToQueue({
       };
     }
 
-    if (existing?.status === "DONE") {
-      throw new Error("You've already claimed your documents today.");
+    // Served earlier today: a new number is fine for documents that became
+    // ready since (released ones are COMPLETED, so they aren't claimable).
+    const servedEarlier = existing?.status === "DONE";
+    if (servedEarlier) {
+      const claimedBefore = new Set<string>(
+        Array.isArray(existing.request_ids) ? existing.request_ids.map(String) : []
+      );
+      if (claimable.every((request) => claimedBefore.has(request.id))) {
+        throw new Error("You've already claimed your documents today.");
+      }
     }
 
-    // ---- new number (also used to rejoin after SKIPPED or LEFT) ----
+    // ---- new number (also after SKIPPED or LEFT, or a new visit after DONE) ----
     const lastNumber = isToday ? Number(officeData.last_number || 0) : 0;
     const waiting: string[] =
       isToday && Array.isArray(officeData.waiting) ? officeData.waiting.map(String) : [];
@@ -339,8 +347,8 @@ export async function checkInToQueue({
       claim_codes: claimable.map((request) => String(request.data.claim_code)),
       checked_in_at: serverTimestamp(),
       updated_at: serverTimestamp(),
-      // Kept so the Registrar can see a student rejoined.
-      rejoin_count: existing ? Number(existing.rejoin_count || 0) + 1 : 0,
+      // Kept so the Registrar can see a student rejoined (a new visit isn't a rejoin).
+      rejoin_count: existing && !servedEarlier ? Number(existing.rejoin_count || 0) + 1 : 0,
     });
 
     return { ticket_number: queueNumber, alreadyInLine: false };

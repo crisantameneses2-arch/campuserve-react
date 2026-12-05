@@ -1,6 +1,7 @@
 import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import { useState } from "react";
 import { logout } from "../../services/logout";
+import { getCollegeTone } from "../../components/document-request/collegeTone";
 import "./MyProfile.css";
 
 /*
@@ -72,6 +73,7 @@ export default function MyProfile({ account, stats, onNavigate }: MyProfileProps
   const name = account.name?.trim() || t("Student");
   const [loggingOut, setLoggingOut] = useState(false);
   const isActive = !account.status || account.status === "active";
+  const tone = getCollegeTone(account.college);
 
   return (
     <div className="mpx">
@@ -79,7 +81,7 @@ export default function MyProfile({ account, stats, onNavigate }: MyProfileProps
       <section className="mpx-hero">
         <div className="mpx-hero__art" aria-hidden="true" />
 
-        <div className="mpx-avatar" aria-hidden="true">
+        <div className={`mpx-avatar ${tone ? `mpx-avatar--${tone}` : ""}`} aria-hidden="true">
           {getInitials(name)}
         </div>
 
