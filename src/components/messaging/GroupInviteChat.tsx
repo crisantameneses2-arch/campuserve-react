@@ -8,8 +8,9 @@ import {
   type GroupInvite,
   type InvitationStatus,
 } from "../../services/groupRequests";
-import { subscribeToStudentDraftGroupRequests } from "../../services/documentRequests";
+import { cancelDraftGroupDocumentRequest, subscribeToStudentDraftGroupRequests } from "../../services/documentRequests";
 import { millis, toDate } from "../../utils/format";
+import CheckMark from "../CheckMark";
 
 /*
  * Group document request invitations, shown as a chat conversation
@@ -115,10 +116,12 @@ export function useGroupInvites(studentId: string) {
 /* ---------------- conversation ---------------- */
 
 export default function GroupInviteChat({
+  studentId,
   studentName,
   data,
   onContinueDraft,
 }: {
+  studentId: string;
   studentName: string;
   data: ReturnType<typeof useGroupInvites>;
   onContinueDraft?: (requestId: string) => void;
@@ -211,6 +214,7 @@ export default function GroupInviteChat({
                 ) : (
                   <DraftBubble
                     requestId={item.draft.requestId}
+                    studentId={studentId}
                     at={item.at}
                     members={members[item.draft.requestId] ?? []}
                     onContinue={onContinueDraft}
@@ -305,7 +309,7 @@ function InviteBubbles({
         <div className="msx-msg is-mine">
           <p>
             {invite.status === "ACCEPTED"
-              ? t("✓ I accepted the invitation.")
+              ? <><CheckMark size="1.15em" className="msx-msg__check" />{t("I accepted the invitation.")}</>
               : t("I declined the invitation.")}
           </p>
         </div>
@@ -316,17 +320,33 @@ function InviteBubbles({
 
 function DraftBubble({
   requestId,
+  studentId,
   at,
   members,
   onContinue,
 }: {
   requestId: string;
+  studentId: string;
   at: unknown;
   members: DraftMember[];
   onContinue?: (requestId: string) => void;
 }) {
   const { language, t } = useStudentTranslation();
   const waiting = members.filter((m) => m.status === "PENDING").length;
+  const [cancelling, setCancelling] = useState(false);
+  const [error, setError] = useState("");
+
+  async function cancelDraft() {
+    if (cancelling || !window.confirm(t("Cancel this group draft and withdraw its invitations?"))) return;
+    setError("");
+    setCancelling(true);
+    try {
+      await cancelDraftGroupDocumentRequest(requestId, studentId);
+    } catch (cancelError) {
+      setError(cancelError instanceof Error ? cancelError.message : "Could not cancel the group draft. Please try again.");
+      setCancelling(false);
+    }
+  }
 
   return (
     <div className="msx-msg is-mine msx-invite">
@@ -370,11 +390,16 @@ function DraftBubble({
               type="button"
               className="msx-btn msx-btn--primary"
               onClick={() => onContinue(requestId)}
+              disabled={cancelling}
             >
               {t("Continue request")}
             </button>
+            <button type="button" className="msx-btn msx-btn--soft" onClick={cancelDraft} disabled={cancelling}>
+              {t(cancelling ? "Cancelling draft…" : "Cancel draft")}
+            </button>
           </div>
         )}
+        {error && <p className="msx-error" role="alert">{t(error)}</p>}
       </div>
 
       <time>{formatTime(at, studentLocale(language))}</time>

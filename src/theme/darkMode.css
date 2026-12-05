@@ -8,6 +8,15 @@
 
 @import "./darkMode.generated.css";
 
+html.cs-dark .sdx .sdx-nt__item.is-unread .sdx-nt__icon {
+  background: #111d2b;
+  color: var(--tone);
+}
+
+html.cs-dark .help-center-faq.is-open {
+  background-color: #101e2b;
+}
+
 html.cs-dark {
   /* Dark scrollbars, date pickers and other built-in controls. */
   color-scheme: dark;

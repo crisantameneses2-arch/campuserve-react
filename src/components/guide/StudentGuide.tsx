@@ -268,6 +268,7 @@ export default function StudentGuide({
 
         <h3 id="sgd-title">{t(step.title)}</h3>
         <p>{t(step.text)}</p>
+        {step.phoneText && <p className="sgd-phone-text">{t(step.phoneText)}</p>}
 
         {steps.length > 1 && (
           <div className="sgd-dots" aria-hidden="true">

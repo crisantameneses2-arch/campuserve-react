@@ -2,7 +2,7 @@
 import {
   collection,
   doc,
-  getDocs,
+  getDocsFromServer,
   onSnapshot,
   query,
   runTransaction,
@@ -10,6 +10,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  type Transaction,
 } from "firebase/firestore";
 
 import { db } from "../../firebase";
@@ -19,6 +20,7 @@ import {
   assertFeatureEnabled,
 } from "./settings";
 import { logActivity } from "./activityLog";
+import { canPickUpDocument } from "../utils/documentPickup";
 
 /* =========================================================
    TYPES
@@ -178,14 +180,13 @@ export async function createDraftGroupDocumentRequest(
 export async function finalizeDraftGroupDocumentRequest(
   request_id: string,
   input: {
+    student_id: string;
     purpose: string;
-    number_of_copies: number;
-    total_amount: number;
-    details: DocumentDetailInput[];
+    acceptedStudentIds: string[];
+    details: Omit<DocumentDetailInput, "subtotal">[];
   },
 ) {
   await assertFeatureEnabled("documentRequests");
-  await assertCopiesAllowed(input.number_of_copies);
   if (!input.details || input.details.length === 0) {
     throw new Error("Select at least one document before submitting.");
   }
@@ -194,134 +195,76 @@ export async function finalizeDraftGroupDocumentRequest(
     throw new Error("Please provide the purpose of the request.");
   }
 
-  const calculatedCopies = input.details.reduce(
-    (total, detail) => total + Number(detail.quantity || 0),
-    0,
-  );
-
-  const calculatedAmount = input.details.reduce(
-    (total, detail) => total + Number(detail.subtotal || 0),
-    0,
-  );
-
   if (
     input.details.some(
       (detail) =>
-        !Number.isInteger(Number(detail.quantity)) ||
-        Number(detail.quantity) < 1
+        !Number.isInteger(detail.quantity) || detail.quantity < 1
     )
   ) {
     throw new Error("Each document must have at least one copy.");
   }
 
-  if (calculatedCopies !== input.number_of_copies) {
-    throw new Error("The total number of copies does not match the selected documents.");
-  }
-
-  if (
-    Math.round(calculatedAmount * 100) !==
-    Math.round(input.total_amount * 100)
-  ) {
-    throw new Error("The total amount does not match the selected documents.");
-  }
-
+  const copiesPerMember = input.details.reduce((total, detail) => total + detail.quantity, 0);
+  await assertCopiesAllowed(copiesPerMember);
   const requestRef = doc(db, "document_requests", request_id);
+  const detailRefs = input.details.map(() => doc(collection(db, "document_request_details")));
 
-  const membersQuery = query(
-    collection(db, "group_request_members"),
-    where("request_id", "==", request_id),
-  );
+  const totals = await runTransaction(db, async (transaction) => {
+    await readGroupDraft(transaction, request_id, input.student_id);
+    const members = await readGroupMembers(transaction, request_id);
+    const acceptedIds = [...new Set(members
+      .filter((member) => member.data()?.invitation_status === "ACCEPTED")
+      .map((member) => String(member.data()?.student_id)))].sort();
 
-  // Get the group member document references.
-  const membersSnapshot = await getDocs(membersQuery);
-
-  const memberRefs = membersSnapshot.docs.map(
-    (member) => member.ref,
-  );
-
-  // Prepare document detail records.
-  const detailRecords = input.details.map((detail) => {
-    const detailRef = doc(
-      collection(db, "document_request_details"),
-    );
-
-    return {
-      ref: detailRef,
-      data: {
-        detail_id: detailRef.id,
-        request_id,
-        document_type: detail.document_type,
-        custom_document_name: detail.custom_document_name,
-        quantity: detail.quantity,
-        unit_price: detail.unit_price,
-        subtotal: detail.subtotal,
-      },
-    };
-  });
-    let submittedBy = "";
-  await runTransaction(db, async (transaction) => {
-    // All reads must happen before writes.
-    const requestSnapshot = await transaction.get(requestRef);
-
-    if (!requestSnapshot.exists()) {
-      throw new Error("The group request could not be found.");
-    submittedBy = String(requestSnapshot.data()?.student_id || "");
-  }
-
-    if (requestSnapshot.data().status !== "DRAFT") {
-      throw new Error("This group request has already been submitted.");
-    }
-
-    // Read each member document individually.
-    const memberDocuments = await Promise.all(
-      memberRefs.map((memberRef) => transaction.get(memberRef)),
-    );
-
-    const acceptedMembers = memberDocuments.filter(
-      (member) =>
-        member.exists() &&
-        String(member.data()?.invitation_status || "").toUpperCase() === "ACCEPTED",
-    );
-
-    const pendingMembers = memberDocuments.filter(
-      (member) =>
-        member.exists() &&
-        String(member.data()?.invitation_status || "").toUpperCase() === "PENDING",
-    );
-
-    if (acceptedMembers.length === 0) {
+    if (acceptedIds.length === 0) {
       throw new Error("At least one group member must accept the invitation.");
     }
 
-    if (pendingMembers.length > 0) {
+    if (members.some((member) => member.data()?.invitation_status === "PENDING")) {
       throw new Error("Wait until all group invitations have been answered.");
     }
 
-    // Save all selected document details.
-    for (const detail of detailRecords) {
-      transaction.set(detail.ref, detail.data);
+    if (JSON.stringify(acceptedIds) !== JSON.stringify([...input.acceptedStudentIds].sort())) {
+      throw new Error("Your group changed. Please click Next to review and confirm it again.");
     }
 
-    // Submit the consolidated group request.
+    const memberCount = acceptedIds.length + 1;
+    const details = input.details.map((detail) => {
+      const quantity = detail.quantity * memberCount;
+      return {
+        ...detail,
+        quantity,
+        subtotal: detail.unit_price === null ? null : detail.unit_price * quantity,
+      };
+    });
+    const totals = {
+      number_of_copies: copiesPerMember * memberCount,
+      total_amount: details.reduce((total, detail) => total + (detail.subtotal ?? 0), 0),
+    };
+
+    details.forEach((detail, index) => {
+      const ref = detailRefs[index];
+      transaction.set(ref, { ...detail, detail_id: ref.id, request_id });
+    });
+
     transaction.update(requestRef, {
       purpose: input.purpose.trim(),
-      number_of_copies: input.number_of_copies,
-      total_amount: input.total_amount,
+      ...totals,
       status: "PENDING",
       finalized_at: serverTimestamp(),
       submitted_at: serverTimestamp(),
-            updated_at: serverTimestamp(),
+      updated_at: serverTimestamp(),
     });
+    return totals;
   });
 
   await logActivity(
-    { id: submittedBy, name: submittedBy, role: "student" },
+    { id: input.student_id, name: input.student_id, role: "student" },
     "REQUEST_SUBMITTED",
     `Submitted group document request ${request_id}.`,
     {
       request_method: "WITH_OTHERS",
-      number_of_copies: input.number_of_copies,
-      total_amount: input.total_amount,
+      ...totals,
     },
     request_id
   );
@@ -473,54 +416,91 @@ export async function createDocumentDetails(
 /** Most students one group request can invite (declined ones don't count). */
 export const MAX_GROUP_INVITES = 20;
 
+async function readGroupDraft(transaction: Transaction, requestId: string, ownerId?: string) {
+  const request = await transaction.get(doc(db, "document_requests", requestId));
+  const data = request.data();
+
+  if (!data) throw new Error("The group request could not be found.");
+  if (ownerId !== undefined && data.student_id !== ownerId) {
+    throw new Error("You can only change your own group request.");
+  }
+  if (data.request_method !== "WITH_OTHERS" || data.status !== "DRAFT") {
+    throw new Error("This group request is no longer a draft.");
+  }
+
+  return { ref: request.ref, studentId: String(data.student_id ?? "") };
+}
+
+async function readGroupMembers(transaction: Transaction, requestId: string) {
+  const snapshot = await getDocsFromServer(query(
+    collection(db, "group_request_members"),
+    where("request_id", "==", requestId),
+  ));
+  const members = await Promise.all(snapshot.docs.map((member) => transaction.get(member.ref)));
+  return members.filter((member) => member.exists());
+}
+
 export async function createGroupMember(
   request_id: string,
   student_id: string
 ): Promise<string> {
-  // Count the group's current invitations from Firestore itself, so the
-  // limit holds even if the screen is out of date.
-  const existing = await getDocs(
-    query(
-      collection(db, "group_request_members"),
-      where("request_id", "==", request_id)
-    )
-  );
-
-  const activeInvites = existing.docs.filter(
-    (member) =>
-      String(member.data().invitation_status || "").toUpperCase() !== "DECLINED"
-  ).length;
-
-  if (activeInvites >= MAX_GROUP_INVITES) {
-    throw new Error(
-      `A group request can invite up to ${MAX_GROUP_INVITES} students.`
-    );
-  }
-
   const member_id = crypto.randomUUID();
-
   const invitation_token = crypto.randomUUID();
 
-  await setDoc(
-    doc(db, "group_request_members", member_id),
-    {
+  await runTransaction(db, async (transaction) => {
+    const draft = await readGroupDraft(transaction, request_id);
+    const members = await readGroupMembers(transaction, request_id);
+    const inviteeId = student_id.trim().toLowerCase();
+
+    if (inviteeId === draft.studentId.trim().toLowerCase()) {
+      throw new Error("You cannot add yourself to the group request.");
+    }
+    if (members.some((member) => String(member.data()?.student_id).toLowerCase() === inviteeId)) {
+      throw new Error("This student is already in the group request.");
+    }
+    const activeInvites = members.filter((member) => member.data()?.invitation_status !== "DECLINED").length;
+    if (activeInvites >= MAX_GROUP_INVITES) {
+      throw new Error(`A group request can invite up to ${MAX_GROUP_INVITES} students.`);
+    }
+
+    transaction.set(doc(db, "group_request_members", member_id), {
       member_id,
       request_id,
-      student_id,
-
+      student_id: student_id.trim(),
       invitation_status: "PENDING",
-
       invitation_token,
-
       invitation_sent: false,
-
       invited_at: serverTimestamp(),
       responded_at: null,
       last_resend_at: null,
-    }
-  );
+    });
+    // Touch the draft so concurrent membership changes, submission, and cancellation retry together.
+    transaction.update(draft.ref, { updated_at: serverTimestamp() });
+  });
 
   return member_id;
+}
+
+export async function removeDraftGroupMember(requestId: string, ownerId: string, memberId: string) {
+  await runTransaction(db, async (transaction) => {
+    const draft = await readGroupDraft(transaction, requestId, ownerId);
+    const member = await transaction.get(doc(db, "group_request_members", memberId));
+    if (!member.exists()) return;
+    if (member.data().request_id !== requestId) {
+      throw new Error("This group member record could not be identified.");
+    }
+    transaction.delete(member.ref);
+    transaction.update(draft.ref, { updated_at: serverTimestamp() });
+  });
+}
+
+export async function cancelDraftGroupDocumentRequest(requestId: string, ownerId: string) {
+  await runTransaction(db, async (transaction) => {
+    const draft = await readGroupDraft(transaction, requestId, ownerId);
+    const members = await readGroupMembers(transaction, requestId);
+    members.forEach((member) => transaction.delete(member.ref));
+    transaction.delete(draft.ref);
+  });
 }
 
 /* =========================================================
@@ -682,7 +662,8 @@ export function subscribeToDocumentRequest(
 export function subscribeToStudentDocumentRequests(
   student_id: string,
   callback: (
-    data: Record<string, unknown>[]
+    data: Record<string, unknown>[],
+    loaded: boolean,
   ) => void
 ): () => void {
   // Requests created by the student.
@@ -704,6 +685,9 @@ export function subscribeToStudentDocumentRequests(
   >();
 
   let isActive = true;
+  let ownLoaded = false;
+  let membershipsLoaded = false;
+  const pendingShared = new Set<string>();
 
   const emitRequests = () => {
     if (!isActive) return;
@@ -719,7 +703,10 @@ export function subscribeToStudentDocumentRequests(
       });
     });
 
-    callback(Array.from(combined.values()));
+    const rows = Array.from(combined.values(), (request) =>
+      canPickUpDocument(request, student_id) ? request : { ...request, claim_code: null }
+    );
+    callback(rows, ownLoaded && membershipsLoaded && pendingShared.size === 0);
   };
 
   // Listen to requests created by this student.
@@ -731,6 +718,7 @@ export function subscribeToStudentDocumentRequests(
   const unsubscribeOwn = onSnapshot(
     ownRequestsQuery,
     (snapshot) => {
+      ownLoaded = true;
       ownRequests.clear();
 
       snapshot.docs.forEach((item) => {
@@ -740,6 +728,11 @@ export function subscribeToStudentDocumentRequests(
         });
       });
 
+      emitRequests();
+    },
+    (error) => {
+      console.warn("Could not load the student's requests:", error);
+      ownLoaded = true;
       emitRequests();
     }
   );
@@ -754,6 +747,7 @@ export function subscribeToStudentDocumentRequests(
     membershipsQuery,
     (snapshot) => {
       if (!isActive) return;
+      membershipsLoaded = true;
 
       const acceptedRequestIds = new Set<string>();
 
@@ -776,12 +770,14 @@ export function subscribeToStudentDocumentRequests(
           unsubscribe();
           requestListeners.delete(requestId);
           sharedRequests.delete(requestId);
+          pendingShared.delete(requestId);
         }
       }
 
       // Subscribe to each newly accepted shared request.
       acceptedRequestIds.forEach((requestId) => {
         if (requestListeners.has(requestId)) return;
+        pendingShared.add(requestId);
 
         const requestRef = doc(
           db,
@@ -793,6 +789,7 @@ export function subscribeToStudentDocumentRequests(
           requestRef,
           (requestSnapshot) => {
             if (!isActive) return;
+            pendingShared.delete(requestId);
 
             if (!requestSnapshot.exists()) {
               sharedRequests.delete(requestId);
@@ -817,12 +814,23 @@ export function subscribeToStudentDocumentRequests(
             }
 
             emitRequests();
+          },
+          (error) => {
+            console.warn("Could not load a shared request:", error);
+            pendingShared.delete(requestId);
+            sharedRequests.delete(requestId);
+            emitRequests();
           }
         );
 
         requestListeners.set(requestId, unsubscribe);
       });
 
+      emitRequests();
+    },
+    (error) => {
+      console.warn("Could not load the student's group memberships:", error);
+      membershipsLoaded = true;
       emitRequests();
     }
   );

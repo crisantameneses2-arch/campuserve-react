@@ -14,6 +14,7 @@ import {
 
 import { auth, db } from "../../../firebase";
 
+import CampuServeLogo from "../../components/CampuServeLogo";
 import ItemStocks from "../../pages/student/ItemStocks";
 import ItemReservation from "../../pages/student/ItemReservation";
 import DocumentRequestWizard from "../../pages/student/DocumentRequestWizard";
@@ -82,6 +83,7 @@ import StudentGuide from "../../components/guide/StudentGuide";
 import UserGuidePage from "../../components/guide/UserGuidePage";
 import type { GuideStep } from "../../components/guide/guideSteps";
 import { DASHBOARD_TOUR } from "../../components/guide/guideSteps";
+import { canPickUpDocument } from "../../utils/documentPickup";
 
 type StudentDashboardProps = {
   account: {
@@ -153,7 +155,7 @@ const PAGE_TITLES: Record<DashboardPage, string> = {
   transactions: "Transaction history",
   notifications: "Notifications",
   messages: "Messages",
-  help: "Help Center & FAQs",
+  help: "FAQs",
   guide: "User Guide",
   contact: "Contact support",
   profile: "My profile",
@@ -198,14 +200,14 @@ export default function StudentDashboard({
   const [checkInOffice, setCheckInOffice] = useState<QueueOffice | null>(queueCheckIn);
   const [checkInKey, setCheckInKey] = useState(routeState?.queueKey || "");
   const [activePage, setActivePage] =
-    useState<DashboardPage>(openQueue ? "queue" : "dashboard");
+    useState<DashboardPage>(openQueue ? "claimStub" : "dashboard");
 
   useEffect(() => {
     if (queueCheckIn) {
       setCheckInOffice(queueCheckIn);
       setCheckInKey(routeState?.queueKey || "");
     }
-    if (openQueue) setActivePage("queue");
+    if (openQueue) setActivePage("claimStub");
     if (routeState?.openQueue) navigate("/student", { replace: true, state: null });
   }, [queueCheckIn, openQueue, routeState?.openQueue, routeState?.queueKey, navigate]);
 
@@ -296,6 +298,7 @@ export default function StudentDashboard({
         setDocumentTransactions(
           snapshot.docs.map((document) => {
             const data = document.data();
+            const claimCode = canPickUpDocument(data, studentId) ? String(data.claim_code || "") : "";
 
             return {
               key: `DOCUMENT-${document.id}`,
@@ -305,12 +308,12 @@ export default function StudentDashboard({
               status: String(data.status || "PENDING"),
               payment_status: String(data.payment_status || ""),
 
-              claimCode: String(data.claim_code || ""),
+              claimCode,
               date: String(data.requested_date || ""),
               time: String(data.requested_time || ""),
               createdAt: data.created_at,
 
-              details: data,
+              details: { ...data, claim_code: claimCode || null },
             };
           })
         );
@@ -460,7 +463,7 @@ export default function StudentDashboard({
   const receiptSeenKey = `campuserve-receipts-seen-${studentId}`;
 
   useEffect(() => {
-    if (!studentId || transactionsLoading || receiptTransaction) return;
+    if (introActive || !studentId || transactionsLoading || receiptTransaction) return;
 
     let seen: string[] = [];
 
@@ -489,7 +492,7 @@ export default function StudentDashboard({
       );
 
     if (fresh.length > 0) setReceiptTransaction(fresh[0]);
-  }, [studentId, transactions, transactionsLoading, receiptTransaction, receiptSeenKey]);
+  }, [introActive, studentId, transactions, transactionsLoading, receiptTransaction, receiptSeenKey]);
 
   function closeReceipt() {
     if (receiptTransaction) {
@@ -865,6 +868,7 @@ export default function StudentDashboard({
 
   function go(page: DashboardPage, options?: { groupInvites?: boolean }) {
     setOpenGroupInvites(Boolean(options?.groupInvites));
+    if (page !== "request") setSelectedDraftRequestId(null);
     if (page !== "messages") setOpenMessagesOffice(null);
     setMenuOpen(false);
     setActivePage(page);
@@ -884,6 +888,11 @@ export default function StudentDashboard({
 
   useStudentBodyClass();
   useApplyDarkMode();
+
+  // Reset inherited scroll on entry and before the intro reveals the dashboard.
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [introActive]);
 
   const pageTitle = PAGE_TITLES[activePage];
 
@@ -1052,11 +1061,10 @@ export default function StudentDashboard({
 
               {/* STUDENT SERVICES */}
 
-              <section className="sdx-section">
+              <section className="sdx-section" aria-labelledby="sdx-services-title">
                 <div className="sdx-heading">
-                  <span className="sdx-tag">{t("YOUR STUDENT SERVICES")}</span>
-                  <h2>{t("Your campus, simplified.")}</h2>
-                  <p>{t("Three simple ways to get things done on campus.")}</p>
+                  <span className="sdx-tag">{t("Student services")}</span>
+                  <h2 id="sdx-services-title">{t("Your campus experience starts here.")}</h2>
                 </div>
 
                 <div className="sdx-services" data-tour="services">
@@ -1177,7 +1185,9 @@ export default function StudentDashboard({
               {activePage === "request" && (
                 <DocumentRequestWizard
                   studentId={studentId}
+                  studentName={studentName}
                   draftRequestId={selectedDraftRequestId}
+                  onBackToDashboard={() => go("dashboard")}
                 />
               )}
 
@@ -1202,19 +1212,36 @@ export default function StudentDashboard({
               )}
 
               {activePage === "claimStub" && (
+                // Claim & Release holds the Registrar queue too: a document's stub
+                // opens with Scan QR code, or the student's number once in line.
                 <ClaimStubPage
                   studentId={studentId}
                   readyItems={readyItemReservations}
                   onBack={() => go("dashboard")}
+                  queueActive={myQueue.inLine || checkInOffice !== null}
+                  renderQueue={(requestId) => (
+                    <QueuePage
+                      compact
+                      requestId={requestId}
+                      studentId={studentId}
+                      studentName={studentName}
+                      checkInOffice={checkInOffice}
+                      checkInKey={checkInKey}
+                      onCheckInHandled={handleCheckInHandled}
+                    />
+                  )}
                 />
               )}
 
               {activePage === "queue" && (
+                // Live tracking only. Scan QR code and leaving the line are
+                // on a document's claim stub in Claim & Release.
                 <QueuePage
+                  trackOnly
                   studentId={studentId}
                   studentName={studentName}
-                  checkInOffice={checkInOffice}
-                  checkInKey={checkInKey}
+                  checkInOffice={null}
+                  checkInKey=""
                   onCheckInHandled={handleCheckInHandled}
                   onOpenClaimStub={() => go("claimStub")}
                 />
@@ -1284,7 +1311,6 @@ export default function StudentDashboard({
 
               {activePage === "settings" && (
                 <AccountSettings
-                  studentId={studentId}
                   studentLanguage={language}
                   onStudentLanguageChange={changeStudentLanguage}
                   textSize={textSize}
@@ -1350,7 +1376,7 @@ export default function StudentDashboard({
         />
       )}
 
-      {receiptTransaction && (
+      {!introActive && receiptTransaction && (
         <DigitalReceipt
           receipt={toReceipt(receiptTransaction, studentName, studentId)}
           onClose={closeReceipt}
@@ -1361,7 +1387,7 @@ export default function StudentDashboard({
       {!introActive && askGuide && !receiptTransaction && !guideSteps && (
         <div className="sgd-ask" role="dialog" aria-modal="true" aria-labelledby="sgd-ask-title">
           <div className="sgd-ask__card">
-            <div className="sgd-ask__art" aria-hidden="true">🦉</div>
+            <CampuServeLogo className="sgd-ask__logo" />
             <h2 id="sgd-ask-title">
               {t("Welcome")}{account.name ? `, ${account.name.trim().split(" ")[0]}` : ""}!
             </h2>
@@ -1469,7 +1495,7 @@ const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
       { page: "messages", label: "Messages", icon: "chat" },
       { page: "notifications", label: "Notifications", icon: "bell" },
       { page: "guide", label: "User Guide", icon: "compass" },
-      { page: "help", label: "Help Center & FAQs", icon: "help" },
+      { page: "help", label: "FAQs", icon: "help" },
       { page: "contact", label: "Contact Support", icon: "support" },
     ],
   },
@@ -1575,29 +1601,7 @@ function StudentSidebar({
         className="sdx-brand"
         onClick={() => onNavigate("dashboard")}
       >
-        <span className="sdx-logo" aria-hidden="true">
-          <svg fill="none" viewBox="0 0 44 44">
-            <path
-              d="M22 3 39 12.5v19L22 41 5 31.5v-19L22 3Z"
-              stroke="currentColor"
-              strokeWidth="1.6"
-            />
-            <path
-              d="M12.5 17.2 22 12l9.5 5.2V27L22 32l-9.5-5V17.2Z"
-              fill="currentColor"
-              fillOpacity=".2"
-              stroke="currentColor"
-              strokeWidth="1.4"
-            />
-            <path
-              d="m17 22 3 3 7-8"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="1.8"
-            />
-          </svg>
-        </span>
+        <CampuServeLogo className="sdx-logo" />
 
         <span className="sdx-brand__text">
           <strong>CampuServe</strong>
@@ -2885,27 +2889,42 @@ function ServiceArt({ name, tone }: { name: ServiceArtName; tone: ServiceTone })
     <svg fill="none" viewBox="0 0 160 160" aria-hidden="true">
       {defs}
 
-      <g transform="rotate(-18 80 80)">
-        {/* ticket body with notches at the tear line */}
+      <g transform="rotate(-24 80 80)">
+        {/* soft edge under the ticket, for a little thickness */}
         <path
-          d="M18 50h30a9 9 0 0 0 18 0h70a10 10 0 0 1 10 10v44a10 10 0 0 1-10 10H66a9 9 0 0 0-18 0H18a10 10 0 0 1-10-10V60a10 10 0 0 1 10-10Z"
+          d="M23 56H51a7 7 0 0 0 14 0H137a9 9 0 0 1 9 9V103a9 9 0 0 1-9 9H65a7 7 0 0 0-14 0H23a9 9 0 0 1-9-9V65a9 9 0 0 1 9-9Z"
+          fill={c.mid}
+          opacity=".55"
+        />
+        {/* ticket body, notched where the stub tears off */}
+        <path
+          d="M23 52H51a7 7 0 0 0 14 0H137a9 9 0 0 1 9 9V99a9 9 0 0 1-9 9H65a7 7 0 0 0-14 0H23a9 9 0 0 1-9-9V61a9 9 0 0 1 9-9Z"
+          fill={url("mid")}
+        />
+
+        {/* stub panel, with cut-in corners */}
+        <path
+          d="M27 60H45a5 5 0 0 0 5 5V95a5 5 0 0 0-5 5H27a5 5 0 0 0-5-5V65a5 5 0 0 0 5-5Z"
           fill={url("glass")}
         />
-        {/* stub */}
-        <rect x="17" y="62" width="23" height="40" rx="5" fill={c.mid} opacity=".75" />
+        <rect x="34" y="69" width="4" height="22" rx="2" fill={c.deep} opacity=".4" />
+
         {/* tear line */}
-        <path d="M57 64v36" stroke={c.mid} strokeWidth="2.5" strokeDasharray="4 4" strokeLinecap="round" />
-        {/* main panel */}
-        <rect x="70" y="60" width="66" height="44" rx="7" fill={url("hi")} />
-        <circle cx="86" cy="76" r="7" fill={c.mid} />
-        <path d="M80 93h26" stroke={c.deep} strokeWidth="4" strokeLinecap="round" opacity=".7" />
-        {/* barcode */}
+        <path d="M58 63v34" stroke={c.hi} strokeWidth="2.5" strokeDasharray="3 4" strokeLinecap="round" />
+
+        {/* main panel, with cut-in corners */}
         <path
-          d="M117 68v28M121 68v28M126 68v28M129 68v28M133 68v28"
-          stroke={c.deep}
-          strokeWidth="2"
-          opacity=".75"
+          d="M72 60H132a6 6 0 0 0 6 6V94a6 6 0 0 0-6 6H72a6 6 0 0 0-6-6V66a6 6 0 0 0 6-6Z"
+          fill={url("hi")}
         />
+        <rect x="78" y="76" width="26" height="8" rx="4" fill={c.deep} opacity=".7" />
+
+        {/* barcode, kept to a few bars */}
+        <g fill={c.deep} opacity=".55">
+          <rect x="114" y="71" width="3" height="18" rx="1" />
+          <rect x="120" y="71" width="3" height="18" rx="1" />
+          <rect x="126" y="71" width="3" height="18" rx="1" />
+        </g>
       </g>
     </svg>
   );

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import CampuServeLogo from "../../components/CampuServeLogo";
 import { useNotifications } from "../../hooks/useNotifications";
 import {
     markNotificationRead,
@@ -1644,9 +1645,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                     <div className="menu-brand">
 
-                        <div className="brand-mark">
-                            C
-                        </div>
+                        <CampuServeLogo className="brand-mark" />
 
                         <div>
                             <strong>

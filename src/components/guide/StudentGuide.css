@@ -266,15 +266,12 @@
   to { opacity: 1; transform: none; }
 }
 
-.sgd-ask__art {
-  display: grid;
-  place-items: center;
+.sgd-ask__logo {
+  display: block;
   width: 64px;
   height: 64px;
   margin: 0 auto 12px;
   border-radius: 20px;
-  background: linear-gradient(145deg, #e4eeff, #cbefbc);
-  font-size: calc(30px * var(--student-text-scale, 1));
 }
 
 .sgd-ask__card h2 {
@@ -519,4 +516,14 @@
 
 @keyframes sgd-tap-edge {
   50% { transform: translateY(-4px); }
+}
+
+.sgd-card .sgd-phone-text {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .sgd-card .sgd-phone-text {
+    display: block;
+  }
 }

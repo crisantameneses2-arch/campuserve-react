@@ -16,6 +16,7 @@ import {
   type QueueTicketStatus,
 } from "../constants/queue";
 import { startMinutes } from "./scheduling";
+import { canPickUpDocument } from "../utils/documentPickup";
 
 /*
  * SMART QUEUING (student side)
@@ -93,6 +94,11 @@ export function periodOf(requestedTime: string): "AM" | "PM" | null {
   if (!/\d{1,2}:\d{2}/.test(value)) return null;
   return startMinutes(value) < 12 * 60 ? "AM" : "PM";
 }
+
+/** Use the live site for QR posters printed from local development. */
+export const QUEUE_PUBLIC_URL: string =
+  import.meta.env.VITE_PUBLIC_APP_URL ??
+  (import.meta.env.DEV ? "https://campuserve-react.vercel.app" : window.location.origin);
 
 /** The link inside the printed QR poster. */
 export function queueCheckInUrl(office: QueueOffice, key: string, origin = window.location.origin) {
@@ -263,10 +269,10 @@ export async function checkInToQueue({
     const claimable = requestSnapshots
       .filter((snapshot) => snapshot.exists())
       .map((snapshot) => ({ id: snapshot.id, data: snapshot.data() }))
-      .filter((request) => !checkInBlocker(request.data));
+      .filter((request) => canPickUpDocument(request.data, studentId) && !checkInBlocker(request.data));
 
     if (claimable.length === 0) {
-      const first = requestSnapshots.find((snapshot) => snapshot.exists());
+      const first = requestSnapshots.find((snapshot) => snapshot.exists() && canPickUpDocument(snapshot.data(), studentId));
       throw new Error(
         (first && checkInBlocker(first.data() || {})) ||
           "You have no documents to claim today."
@@ -291,17 +297,33 @@ export async function checkInToQueue({
 
     // Already in line: scanning again keeps the same number.
     if (existing && ACTIVE_QUEUE_STATUSES.includes(existing.status)) {
+      const newRequests = claimable.filter((request) => !existing.request_ids?.includes(request.id));
+      if (newRequests.length > 0 && existing.status !== "SERVING") {
+        transaction.update(ticketRef, {
+          request_ids: [...(existing.request_ids || []), ...newRequests.map((request) => request.id)],
+          claim_codes: [...(existing.claim_codes || []), ...newRequests.map((request) => String(request.data.claim_code))],
+          updated_at: serverTimestamp(),
+        });
+      }
       return {
         ticket_number: String(existing.queue_number),
         alreadyInLine: true,
       };
     }
 
-    if (existing?.status === "DONE") {
-      throw new Error("You've already claimed your documents today.");
+    // Served earlier today: a new number is fine for documents that became
+    // ready since (released ones are COMPLETED, so they aren't claimable).
+    const servedEarlier = existing?.status === "DONE";
+    if (servedEarlier) {
+      const claimedBefore = new Set<string>(
+        Array.isArray(existing.request_ids) ? existing.request_ids.map(String) : []
+      );
+      if (claimable.every((request) => claimedBefore.has(request.id))) {
+        throw new Error("You've already claimed your documents today.");
+      }
     }
 
-    // ---- new number (also used to rejoin after SKIPPED or LEFT) ----
+    // ---- new number (also after SKIPPED or LEFT, or a new visit after DONE) ----
     const lastNumber = isToday ? Number(officeData.last_number || 0) : 0;
     const waiting: string[] =
       isToday && Array.isArray(officeData.waiting) ? officeData.waiting.map(String) : [];
@@ -339,8 +361,8 @@ export async function checkInToQueue({
       claim_codes: claimable.map((request) => String(request.data.claim_code)),
       checked_in_at: serverTimestamp(),
       updated_at: serverTimestamp(),
-      // Kept so the Registrar can see a student rejoined.
-      rejoin_count: existing ? Number(existing.rejoin_count || 0) + 1 : 0,
+      // Kept so the Registrar can see a student rejoined (a new visit isn't a rejoin).
+      rejoin_count: existing && !servedEarlier ? Number(existing.rejoin_count || 0) + 1 : 0,
     });
 
     return { ticket_number: queueNumber, alreadyInLine: false };

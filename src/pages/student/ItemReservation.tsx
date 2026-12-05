@@ -22,6 +22,7 @@ import {
 import { logActivity } from "../../services/activityLog";
 
 import ItemImage from "../../components/items/ItemImage";
+import CheckMark from "../../components/CheckMark";
 import PaperPlaneAnimation from "../../components/PaperPlaneAnimation/PaperPlaneAnimation";
 import { getItemCardTone } from "../../components/items/itemArtKind";
 
@@ -140,9 +141,8 @@ export default function ItemReservation({
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
   }, [selectedItem, showCheckout, success]);
 
-  // Search + "available only" filter (display only)
+  // Search
   const [search, setSearch] = useState("");
-  const [availableOnly, setAvailableOnly] = useState(false);
 
   // Saved (hearted) items, remembered on this browser for this student
   const favoritesKey = `campuserve:savedItems:${studentId}`;
@@ -396,11 +396,8 @@ export default function ItemReservation({
               .includes(term)
           : true
       )
-      .filter((product) =>
-        availableOnly ? product.totalAvailableOnline > 0 : true
-      )
       .sort((a, b) => a.displayOrder - b.displayOrder);
-  }, [reservationItems, filteredInventory, search, availableOnly, t]);
+  }, [reservationItems, filteredInventory, search, t]);
 
   const sortedSelectedSizes = useMemo(
     () =>
@@ -429,6 +426,42 @@ export default function ItemReservation({
         ? sizes[0].size
         : null
     );
+  }
+
+  function addSelectedItemToCart() {
+    if (!selectedItem || !selectedSize || !selectedInventory) {
+      return false;
+    }
+
+    const price = selectedInventory.price ?? 0;
+    const inventoryId = selectedInventory.id;
+
+    setCart((currentCart) => {
+      const existingIndex = currentCart.findIndex(
+        (item) => item.inventoryId === inventoryId
+      );
+
+      if (existingIndex !== -1) {
+        return currentCart.map((item, index) =>
+          index === existingIndex
+            ? { ...item, quantity: Math.min(5, item.quantity + quantity) }
+            : item
+        );
+      }
+
+      return [
+        ...currentCart,
+        {
+          inventoryId,
+          itemName: selectedItem,
+          size: selectedSize,
+          quantity,
+          price,
+        },
+      ];
+    });
+
+    return true;
   }
 
   function removeFromCart(inventoryId: string) {
@@ -969,7 +1002,7 @@ export default function ItemReservation({
               onClick={handleReserve}
               disabled={reserving || cart.length === 0}
             >
-              {reserving ? t("Reserving...") : t("Reserve items")}
+              {reserving ? t("Reserving...") : t("Reserve Now")}
             </button>
           </section>
         </div>
@@ -1166,65 +1199,36 @@ export default function ItemReservation({
 
               <button
                 type="button"
+                className="irx-btn irx-btn--cart irx-btn--grow"
+                disabled={!selectedInventory || maxQuantity <= 0}
+                onClick={addSelectedItemToCart}
+              >
+                {!selectedInventory && hasRealSizes
+                  ? t("Choose a size")
+                  : (
+                    <>
+                      <CartIcon />
+                      {t("Add to cart")}
+                    </>
+                  )}
+              </button>
+
+              <button
+                type="button"
                 className="irx-btn irx-btn--primary irx-btn--grow"
                 disabled={!selectedInventory || maxQuantity <= 0}
                 onClick={() => {
-                  if (
-                    !selectedItem ||
-                    !selectedSize ||
-                    !selectedInventory
-                  ) {
-                    return;
+                  if (addSelectedItemToCart()) {
+                    setSelectedItem(null);
+                    setSelectedSize(null);
+                    setQuantity(1);
+                    setShowCheckout(true);
                   }
-
-                  const price = selectedInventory.price ?? 0;
-                  const inventoryId = selectedInventory.id;
-
-                  setCart((currentCart) => {
-                    const existingIndex = currentCart.findIndex(
-                      (item) => item.inventoryId === inventoryId
-                    );
-
-                    // If item already exists, increase quantity
-                    if (existingIndex !== -1) {
-                      return currentCart.map((item, index) => {
-                        if (index !== existingIndex) {
-                          return item;
-                        }
-
-                        return {
-                          ...item,
-                          quantity: Math.min(
-                            5,
-                            item.quantity + quantity
-                          ),
-                        };
-                      });
-                    }
-
-                    // Add new item
-                    return [
-                      ...currentCart,
-                      {
-                        inventoryId,
-                        itemName: selectedItem,
-                        size: selectedSize,
-                        quantity,
-                        price,
-                      },
-                    ];
-                  });
-
-                  setSelectedItem(null);
-                  setSelectedSize(null);
-                  setQuantity(1);
-
-                  setShowCheckout(true);
                 }}
               >
                 {!selectedInventory && hasRealSizes
                   ? t("Choose a size")
-                  : t("Add to reservation")}
+                  : t("Reserve Now")}
               </button>
             </div>
           </div>
@@ -1253,23 +1257,6 @@ export default function ItemReservation({
           />
         </label>
 
-        <button
-          type="button"
-          className={`irx-filter-btn ${availableOnly ? "is-on" : ""}`}
-          onClick={() => setAvailableOnly(!availableOnly)}
-          aria-pressed={availableOnly}
-          title={
-            availableOnly
-              ? t("Showing available items only")
-              : t("Show available items only")
-          }
-        >
-          <FilterIcon />
-          <span className="irx-visually-hidden">
-            {t("Show available items only")}
-          </span>
-        </button>
-
         {/* How reserving works (shown once here instead of on every item). */}
         <div className="irx-search-note" role="note">
           <span className="irx-search-note__mark" aria-hidden="true">
@@ -1295,7 +1282,7 @@ export default function ItemReservation({
             onClick={() => setSelectedCategory(category)}
           >
             {selectedCategory === category && (
-              <span aria-hidden="true">✓</span>
+              <CheckMark size="1.1em" className="irx-chip__check" />
             )}
             {t(category)}
           </button>
@@ -1314,9 +1301,6 @@ export default function ItemReservation({
           </button>
         )}
 
-        {availableOnly && (
-          <span className="irx-chip irx-chip--note">{t("Available only")}</span>
-        )}
       </div>
 
       {/* ITEMS */}
@@ -1327,8 +1311,8 @@ export default function ItemReservation({
           <p>
             {selectedCategory === "Saved" && !search
               ? t("Tap the heart on an item to save it here.")
-              : search || availableOnly
-                ? t("Try another search or turn off the available-only filter.")
+              : search
+                ? t("Try another search.")
                 : t("No items are available in this category.")}
           </p>
         </div>
@@ -1616,21 +1600,3 @@ function SearchIcon() {
   );
 }
 
-function FilterIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="19"
-      height="19"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
-      <circle cx="15" cy="7" r="2" />
-      <circle cx="9" cy="17" r="2" />
-    </svg>
-  );
-}

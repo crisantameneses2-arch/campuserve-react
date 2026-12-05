@@ -1003,3 +1003,9 @@
   outline: 2px solid rgba(255, 255, 255, 0.6);
   outline-offset: 2px;
 }
+
+/* Rounded tick in front of "I accepted the invitation." */
+.msx-msg__check {
+  margin-right: 5px;
+  vertical-align: -0.2em;
+}

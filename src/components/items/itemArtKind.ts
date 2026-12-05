@@ -44,13 +44,13 @@ export function getItemTone(kind: ItemArtKind): "mint" | "sky" | "sand" {
   return "sky";
 }
 
-export type ItemCardTone = "mint" | "sky" | "sand";
+export type ItemCardTone = "mint" | "sky" | "sand" | "lace";
 
 /** Colour of an item's card, from its name. */
 export function getItemCardTone(itemName: string): ItemCardTone {
   const name = itemName.toLowerCase();
 
-  if (name.includes("lace") || name.includes("lanyard")) return "sky";
+  if (name.includes("lace") || name.includes("lanyard")) return "lace";
   if (name.includes("fabric")) return "sky";
 
   return getItemTone(getItemArtKind(itemName));

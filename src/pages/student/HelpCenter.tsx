@@ -180,10 +180,6 @@ export default function HelpCenter() {
                     </p>
                 </div>
             </div>
-
-            <small className="help-center-font-credit">
-                {t("Uni Sans by")}{" "} <a href="https://www.fontfabric.com/">Fontfabric</a>.
-            </small>
         </div>
     );
 }

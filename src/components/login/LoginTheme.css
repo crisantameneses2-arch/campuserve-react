@@ -102,20 +102,11 @@ body.cs-owl-login-body {
 }
 
 .cs-owl-login .login-brand-emblem {
-  display: grid;
-  place-items: center;
   width: 45px;
   height: 45px;
   flex: 0 0 45px;
-  background: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(245, 222, 87, 0.48);
   border-radius: 13px;
-  color: var(--owl-sun-light);
-}
-
-.cs-owl-login .login-brand-emblem svg {
-  width: 29px;
-  height: 29px;
 }
 
 .cs-owl-login .login-brand-lockup strong {
@@ -1056,11 +1047,6 @@ body.cs-owl-login-body {
     height: 34px;
     flex-basis: 34px;
     border-radius: 10px;
-  }
-
-  .cs-owl-login .login-brand-emblem svg {
-    width: 24px;
-    height: 24px;
   }
 
   .cs-owl-login .login-brand-lockup small {

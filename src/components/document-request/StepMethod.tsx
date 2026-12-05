@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import {
   KeyboardEvent,
@@ -11,6 +10,7 @@ import {
 } from "../../services/groupRequests";
 import { MAX_GROUP_INVITES } from "../../services/documentRequests";
 import { useIconPaint } from "./iconPaint";
+import { getCollegeTone } from "./collegeTone";
 
 /* =========================================================
    TYPES
@@ -597,7 +597,7 @@ export default function StepMethod({
 
           {searchedStudent && canEditMembers && !groupFull && (
             <div className="rwx-found">
-              <span className="rwx-avatar">
+              <span className={`rwx-avatar rwx-tone--${getCollegeTone(searchedStudent.college) || "none"}`}>
                 {getInitials(searchedStudent.name || searchedStudent.studentId)}
               </span>
 
@@ -606,9 +606,6 @@ export default function StepMethod({
                 <strong>{searchedStudent.name}</strong>
                 <small>
                   {searchedStudent.studentId}
-                  {searchedStudent.email
-                    ? ` · ${searchedStudent.email}`
-                    : ""}
                 </small>
               </div>
 
@@ -698,48 +695,21 @@ export default function StepMethod({
  * behind it and small white details, painted with blue gradients.
  */
 /*
- * Request-method icons, glass style: bold gradient figures sit behind a
- * frosted-glass request card. Where the card covers a figure, that part
- * is drawn again blurred and clipped to the card, so it reads like real
- * frosted glass.
+ * Request-method icons: flat figures in the dashboard's style, filled with
+ * soft diagonal gradients in blue, green and yellow, with a flat request
+ * card laid in front.
  */
 type Paint = ReturnType<typeof useIconPaint>;
 
-/* the glass card both icons share: a frosted pane with a light rim and
-   two gradient text lines */
-const CARD = "M10 23h15a5 5 0 0 1 5 5v11a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5V28a5 5 0 0 1 5-5z";
-
-function GlassCard({ paint, behind }: { paint: Paint; behind: ReactNode }) {
-  const clip = `rwx-glass-clip-${paint.uid}`;
-  const blur = `rwx-glass-blur-${paint.uid}`;
-  const rim = `rwx-glass-rim-${paint.uid}`;
+/* the request card both icons share: a flat yellow card with a folded
+   corner and white text lines */
+function RequestCard({ paint }: { paint: Paint }) {
   return (
     <g>
-      <defs>
-        <clipPath id={clip}>
-          <path d={CARD} />
-        </clipPath>
-        <filter id={blur} x="-30%" y="-30%" width="160%" height="160%">
-          <feGaussianBlur stdDeviation="2.4" />
-        </filter>
-        <linearGradient id={rim} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#fff" stopOpacity="0.95" />
-          <stop offset="1" stopColor="#fff" stopOpacity="0.35" />
-        </linearGradient>
-      </defs>
-
-      {/* what is behind the glass, softened */}
-      <g clipPath={`url(#${clip})`}>
-        <g filter={`url(#${blur})`}>{behind}</g>
-      </g>
-
-      {/* the pane itself */}
-      <path d={CARD} fill="#fff" fillOpacity={0.5} />
-      <path d={CARD} fill="none" stroke={`url(#${rim})`} strokeWidth={1.2} />
-
-      {/* text lines on the card */}
-      <rect x="10" y="30" width="15" height="3" rx="1.5" fill={paint.front} />
-      <rect x="10" y="36" width="9" height="3" rx="1.5" fill={paint.front} opacity={0.55} />
+      <path d="M9 23h14l6 6v10a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V28a5 5 0 0 1 5-5z" fill={paint.yellow} />
+      <path d="M23 23v3a3 3 0 0 0 3 3h3z" fill={paint.yellowSoft} />
+      <rect x="9" y="31" width="14" height="3" rx="1.5" fill="#fff" />
+      <rect x="9" y="37" width="9" height="3" rx="1.5" fill="#fff" fillOpacity={0.75} />
     </g>
   );
 }
@@ -747,17 +717,14 @@ function GlassCard({ paint, behind }: { paint: Paint; behind: ReactNode }) {
 /* Solo request: one person, with their request card in front. */
 function SoloIcon() {
   const paint = useIconPaint();
-  const person = (
-    <g fill={paint.front}>
-      <circle cx="29" cy="12.5" r="7.5" />
-      <path d="M29 22.5c7.7 0 14 5.6 14 13.2V40a4 4 0 0 1-4 4H19a4 4 0 0 1-4-4v-4.3c0-7.6 6.3-13.2 14-13.2z" />
-    </g>
-  );
   return (
     <svg viewBox="0 0 48 48" fill="none">
       {paint.defs}
-      {person}
-      <GlassCard paint={paint} behind={person} />
+      <g fill={paint.blue}>
+        <circle cx="29" cy="12.5" r="7.5" />
+        <path d="M29 22.5c7.7 0 14 5.6 14 13.2V40a4 4 0 0 1-4 4H19a4 4 0 0 1-4-4v-4.3c0-7.6 6.3-13.2 14-13.2z" />
+      </g>
+      <RequestCard paint={paint} />
     </svg>
   );
 }
@@ -766,23 +733,18 @@ function SoloIcon() {
    request card in front. */
 function GroupIcon() {
   const paint = useIconPaint();
-  const people = (
-    <g>
-      <g fill={paint.mid}>
-        <circle cx="16" cy="11" r="5.6" />
-        <path d="M16 18.6c5.8 0 10.4 4.2 10.4 9.8v2.4a3 3 0 0 1-3 3H8.6a3 3 0 0 1-3-3v-2.4c0-5.6 4.6-9.8 10.4-9.8z" />
-      </g>
-      <g fill={paint.front}>
-        <circle cx="32" cy="13" r="7" />
-        <path d="M32 22.4c7.2 0 13 5.3 13 12.4V40a4 4 0 0 1-4 4H23a4 4 0 0 1-4-4v-5.2c0-7.1 5.8-12.4 13-12.4z" />
-      </g>
-    </g>
-  );
   return (
     <svg viewBox="0 0 48 48" fill="none">
       {paint.defs}
-      {people}
-      <GlassCard paint={paint} behind={people} />
+      <g fill={paint.green}>
+        <circle cx="16" cy="11" r="5.6" />
+        <path d="M16 18.6c5.8 0 10.4 4.2 10.4 9.8v2.4a3 3 0 0 1-3 3H8.6a3 3 0 0 1-3-3v-2.4c0-5.6 4.6-9.8 10.4-9.8z" />
+      </g>
+      <g fill={paint.blue}>
+        <circle cx="32" cy="13" r="7" />
+        <path d="M32 22.4c7.2 0 13 5.3 13 12.4V40a4 4 0 0 1-4 4H23a4 4 0 0 1-4-4v-5.2c0-7.1 5.8-12.4 13-12.4z" />
+      </g>
+      <RequestCard paint={paint} />
     </svg>
   );
 }
@@ -790,13 +752,13 @@ function GroupIcon() {
 function PersonIcon() {
   const paint = useIconPaint();
   return (
-    <svg viewBox="0 0 24 24" width="18" height="18" fill={paint.front}>
+    <svg viewBox="0 0 24 24" width="18" height="18">
       {paint.defs}
       <path
-        fill={paint.back}
+        fill={paint.green}
         d="M12 12.5a7.8 7.8 0 0 1 7.8 7.8v.2a1.5 1.5 0 0 1-1.5 1.5H5.7a1.5 1.5 0 0 1-1.5-1.5v-.2a7.8 7.8 0 0 1 7.8-7.8z"
       />
-      <circle cx="12" cy="8.2" r="4.6" />
+      <circle cx="12" cy="8.2" r="4.6" fill={paint.blue} />
     </svg>
   );
 }

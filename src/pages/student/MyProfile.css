@@ -59,6 +59,15 @@
     0 12px 24px rgba(5, 30, 52, 0.25);
 }
 
+/* Departmental colours (same set as the group-request badges):
+   CTE blue · CCS gray · CTHM pink · CASL green · CIT yellow · CBPA red */
+.mpx-avatar.mpx-avatar--cte { background: linear-gradient(145deg, #2f6fb8, #6aaee6); color: #fff; }
+.mpx-avatar.mpx-avatar--ccs { background: linear-gradient(145deg, #5d6b78, #9ba8b4); color: #fff; }
+.mpx-avatar.mpx-avatar--cthm { background: linear-gradient(145deg, #cf5583, #f29dbb); color: #fff; }
+.mpx-avatar.mpx-avatar--casl { background: linear-gradient(145deg, #2f9a62, #7ed29e); color: #fff; }
+.mpx-avatar.mpx-avatar--cit { background: linear-gradient(145deg, #e0a12a, #f8d160); color: #4f3600; }
+.mpx-avatar.mpx-avatar--cbpa { background: linear-gradient(145deg, #c0413d, #ec857c); color: #fff; }
+
 .mpx-hero__copy {
   position: relative;
   min-width: 0;

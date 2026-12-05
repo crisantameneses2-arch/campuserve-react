@@ -1,5 +1,6 @@
 import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import { Fragment } from "react";
+import CheckMark from "../CheckMark";
 
 interface StepProgressProps {
   currentStep: number;
@@ -57,7 +58,7 @@ export default function StepProgress({
             >
               <span className="rwx-step-number">
                 {isCompleted
-                  ? "✓"
+                  ? <CheckMark size="1.25em" />
                   : String(stepNumber).padStart(2, "0")}
               </span>
 
