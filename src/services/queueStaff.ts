@@ -14,6 +14,8 @@ import { db } from "../../firebase";
 import type { QueueOffice, QueueOfficeStatus } from "../constants/queue";
 import { notifyOnce, studentAudience } from "./notifications";
 import { todayKey, type QueueTicket } from "./queue";
+import { canPickUpDocument, isGroupDocumentRequest } from "../utils/documentPickup";
+import { millis } from "../utils/format";
 
 /*
  * SMART QUEUING (Registrar side)
@@ -377,18 +379,22 @@ export async function releaseTicket(
 ): Promise<string[]> {
   const released = await runTransaction(db, async (transaction) => {
     const officeSnapshot = await transaction.get(officeRef(office));
-    const snapshot = await transaction.get(ticketRef(ticket.id));
-    const requestRefs = (ticket.request_ids || []).map((id) => doc(db, "document_requests", id));
-    const requestSnapshots = await Promise.all(requestRefs.map((ref) => transaction.get(ref)));
-
-    const status = snapshot.data()?.status;
-    if (status !== "CALLED" && status !== "SERVING") {
+    const current = (await transaction.get(ticketRef(ticket.id))).data() as QueueTicket | undefined;
+    if (!current || (current.status !== "CALLED" && current.status !== "SERVING")) {
       throw new Error("Only the number at the window can be released.");
     }
+    const requestSnapshots = await Promise.all(current.request_ids.map((id) =>
+      transaction.get(doc(db, "document_requests", id))
+    ));
 
-    const ready = requestSnapshots.filter(
-      (item) => item.exists() && String(item.data()?.status || "").toUpperCase() === "READY_FOR_PICKUP"
-    );
+    const ready = requestSnapshots.filter((item) => {
+      const request = item.data();
+      if (!request || String(request.status || "").toUpperCase() !== "READY_FOR_PICKUP") return false;
+      // Before pickup assignments existed, accepted members could already be in line.
+      const legacyGroup = isGroupDocumentRequest(request) && !request.pickup_student_id;
+      return current.claim_codes.includes(String(request.claim_code)) &&
+        (legacyGroup || canPickUpDocument(request, current.student_id));
+    });
 
     if (ready.length === 0) {
       throw new Error("None of this student's documents are ready for pickup.");
@@ -400,16 +406,14 @@ export async function releaseTicket(
         released_at: serverTimestamp(),
         released_by: actor.id,
         released_by_name: actor.name,
-        queue_number: ticket.queue_number,
+        queue_number: current.queue_number,
         updated_at: serverTimestamp(),
       });
     });
 
     // Average serving time feeds the students' wait estimate.
     const state = readOffice(officeSnapshot.data());
-    const calledAt = snapshot.data()?.called_at;
-    const startedMs =
-      calledAt && typeof calledAt.toMillis === "function" ? calledAt.toMillis() : null;
+    const startedMs = millis(current.called_at);
     const minutes = startedMs ? Math.max(1, Math.min(60, (Date.now() - startedMs) / 60000)) : null;
     const servedCount = state.servedCount + 1;
     const avg =

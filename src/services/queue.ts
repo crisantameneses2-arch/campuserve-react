@@ -16,6 +16,7 @@ import {
   type QueueTicketStatus,
 } from "../constants/queue";
 import { startMinutes } from "./scheduling";
+import { canPickUpDocument } from "../utils/documentPickup";
 
 /*
  * SMART QUEUING (student side)
@@ -93,6 +94,11 @@ export function periodOf(requestedTime: string): "AM" | "PM" | null {
   if (!/\d{1,2}:\d{2}/.test(value)) return null;
   return startMinutes(value) < 12 * 60 ? "AM" : "PM";
 }
+
+/** Use the live site for QR posters printed from local development. */
+export const QUEUE_PUBLIC_URL: string =
+  import.meta.env.VITE_PUBLIC_APP_URL ??
+  (import.meta.env.DEV ? "https://campuserve-react.vercel.app" : window.location.origin);
 
 /** The link inside the printed QR poster. */
 export function queueCheckInUrl(office: QueueOffice, key: string, origin = window.location.origin) {
@@ -263,10 +269,10 @@ export async function checkInToQueue({
     const claimable = requestSnapshots
       .filter((snapshot) => snapshot.exists())
       .map((snapshot) => ({ id: snapshot.id, data: snapshot.data() }))
-      .filter((request) => !checkInBlocker(request.data));
+      .filter((request) => canPickUpDocument(request.data, studentId) && !checkInBlocker(request.data));
 
     if (claimable.length === 0) {
-      const first = requestSnapshots.find((snapshot) => snapshot.exists());
+      const first = requestSnapshots.find((snapshot) => snapshot.exists() && canPickUpDocument(snapshot.data(), studentId));
       throw new Error(
         (first && checkInBlocker(first.data() || {})) ||
           "You have no documents to claim today."
@@ -291,6 +297,14 @@ export async function checkInToQueue({
 
     // Already in line: scanning again keeps the same number.
     if (existing && ACTIVE_QUEUE_STATUSES.includes(existing.status)) {
+      const newRequests = claimable.filter((request) => !existing.request_ids?.includes(request.id));
+      if (newRequests.length > 0 && existing.status !== "SERVING") {
+        transaction.update(ticketRef, {
+          request_ids: [...(existing.request_ids || []), ...newRequests.map((request) => request.id)],
+          claim_codes: [...(existing.claim_codes || []), ...newRequests.map((request) => String(request.data.claim_code))],
+          updated_at: serverTimestamp(),
+        });
+      }
       return {
         ticket_number: String(existing.queue_number),
         alreadyInLine: true,

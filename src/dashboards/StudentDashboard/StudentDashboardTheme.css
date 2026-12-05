@@ -2206,18 +2206,9 @@ body.sdx-body {
   outline-offset: 2px;
 }
 
-/* Unread: soft blue card with an accent bar on the left. */
 .sdx .sdx-nt__item.is-unread {
   border-color: #c4dcee;
   background: linear-gradient(90deg, #eaf4fc, #f6fafd 70%);
-}
-
-.sdx .sdx-nt__item.is-unread::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  background: var(--tone);
 }
 
 .sdx .sdx-nt__icon {
@@ -2229,6 +2220,11 @@ body.sdx-body {
   border-radius: 11px;
   background: var(--tone-soft);
   color: var(--tone);
+}
+
+.sdx .sdx-nt__item.is-unread .sdx-nt__icon {
+  background: #173650;
+  color: var(--tone-soft);
 }
 
 .sdx .sdx-nt__body {

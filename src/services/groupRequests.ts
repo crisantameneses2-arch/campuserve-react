@@ -9,9 +9,9 @@ import {
   where,
 } from "firebase/firestore";
 
-import { db } from "../../firebase";
+import { auth, db } from "../../firebase";
 import { millis, normalizeStatus } from "../utils/format";
-import { notify, studentAudience } from "./notifications";
+import { API_BASE, notify, studentAudience } from "./notifications";
 import { lookupStudent } from "./messages";
 
 export interface GroupStudent {
@@ -57,6 +57,21 @@ export async function lookupGroupStudent(
    and each classmate accepts or declines from their Messages > Group Request inbox. */
 
 export type InvitationStatus = "PENDING" | "ACCEPTED" | "DECLINED";
+
+export async function assignGroupPickup(requestId: string, studentId: string) {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw new Error("Sign in to assign pickup.");
+
+  const response = await fetch(`${API_BASE}/api/group-pickup`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ requestId, studentId }),
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    throw new Error(payload?.error || "Could not assign pickup. Please try again.");
+  }
+}
 
 export interface GroupInvite {
   memberDocId: string;
@@ -393,15 +408,16 @@ export async function getRequestAudienceIds(
 }
 
 /** Live list of the classmates added to one request (requester's view). */
+export type GroupRequestMember = {
+  studentId: string;
+  name: string;
+  status: InvitationStatus;
+};
+
 export function subscribeToGroupMembers(
   requestId: string,
-  callback: (
-    members: {
-      studentId: string;
-      name: string;
-      status: InvitationStatus;
-    }[]
-  ) => void
+  callback: (members: GroupRequestMember[]) => void,
+  onError?: (error: Error) => void,
 ): () => void {
   const q = query(
     collection(
@@ -444,10 +460,12 @@ export function subscribeToGroupMembers(
 
       callback(members);
     },
-    (error) =>
+    (error) => {
       console.warn(
         "Group member subscription failed:",
         error
-      )
+      );
+      onError?.(error);
+    },
   );
 }

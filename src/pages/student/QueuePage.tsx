@@ -96,9 +96,10 @@ export default function QueuePage({
       return;
     }
 
-    return subscribeToStudentDocumentRequests(studentId, (rows) => {
+    setRequestsLoaded(false);
+    return subscribeToStudentDocumentRequests(studentId, (rows, loaded) => {
       setRequests(rows);
-      setRequestsLoaded(true);
+      setRequestsLoaded(loaded);
     });
   }, [studentId]);
 
@@ -512,13 +513,11 @@ function NotTracking({
   const { t } = useStudentTranslation();
 
   const notice =
-    ticketStatus === "DONE"
-      ? { title: t("All done for today"), text: t("You've claimed your documents. Thank you!") }
-      : ticketStatus === "SKIPPED"
-        ? { title: t("Your number was skipped"), text: t("You weren't at the window when called. Scan the QR code at the office again to get a new number.") }
-        : ticketStatus === "LEFT"
-          ? { title: t("You left the line"), text: t("Scan the QR code at the office again if you want a new number.") }
-          : null;
+    ticketStatus === "SKIPPED"
+      ? { title: t("Your number was skipped"), text: t("You weren't at the window when called. Scan the QR code at the office again to get a new number.") }
+      : ticketStatus === "LEFT"
+        ? { title: t("You left the line"), text: t("Scan the QR code at the office again if you want a new number.") }
+        : null;
 
   return (
     <div className="squ-empty">
@@ -570,13 +569,7 @@ function NotInLine({
 
   let notice: { title: string; text: string } | null = null;
 
-  if (ticketStatus === "DONE") {
-    // Documents that became ready after the earlier visit get a new number.
-    if (claimable.length === 0) notice = {
-      title: t("All done for today"),
-      text: t("You've claimed your documents. Thank you!"),
-    };
-  } else if (ticketStatus === "SKIPPED") {
+  if (ticketStatus === "SKIPPED") {
     notice = {
       title: t("Your number was skipped"),
       text: t("You weren't at the window when called. Scan the QR code at the office again to get a new number."),

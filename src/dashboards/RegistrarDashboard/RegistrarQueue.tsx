@@ -4,11 +4,11 @@ import { createPortal } from "react-dom";
 import {
   NO_SHOW_MINUTES,
   QUEUE_OFFICE_STATUS_LABELS,
-  QUEUE_PUBLIC_URL,
   type QueueOffice,
   type QueueOfficeStatus,
 } from "../../constants/queue";
 import {
+  QUEUE_PUBLIC_URL,
   queueCheckInUrl,
   subscribeToQueueOffice,
   type QueueOfficeState,

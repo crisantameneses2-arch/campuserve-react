@@ -1,10 +1,12 @@
 import { studentLocale, useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 
 import {
   subscribeToDocumentRequestDetails,
   subscribeToStudentDocumentRequests,
 } from "../../services/documentRequests";
+import { assignGroupPickup, subscribeToGroupMembers, type GroupRequestMember } from "../../services/groupRequests";
+import { canPickUpDocument, documentPickupStudentId, isGroupDocumentRequest } from "../../utils/documentPickup";
 import {
   formatClaimDate,
   formatClaimTime,
@@ -25,7 +27,8 @@ import "./ClaimStubPage.css";
  * assigned (`requested_date`, `requested_time`).
  *
  * The student only shows the code at the Registrar's window; the Registrar
- * checks it and releases the document. Nothing is entered here.
+ * checks the code and student ID and releases the document. The group host
+ * can choose an accepted member to pick up the documents instead.
  *
  * Item reservations the General Office has approved (passed in by the
  * dashboard as `readyItems`) are listed too. Every ready entry is drawn as
@@ -97,9 +100,9 @@ export default function ClaimStubPage({
 
     setLoading(true);
 
-    return subscribeToStudentDocumentRequests(studentId, (rows) => {
+    return subscribeToStudentDocumentRequests(studentId, (rows, loaded) => {
       setRequests(rows);
-      setLoading(false);
+      setLoading(!loaded);
     });
   }, [studentId]);
 
@@ -109,6 +112,7 @@ export default function ClaimStubPage({
         .filter(
           (row) =>
             String(row.status || "").toUpperCase() === "READY_FOR_PICKUP" &&
+            canPickUpDocument(row, studentId) &&
             row.claim_code
         )
         .map((row): ReadyRequest => ({
@@ -119,11 +123,16 @@ export default function ClaimStubPage({
           pickupDate: String(row.requested_date || ""),
           pickupPeriod: String(row.requested_time || ""),
           updatedAt: row.ready_for_pickup_at ?? row.updated_at,
-          isGroup: Boolean(row.is_group_member || row.is_group_request),
+          isGroup: isGroupDocumentRequest(row),
         }))
         .filter((row) => row.requestId)
         .sort((a, b) => millis(b.updatedAt) - millis(a.updatedAt)),
-    [requests]
+    [requests, studentId]
+  );
+
+  const hostedGroups = requests.filter((row) =>
+    row.student_id === studentId && row.request_id && isGroupDocumentRequest(row) &&
+    String(row.status || "").toUpperCase() === "READY_FOR_PICKUP"
   );
 
   const readyItemRows: ReadyRequest[] = useMemo(
@@ -167,7 +176,10 @@ export default function ClaimStubPage({
   const itemCount = readyItemRows.length;
 
   // Document names for each ready request ("Good Moral Certificate", …).
-  const readyIds = readyDocs.map((row) => row.requestId).join("|");
+  const readyIds = [...new Set([
+    ...readyDocs.map((row) => row.requestId),
+    ...hostedGroups.map((row) => String(row.request_id)),
+  ])].join("|");
 
   useEffect(() => {
     if (!readyIds) return;
@@ -220,6 +232,25 @@ export default function ClaimStubPage({
 
   return (
     <section className="cst" aria-label={t("Claim and release")}>
+      {hostedGroups.length > 0 && (
+        <section className="cst-card cst-pickup" aria-labelledby="group-pickup-title">
+          <h2 id="group-pickup-title">{t("Group pickup")}</h2>
+          <p className="cst-muted">{t("Choose who will pick up your group's documents. The claim ticket appears in that student's Claim & Release page.")}</p>
+          {hostedGroups.map((row) => {
+            const requestId = String(row.request_id);
+            return (
+              <GroupPickupAssignment
+                key={requestId}
+                requestId={requestId}
+                title={names[requestId] || t("Group document request")}
+                hostId={studentId}
+                collectorId={documentPickupStudentId(row)}
+              />
+            );
+          })}
+        </section>
+      )}
+
       {looseQueue && renderQueue && readyDocs.length === 0 && (
         <div className="cst-card cst-queue cst-queue--loose">{renderQueue(undefined)}</div>
       )}
@@ -241,8 +272,7 @@ export default function ClaimStubPage({
             <div className="cst-empty">
               <strong>{t("Nothing to claim yet")}</strong>
               <p>
-                {t("When the Registrar marks one of your documents Ready for Claiming, it will appear here with its claim code.")}{" "}
-                {t("Approved item reservations show up here too.")}
+                {t("Claim tickets for documents you're picking up and approved item reservations appear here.")}
               </p>
             </div>
           ) : (
@@ -424,5 +454,83 @@ export default function ClaimStubPage({
         </div>
       </div>
     </section>
+  );
+}
+
+function GroupPickupAssignment({ requestId, title, hostId, collectorId }: {
+  requestId: string;
+  title: string;
+  hostId: string;
+  collectorId: string;
+}) {
+  const { t } = useStudentTranslation();
+  const selectId = useId();
+  const [members, setMembers] = useState<GroupRequestMember[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [choice, setChoice] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [saveError, setSaveError] = useState("");
+
+  useEffect(() => subscribeToGroupMembers(requestId, (rows) => {
+    setMembers(rows.filter((member) => member.status === "ACCEPTED" && member.studentId !== hostId));
+    setLoading(false);
+  }, () => {
+    setLoadError(true);
+    setLoading(false);
+  }), [requestId, hostId]);
+
+  const selectedId = choice ?? collectorId;
+  const acceptedChoice = selectedId === hostId || members.some((member) => member.studentId === selectedId);
+  const collector = collectorId === hostId
+    ? t("Me (group host)")
+    : members.find((member) => member.studentId === collectorId)?.name || collectorId;
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!acceptedChoice || selectedId === collectorId || saving) return;
+
+    setSaving(true);
+    setSaveError("");
+    try {
+      await assignGroupPickup(requestId, selectedId);
+      setChoice(null);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Could not assign pickup. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="cst-pickup__row" onSubmit={save}>
+      <div>
+        <strong>{title}</strong>
+        <p className="cst-muted">{requestId} · {t("Assigned to {name}", { name: collector })}</p>
+      </div>
+      <div className="cst-pickup__controls">
+        <label htmlFor={selectId}>{t("Who will pick up?")}</label>
+        <div className="cst-pickup__fields">
+          <select id={selectId} value={selectedId} disabled={loading || saving || loadError} onChange={(event) => {
+            setSaveError("");
+            setChoice(event.target.value);
+          }}>
+            <option value={hostId}>{t("Me (group host)")}</option>
+            {collectorId !== hostId && !members.some((member) => member.studentId === collectorId) && (
+              <option value={collectorId} disabled>{collectorId}</option>
+            )}
+            {members.map((member) => (
+              <option key={member.studentId} value={member.studentId}>{member.name} ({member.studentId})</option>
+            ))}
+          </select>
+          <button type="submit" disabled={loading || saving || loadError || !acceptedChoice || selectedId === collectorId}>
+            {t(saving ? "Saving…" : "Save pickup assignment")}
+          </button>
+        </div>
+        {loading && <p className="cst-muted" role="status">{t("Loading group members…")}</p>}
+        {loadError && <p role="alert">{t("Could not load group members.")}</p>}
+        {saveError && <p role="alert">{t(saveError)}</p>}
+      </div>
+    </form>
   );
 }

@@ -1209,6 +1209,10 @@ html.cs-dark .sdx .sdx-nt__item.is-unread {
   background: linear-gradient(90deg, #1d3549, #0b1724 70%);
 }
 
+html.cs-dark .sdx .sdx-nt__item.is-unread .sdx-nt__icon {
+  background: #173c56;
+}
+
 html.cs-dark .sdx .sdx-nt__head strong {
   color: #bdcedc;
 }
@@ -2304,6 +2308,22 @@ html.cs-dark .cst-card {
   background: #162b3d;
 }
 
+html.cs-dark .cst-pickup__row {
+  border-top: 1px solid #233e53;
+}
+
+html.cs-dark .cst-pickup__fields select,
+html.cs-dark .cst-pickup__fields button {
+  border: 1px solid #233e53;
+  background: #162b3d;
+  color: #f2f6fa;
+}
+
+html.cs-dark .cst-pickup__fields button {
+  background: #2585c5;
+  color: #f2f6fa;
+}
+
 html.cs-dark .cst-chip {
   background: #1f384c;
   color: #45a9e0;
@@ -2723,12 +2743,6 @@ html.cs-dark .account-settings-password-info {
   color: #b7c8d7;
 }
 
-html.cs-dark .account-settings-note {
-  border: 1px solid #d3be69;
-  background: #2e3e43;
-  color: #e1b397;
-}
-
 /* ---- src/pages/student/ContactSupport.css ---- */
 
 html.cs-dark .contact-support-eyebrow {
@@ -2832,15 +2846,12 @@ html.cs-dark .help-center-faq {
   border: 1px solid #223c51;
 }
 
-html.cs-dark .help-center-faq::before {
-  background: #2585c5;
-}
-
 html.cs-dark .help-center-faq:hover {
   border-color: #29465c;
 }
 
 html.cs-dark .help-center-faq.is-open {
+  background-color: #1e374b;
   border-color: #29475d;
 }
 

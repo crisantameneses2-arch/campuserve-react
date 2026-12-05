@@ -20,6 +20,7 @@ import {
   assertFeatureEnabled,
 } from "./settings";
 import { logActivity } from "./activityLog";
+import { canPickUpDocument } from "../utils/documentPickup";
 
 /* =========================================================
    TYPES
@@ -661,7 +662,8 @@ export function subscribeToDocumentRequest(
 export function subscribeToStudentDocumentRequests(
   student_id: string,
   callback: (
-    data: Record<string, unknown>[]
+    data: Record<string, unknown>[],
+    loaded: boolean,
   ) => void
 ): () => void {
   // Requests created by the student.
@@ -683,6 +685,9 @@ export function subscribeToStudentDocumentRequests(
   >();
 
   let isActive = true;
+  let ownLoaded = false;
+  let membershipsLoaded = false;
+  const pendingShared = new Set<string>();
 
   const emitRequests = () => {
     if (!isActive) return;
@@ -698,7 +703,10 @@ export function subscribeToStudentDocumentRequests(
       });
     });
 
-    callback(Array.from(combined.values()));
+    const rows = Array.from(combined.values(), (request) =>
+      canPickUpDocument(request, student_id) ? request : { ...request, claim_code: null }
+    );
+    callback(rows, ownLoaded && membershipsLoaded && pendingShared.size === 0);
   };
 
   // Listen to requests created by this student.
@@ -710,6 +718,7 @@ export function subscribeToStudentDocumentRequests(
   const unsubscribeOwn = onSnapshot(
     ownRequestsQuery,
     (snapshot) => {
+      ownLoaded = true;
       ownRequests.clear();
 
       snapshot.docs.forEach((item) => {
@@ -719,6 +728,11 @@ export function subscribeToStudentDocumentRequests(
         });
       });
 
+      emitRequests();
+    },
+    (error) => {
+      console.warn("Could not load the student's requests:", error);
+      ownLoaded = true;
       emitRequests();
     }
   );
@@ -733,6 +747,7 @@ export function subscribeToStudentDocumentRequests(
     membershipsQuery,
     (snapshot) => {
       if (!isActive) return;
+      membershipsLoaded = true;
 
       const acceptedRequestIds = new Set<string>();
 
@@ -755,12 +770,14 @@ export function subscribeToStudentDocumentRequests(
           unsubscribe();
           requestListeners.delete(requestId);
           sharedRequests.delete(requestId);
+          pendingShared.delete(requestId);
         }
       }
 
       // Subscribe to each newly accepted shared request.
       acceptedRequestIds.forEach((requestId) => {
         if (requestListeners.has(requestId)) return;
+        pendingShared.add(requestId);
 
         const requestRef = doc(
           db,
@@ -772,6 +789,7 @@ export function subscribeToStudentDocumentRequests(
           requestRef,
           (requestSnapshot) => {
             if (!isActive) return;
+            pendingShared.delete(requestId);
 
             if (!requestSnapshot.exists()) {
               sharedRequests.delete(requestId);
@@ -796,12 +814,23 @@ export function subscribeToStudentDocumentRequests(
             }
 
             emitRequests();
+          },
+          (error) => {
+            console.warn("Could not load a shared request:", error);
+            pendingShared.delete(requestId);
+            sharedRequests.delete(requestId);
+            emitRequests();
           }
         );
 
         requestListeners.set(requestId, unsubscribe);
       });
 
+      emitRequests();
+    },
+    (error) => {
+      console.warn("Could not load the student's group memberships:", error);
+      membershipsLoaded = true;
       emitRequests();
     }
   );

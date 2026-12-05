@@ -1,23 +1,16 @@
 import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 
-import { useEffect, useId, useState, type CSSProperties } from "react";
+import { useId, useState, type CSSProperties } from "react";
 import "./AccountSettings.css";
 import { useDarkMode } from "../../theme/darkMode";
 import { MAX_STUDENT_TEXT_SIZE, MIN_STUDENT_TEXT_SIZE } from "../../theme/studentTextSize";
 import type { StudentLanguage } from "../../dashboards/StudentDashboard/studentLanguage";
-import {
-  saveNotificationPreferences,
-  subscribeToNotificationPreferences,
-} from "../../services/notificationPreferences";
-
 export default function AccountSettings({
-  studentId = "",
   studentLanguage,
   onStudentLanguageChange,
   textSize,
   onTextSizeChange,
 }: {
-  studentId?: string;
   studentLanguage: StudentLanguage;
   onStudentLanguageChange: (language: StudentLanguage) => void;
   textSize: number;
@@ -28,37 +21,13 @@ export default function AccountSettings({
   const textSizeId = useId();
   const textSizeProgress = (textSize - MIN_STUDENT_TEXT_SIZE)
     / (MAX_STUDENT_TEXT_SIZE - MIN_STUDENT_TEXT_SIZE);
-  // Saved per student; the email sender checks it before every email.
-  const [emailNotifications, setEmailNotifications] = useState(true);
-  const [emailSaveError, setEmailSaveError] = useState("");
-
-  useEffect(() => {
-    if (!studentId) return;
-
-    return subscribeToNotificationPreferences(studentId, (preferences) =>
-      setEmailNotifications(preferences.email)
-    );
-  }, [studentId]);
-
-  function changeEmailNotifications(enabled: boolean) {
-    setEmailNotifications(enabled);
-    setEmailSaveError("");
-
-    if (!studentId) return;
-
-    saveNotificationPreferences(studentId, { email: enabled }).catch((error) => {
-      console.warn("Could not save email preference:", error);
-      setEmailNotifications(!enabled);
-      setEmailSaveError("Could not save this setting. Please try again.");
-    });
-  }
   const [systemNotifications, setSystemNotifications] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [darkMode, setDarkMode] = useDarkMode();
 
   return (
     <div className="account-settings-page">
-      <section className="account-settings-section">
+      <section className="account-settings-section" data-tour="appearance">
         <div className="account-settings-section-heading">
           <div>
             <h3>{t("Appearance")}</h3>
@@ -129,29 +98,6 @@ export default function AccountSettings({
 
         <div className="account-settings-option">
           <div>
-            <strong>{t("Email Notifications")}</strong>
-            <p>
-              {t("Get your CampuServe notifications in your institutional email.")}
-            </p>
-            {emailSaveError && (
-              <p role="alert" style={{ color: "#c0392b" }}>
-                {t(emailSaveError)}
-              </p>
-            )}
-          </div>
-          <label className="settings-switch">
-            <input
-              type="checkbox"
-              checked={emailNotifications}
-              onChange={(e) => changeEmailNotifications(e.target.checked)}
-              aria-label={t("Email notifications")}
-            />
-            <span className="settings-slider" />
-          </label>
-        </div>
-
-        <div className="account-settings-option">
-          <div>
             <strong>{t("System Notifications")}</strong>
             <p>{t("Receive notifications inside your CampuServe account.")}</p>
           </div>
@@ -195,10 +141,6 @@ export default function AccountSettings({
           </div>
         )}
       </section>
-
-      <div className="account-settings-note">
-        <strong>{t("Note:")}</strong> {" "}{t("These notification preferences are currently interface-only. They will not change actual notification delivery until connected to your account settings in Firebase.")}
-      </div>
     </div>
   );
 }

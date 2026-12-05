@@ -83,6 +83,7 @@ import StudentGuide from "../../components/guide/StudentGuide";
 import UserGuidePage from "../../components/guide/UserGuidePage";
 import type { GuideStep } from "../../components/guide/guideSteps";
 import { DASHBOARD_TOUR } from "../../components/guide/guideSteps";
+import { canPickUpDocument } from "../../utils/documentPickup";
 
 type StudentDashboardProps = {
   account: {
@@ -143,7 +144,7 @@ const PAGE_TITLES: Record<DashboardPage, string> = {
   transactions: "Transaction history",
   notifications: "Notifications",
   messages: "Messages",
-  help: "Help Center & FAQs",
+  help: "FAQs",
   guide: "User Guide",
   contact: "Contact support",
   profile: "My profile",
@@ -286,6 +287,7 @@ export default function StudentDashboard({
         setDocumentTransactions(
           snapshot.docs.map((document) => {
             const data = document.data();
+            const claimCode = canPickUpDocument(data, studentId) ? String(data.claim_code || "") : "";
 
             return {
               key: `DOCUMENT-${document.id}`,
@@ -295,12 +297,12 @@ export default function StudentDashboard({
               status: String(data.status || "PENDING"),
               payment_status: String(data.payment_status || ""),
 
-              claimCode: String(data.claim_code || ""),
+              claimCode,
               date: String(data.requested_date || ""),
               time: String(data.requested_time || ""),
               createdAt: data.created_at,
 
-              details: data,
+              details: { ...data, claim_code: claimCode || null },
             };
           })
         );
@@ -1298,7 +1300,6 @@ export default function StudentDashboard({
 
               {activePage === "settings" && (
                 <AccountSettings
-                  studentId={studentId}
                   studentLanguage={language}
                   onStudentLanguageChange={changeStudentLanguage}
                   textSize={textSize}
@@ -1483,7 +1484,7 @@ const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
       { page: "messages", label: "Messages", icon: "chat" },
       { page: "notifications", label: "Notifications", icon: "bell" },
       { page: "guide", label: "User Guide", icon: "compass" },
-      { page: "help", label: "Help Center & FAQs", icon: "help" },
+      { page: "help", label: "FAQs", icon: "help" },
       { page: "contact", label: "Contact Support", icon: "support" },
     ],
   },

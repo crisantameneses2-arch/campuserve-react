@@ -130,6 +130,20 @@ function TopicIcon({ name }: { name: GuideTopic["icon"] }) {
           <path d="M13.7 21a2 2 0 0 1-3.4 0" />
         </svg>
       );
+    case "queue":
+      return (
+        <svg {...common}>
+          <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />
+        </svg>
+      );
+    case "settings":
+      return (
+        <svg {...common}>
+          <path d="M4 7h16M4 17h16" />
+          <circle cx="9" cy="7" r="2" fill="var(--sdx-paper, white)" />
+          <circle cx="15" cy="17" r="2" fill="var(--sdx-paper, white)" />
+        </svg>
+      );
     default:
       return (
         <svg {...common}>

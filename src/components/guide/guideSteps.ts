@@ -19,12 +19,14 @@ export type GuidePage =
   | "messages"
   | "help"
   | "guide"
-  | "profile";
+  | "profile"
+  | "settings";
 
 export type GuideStep = {
   target?: string;
   title: string;
   text: string;
+  phoneText?: string;
   page?: GuidePage;
   nav?: boolean;
   tap?: boolean;
@@ -34,8 +36,26 @@ export type GuideTopic = {
   key: string;
   title: string;
   hint: string;
-  icon: "tour" | "file" | "bag" | "ticket" | "status" | "receipt" | "chat" | "bell" | "user";
+  icon: "tour" | "file" | "bag" | "ticket" | "status" | "receipt" | "chat" | "bell" | "user" | "queue" | "settings";
   steps: GuideStep[];
+};
+
+const trackingPhoneText = "On your phone, swipe left or right to switch between requests or reservations. Swipe up or down to switch between Documents and Reservations.";
+
+const queueStep: GuideStep = {
+  target: '[data-tour="nav-queue"]',
+  nav: true,
+  title: "Queue",
+  text: "See which number the Registrar is serving and track your place in line. To join, open your claim ticket in Claim & Release and scan the QR code posted at the Registrar's Office.",
+  tap: true,
+};
+
+const settingsStep: GuideStep = {
+  target: '[data-tour="nav-settings"]',
+  nav: true,
+  title: "Account Settings",
+  text: "Adjust your view under Appearance. Turn on Dark Mode, change the text size, or choose English or Filipino.",
+  tap: true,
 };
 
 /** Full first-time walkthrough of the student dashboard. */
@@ -55,15 +75,17 @@ export const DASHBOARD_TOUR: GuideStep[] = [
     target: '[data-tour="tracking"]',
     page: "dashboard",
     title: "Live tracking",
-    text: "See exactly where your requests and reservations are, and when each was last updated. Swipe a card sideways to see the next one, or tap it for all the details.",
+    text: "See exactly where your requests and reservations are, and when each was last updated. Tap a card for all the details.",
+    phoneText: trackingPhoneText,
   },
   {
     target: '[data-tour="services"]',
     page: "dashboard",
     title: "Start something new",
-    text: "Request a document, reserve an item, or open your claim stub when something is ready for pickup.",
+    text: "These are your quick action buttons. Document Request starts a request for school records or certificates. Item Reservation opens the campus item catalog. Claim & Release opens your claim ticket and pickup schedule.",
     tap: true,
   },
+  queueStep,
   {
     target: '[data-tour="bell"]',
     title: "Notifications",
@@ -95,6 +117,7 @@ export const DASHBOARD_TOUR: GuideStep[] = [
     title: "Need help later?",
     text: "Open the User Guide any time. Pick what you want to do and it will show you exactly where to tap.",
   },
+  settingsStep,
 ];
 
 /** "How do I…?" topics on the User Guide page. */
@@ -161,12 +184,13 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         page: "dashboard",
         title: "Live tracking",
         text: "The big moving picture is the current step. Underneath you'll see when it was last updated.",
+        phoneText: trackingPhoneText,
       },
       {
         target: '[data-tour="tracking-card"]',
         page: "dashboard",
         title: "See every detail",
-        text: "Tap the card for the full details. Swipe it sideways to switch to your other requests.",
+        text: "Tap the card for the full details.",
         tap: true,
       },
     ],
@@ -209,6 +233,13 @@ export const GUIDE_TOPICS: GuideTopic[] = [
     ],
   },
   {
+    key: "queue",
+    title: "Join or track the queue",
+    hint: "Check in and see when it's your turn.",
+    icon: "queue",
+    steps: [queueStep],
+  },
+  {
     key: "message",
     title: "Message an office",
     hint: "Ask the Registrar or General Office.",
@@ -235,6 +266,18 @@ export const GUIDE_TOPICS: GuideTopic[] = [
         tap: true,
       },
     ],
+  },
+  {
+    key: "settings",
+    title: "Adjust my view",
+    hint: "Dark Mode, text size, and language.",
+    icon: "settings",
+    steps: [{
+      page: "settings",
+      target: '[data-tour="appearance"]',
+      title: "Appearance",
+      text: settingsStep.text,
+    }],
   },
   {
     key: "profile",

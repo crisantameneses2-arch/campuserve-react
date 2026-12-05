@@ -53,14 +53,5 @@ export const DEFAULT_SERVICE_MINUTES = 5;
 /** "Almost your turn" shows when this many people or fewer are ahead. */
 export const NEAR_TURN_AHEAD = 2;
 
-/**
- * Site the printed QR poster points to. On the local dev server the poster
- * still points to the live site (same Firebase project), so a poster printed
- * while testing keeps working. VITE_PUBLIC_APP_URL can override it.
- */
-export const QUEUE_PUBLIC_URL: string =
-  import.meta.env.VITE_PUBLIC_APP_URL ??
-  (import.meta.env.DEV ? "https://campuserve-react.vercel.app" : window.location.origin);
-
 /** After this many minutes without the student, the window suggests skipping. */
 export const NO_SHOW_MINUTES = 5;

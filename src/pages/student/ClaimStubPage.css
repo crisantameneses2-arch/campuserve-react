@@ -80,6 +80,62 @@
   box-shadow: 0 14px 34px rgba(22, 73, 109, 0.06);
 }
 
+.cst-pickup {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 20px;
+}
+
+.cst-pickup h2 {
+  font-size: calc(16px * var(--student-text-scale, 1));
+}
+
+.cst-pickup__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 12px 20px;
+  border-top: 1px solid var(--cst-line);
+  padding-top: 12px;
+}
+
+.cst-pickup__controls {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.cst-pickup__fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cst-pickup__fields select,
+.cst-pickup__fields button {
+  max-width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--cst-line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--cst-ink);
+  font: inherit;
+}
+
+.cst-pickup__fields button {
+  background: var(--cst-blue-dark);
+  color: #fff;
+  cursor: pointer;
+}
+
+.cst-pickup__fields button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 /* ---------- Ready list ---------- */
 
 .cst-list {

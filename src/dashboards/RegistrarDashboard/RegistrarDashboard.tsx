@@ -6,6 +6,7 @@ import {
   doc,
   onSnapshot,
  // query,
+  runTransaction,
   serverTimestamp,
   updateDoc,
 } from "firebase/firestore";
@@ -27,6 +28,7 @@ import CampuServeLogo from "../../components/CampuServeLogo";
 import MessagesPanel from "../../components/messaging/MessagesPanel";
 import UnreadMessagesBadge from "../../components/messaging/UnreadMessagesBadge";
 import RegistrarQueue from "./RegistrarQueue";
+import { documentPickupStudentId } from "../../utils/documentPickup";
 
 type Account = {
   email?: string;
@@ -85,6 +87,7 @@ type RequestRecord = {
   processing_started_by?: string;
   status?: Status;
   claim_code?: string | null;
+  pickup_student_id?: string;
   claiming_schedule_id?: string | null;
   cancellation_reason?: string;
   decline_reason?: string;
@@ -942,23 +945,28 @@ export default function RegistrarDashboard({
     setBusyId(claimResult.id);
     clearFeedback();
     try {
-      await updateDoc(
-        doc(
-          db,
-          "document_requests",
-          claimResult.id,
-        ),
-        {
+      const requestRef = doc(db, "document_requests", claimResult.id);
+      await runTransaction(db, async (transaction) => {
+        const request = (await transaction.get(requestRef)).data();
+        if (!request || request.status !== "READY_FOR_PICKUP") {
+          throw new Error("This request is no longer ready for release.");
+        }
+        if (request.claim_code !== claimResult.claim_code ||
+            documentPickupStudentId(request) !== documentPickupStudentId(claimResult)) {
+          throw new Error("Pickup details changed. Verify the claim code and student ID again.");
+        }
+        transaction.update(requestRef, {
           status: "COMPLETED",
           updated_at: serverTimestamp(),
-        },
-      );
+        });
+      });
       setNotice(
         `${claimResult.request_id} was released successfully and marked as completed.`,
       );
       setClaimCode("");
       setClaimResult(null);
     } catch (releaseError) {
+      setClaimResult(null);
       setError(
         `Could not release documents: ${
           releaseError instanceof Error
@@ -2030,10 +2038,10 @@ export default function RegistrarDashboard({
               <div className="rd-detail-grid">
                 <div>
                   <span>
-                    Student ID
+                    Pickup student ID
                   </span>
                   <strong>
-                    {claimResult.student_id}
+                    {documentPickupStudentId(claimResult)}
                   </strong>
                 </div>
                 <div>
