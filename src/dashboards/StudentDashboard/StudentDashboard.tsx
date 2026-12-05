@@ -14,6 +14,7 @@ import {
 
 import { auth, db } from "../../../firebase";
 
+import CampuServeLogo from "../../components/CampuServeLogo";
 import ItemStocks from "../../pages/student/ItemStocks";
 import ItemReservation from "../../pages/student/ItemReservation";
 import DocumentRequestWizard from "../../pages/student/DocumentRequestWizard";
@@ -1350,7 +1351,7 @@ export default function StudentDashboard({
       {!introActive && askGuide && !receiptTransaction && !guideSteps && (
         <div className="sgd-ask" role="dialog" aria-modal="true" aria-labelledby="sgd-ask-title">
           <div className="sgd-ask__card">
-            <div className="sgd-ask__art" aria-hidden="true">🦉</div>
+            <CampuServeLogo className="sgd-ask__logo" />
             <h2 id="sgd-ask-title">
               {t("Welcome")}{account.name ? `, ${account.name.trim().split(" ")[0]}` : ""}!
             </h2>
@@ -1564,29 +1565,7 @@ function StudentSidebar({
         className="sdx-brand"
         onClick={() => onNavigate("dashboard")}
       >
-        <span className="sdx-logo" aria-hidden="true">
-          <svg fill="none" viewBox="0 0 44 44">
-            <path
-              d="M22 3 39 12.5v19L22 41 5 31.5v-19L22 3Z"
-              stroke="currentColor"
-              strokeWidth="1.6"
-            />
-            <path
-              d="M12.5 17.2 22 12l9.5 5.2V27L22 32l-9.5-5V17.2Z"
-              fill="currentColor"
-              fillOpacity=".2"
-              stroke="currentColor"
-              strokeWidth="1.4"
-            />
-            <path
-              d="m17 22 3 3 7-8"
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="1.8"
-            />
-          </svg>
-        </span>
+        <CampuServeLogo className="sdx-logo" />
 
         <span className="sdx-brand__text">
           <strong>CampuServe</strong>

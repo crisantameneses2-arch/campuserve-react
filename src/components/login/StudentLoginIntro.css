@@ -64,11 +64,6 @@
   border-radius: 10px;
 }
 
-.student-login-intro .login-brand-emblem svg {
-  width: 25px;
-  height: 25px;
-}
-
 .student-login-intro .login-brand-lockup strong {
   font-size: clamp(17px, 2.5vw, 25px);
 }
@@ -263,11 +258,6 @@ html.cs-dark .student-login-intro {
     width: 30px;
     height: 30px;
     flex-basis: 30px;
-  }
-
-  .student-login-intro .login-brand-emblem svg {
-    width: 21px;
-    height: 21px;
   }
 }
 

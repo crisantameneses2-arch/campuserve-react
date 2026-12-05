@@ -11,6 +11,7 @@ import {
 import { signOut } from "firebase/auth";
 import { auth, db } from "../../../firebase";
 
+import CampuServeLogo from "../../components/CampuServeLogo";
 import UserAccounts from "./UserAccounts";
 import RolesPermissions from "./RolesPermissions";
 import { fetchPermissionsForRole } from "../../services/roles";
@@ -368,8 +369,11 @@ function AdminDashboard({
       <aside className="admin-sidebar">
 
         <div className="sidebar-logo">
-          <h2>CampuServe</h2>
-          <span>Administrator</span>
+          <CampuServeLogo className="admin-brand-mark" />
+          <div>
+            <h2>CampuServe</h2>
+            <span>Administrator</span>
+          </div>
         </div>
 
         <nav className="sidebar-navigation">

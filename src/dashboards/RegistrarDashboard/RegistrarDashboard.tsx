@@ -23,6 +23,7 @@ import {
   logRegistrarActivity,
 } from "../../services/registrarWorkflow";
 import "./RegistrarDashboard.css";
+import CampuServeLogo from "../../components/CampuServeLogo";
 import MessagesPanel from "../../components/messaging/MessagesPanel";
 import UnreadMessagesBadge from "../../components/messaging/UnreadMessagesBadge";
 import RegistrarQueue from "./RegistrarQueue";
@@ -2701,9 +2702,7 @@ export default function RegistrarDashboard({
       >
         <div className="menu-header">
           <div className="menu-brand">
-            <div className="brand-mark">
-              C
-            </div>
+            <CampuServeLogo className="brand-mark" />
             <div>
               <strong>
                 CAMPUSERVE
