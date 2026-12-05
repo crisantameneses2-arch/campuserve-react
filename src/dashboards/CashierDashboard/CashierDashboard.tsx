@@ -3,11 +3,13 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   collection,
-  getDocs,
   doc,
+  onSnapshot,
   runTransaction,
   serverTimestamp,
   Timestamp,
+  type DocumentData,
+  type QuerySnapshot,
 } from "firebase/firestore";
 
 import { db } from "../../../firebase";
@@ -62,8 +64,10 @@ type PaymentRecord = {
   status?: string;
 
   created_at?: Timestamp | Date | null;
-  createdAt?: Timestamp | Date | null;
-  payment_confirmed_at?: Timestamp | Date | null;
+createdAt?: Timestamp | Date | null;
+payment_confirmed_at?: Timestamp | Date | null;
+updated_at?: Timestamp | Date | null;
+updatedAt?: Timestamp | Date | null;
 
   studentInfo?: StudentInfo;
 };
@@ -95,6 +99,22 @@ const getDateValue = (
   }
 
   return 0;
+};
+
+// Format Firestore timestamps for the cashier dashboard.
+const formatDateTime = (date?: Timestamp | Date | null): string => {
+  const milliseconds = getDateValue(date);
+
+  if (!milliseconds) return "—";
+
+  return new Date(milliseconds).toLocaleString("en-PH", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
 };
 
 // Oldest created first
@@ -146,104 +166,148 @@ function CashierDashboard({ account }: CashierDashboardProps) {
     payment.recordType === "Document Request"
       ? payment.payment_status?.toUpperCase() === "PAID"
       : payment.status?.toUpperCase() === "PAID";
-  // Load actual payment records from Firestore.
-  const loadPayments = async () => {
-    setLoading(true);
-    setMessage("");
+  
+  // Automatically synchronize cashier records with Firestore.
+useEffect(() => {
+  setLoading(true);
+  setMessage("");
 
-    try {
-      const [
-  documentsSnapshot,
-  reservationsSnapshot,
-  accountsSnapshot,
-] = await Promise.all([
-  getDocs(collection(db, "document_requests")),
-  getDocs(collection(db, "itemReservations")),
-  getDocs(collection(db, "accounts")),
-]);
+  let documentsSnapshot: QuerySnapshot<DocumentData> | null = null;
+  let reservationsSnapshot: QuerySnapshot<DocumentData> | null = null;
+  let accountsSnapshot: QuerySnapshot<DocumentData> | null = null;
 
-const accountsByStudentId = new Map<string, StudentInfo>();
-
-accountsSnapshot.docs.forEach((accountDoc) => {
-  const data = accountDoc.data() as StudentInfo;
-  const studentId = String(data.student_id || "")
-    .trim()
-    .toUpperCase();
-
-  if (studentId) {
-    accountsByStudentId.set(studentId, data);
-  }
-});
-
-const attachStudentInfo = (
-  payment: PaymentRecord
-): PaymentRecord => {
-  const studentId = String(
-    payment.student_id || payment.studentId || ""
-  )
-    .trim()
-    .toUpperCase();
-
-  return {
-    ...payment,
-    studentInfo: accountsByStudentId.get(studentId),
-  };
-};
-
-      const documents: PaymentRecord[] = documentsSnapshot.docs.map(
-  (item) =>
-    attachStudentInfo({
-      id: item.id,
-      ...item.data(),
-      recordType: "Document Request",
-    } as PaymentRecord)
-);
-
-      const reservations: PaymentRecord[] = reservationsSnapshot.docs.map(
-  (item) =>
-    attachStudentInfo({
-      id: item.id,
-      ...item.data(),
-      recordType: "Item Reservation",
-    } as PaymentRecord)
-);
-
-      // Oldest document request first
-      setDocumentRequests(
-        documents
-          .filter(
-            (item) =>
-              item.status?.toUpperCase() === "APPROVED" &&
-              !isPaid(item)
-          )
-          .sort(sortByCreatedAt)
-      );
-
-      // Oldest item reservation first
-      setItemReservations(
-        reservations
-          .filter(
-            (item) =>
-              item.status?.toLowerCase() === "pending" &&
-              !isPaid(item)
-          )
-          .sort(sortByCreatedAt)
-      );
-
-      // Newest confirmed payment first
-      setPaymentHistory(
-        [
-          ...documents.filter(isPaid),
-          ...reservations.filter(isPaid),
-        ].sort(sortByPaymentDate)
-      );
-    } catch (error) {
-      console.error("Error loading payments:", error);
-      setMessage("Failed to load payment records. Please try again.");
-    } finally {
-      setLoading(false);
+  const updateDashboard = () => {
+    // Wait until all three collections have loaded.
+    if (
+      !documentsSnapshot ||
+      !reservationsSnapshot ||
+      !accountsSnapshot
+    ) {
+      return;
     }
+
+    const accountsByStudentId = new Map<string, StudentInfo>();
+
+    accountsSnapshot.docs.forEach((accountDoc) => {
+      const data = accountDoc.data() as StudentInfo;
+      const studentId = String(data.student_id || "")
+        .trim()
+        .toUpperCase();
+
+      if (studentId) {
+        accountsByStudentId.set(studentId, data);
+      }
+    });
+
+    const attachStudentInfo = (
+      payment: PaymentRecord
+    ): PaymentRecord => {
+      const studentId = String(
+        payment.student_id || payment.studentId || ""
+      )
+        .trim()
+        .toUpperCase();
+
+      return {
+        ...payment,
+        studentInfo: accountsByStudentId.get(studentId),
+      };
+    };
+
+    const documents: PaymentRecord[] =
+      documentsSnapshot!.docs.map((item) =>
+        attachStudentInfo({
+          id: item.id,
+          ...item.data(),
+          recordType: "Document Request",
+        } as PaymentRecord)
+      );
+
+    const reservations: PaymentRecord[] =
+      reservationsSnapshot!.docs.map((item) =>
+        attachStudentInfo({
+          id: item.id,
+          ...item.data(),
+          recordType: "Item Reservation",
+        } as PaymentRecord)
+      );
+
+    // Approved and unpaid document requests.
+    setDocumentRequests(
+      documents
+        .filter(
+          (item) =>
+            item.status?.toUpperCase() === "APPROVED" &&
+            !isPaid(item)
+        )
+        .sort(sortByCreatedAt)
+    );
+
+    // Pending and unpaid item reservations.
+    setItemReservations(
+      reservations
+        .filter(
+          (item) =>
+            item.status?.toLowerCase() === "pending" &&
+            !isPaid(item)
+        )
+        .sort(sortByCreatedAt)
+    );
+
+    // Completed payments.
+    setPaymentHistory(
+      [
+        ...documents.filter(isPaid),
+        ...reservations.filter(isPaid),
+      ].sort(sortByPaymentDate)
+    );
+
+    setLoading(false);
   };
+
+  const handleError = (error: Error) => {
+    console.error("Cashier real-time sync error:", error);
+    setMessage("Unable to synchronize payment records. Please check your connection.");
+    setLoading(false);
+  };
+
+  // Listen for document request changes.
+  const unsubscribeDocuments = onSnapshot(
+    collection(db, "document_requests"),
+    (snapshot) => {
+      documentsSnapshot = snapshot;
+      updateDashboard();
+    },
+    handleError
+  );
+
+  // Listen for item reservation changes.
+  const unsubscribeReservations = onSnapshot(
+    collection(db, "itemReservations"),
+    (snapshot) => {
+      reservationsSnapshot = snapshot;
+      updateDashboard();
+    },
+    handleError
+  );
+
+  // Listen for student account changes.
+  const unsubscribeAccounts = onSnapshot(
+    collection(db, "accounts"),
+    (snapshot) => {
+      accountsSnapshot = snapshot;
+      updateDashboard();
+    },
+    handleError
+  );
+
+  // Stop listeners when the Cashier Dashboard unmounts.
+  return () => {
+    unsubscribeDocuments();
+    unsubscribeReservations();
+    unsubscribeAccounts();
+  };
+}, []);
 
   // Confirm payment and generate the appropriate claiming code.
   const confirmPayment = async (payment: PaymentRecord) => {
@@ -335,7 +399,6 @@ const attachStudentInfo = (
         );
       }
 
-      await loadPayments();
     } catch (error) {
       console.error("Error confirming payment:", error);
       setMessage("Failed to confirm payment. Please try again.");
@@ -343,10 +406,6 @@ const attachStudentInfo = (
       setProcessingId("");
     }
   };
-
-  useEffect(() => {
-    loadPayments();
-  }, []);
 
   const currentRecords =
     activeTab === "documents"
@@ -385,9 +444,10 @@ const attachStudentInfo = (
           <p>Welcome, {account.name || account.email || "Cashier"}!</p>
         </div>
 
-        <button onClick={loadPayments} disabled={loading}>
-          {loading ? "Refreshing..." : "Refresh"}
-        </button>
+        <div className="cashier-live-status">
+  <span className="cashier-live-dot"></span>
+  Live Sync
+</div>
       </div>
 
       {/* Summary Cards */}
@@ -461,9 +521,12 @@ const attachStudentInfo = (
             <thead>
               <tr>
                 <th>Name / Student ID</th>
-                <th>Payment Reference</th>
-                <th>Amount</th>
-                <th>Payment Status</th>
+<th>Payment Reference</th>
+<th>Amount</th>
+<th>Payment Status</th>
+<th>Date Submitted</th>
+<th>Date Paid</th>
+<th>Last Updated</th>
 
                 {activeTab === "history" && <th>Claiming Code</th>}
                 {activeTab === "history" && <th>Transaction Type</th>}
@@ -497,6 +560,18 @@ const attachStudentInfo = (
                   </td>
 
                   <td>{payment.status || "UNPAID"}</td>
+
+                  <td>
+  {formatDateTime(payment.created_at || payment.createdAt)}
+</td>
+
+<td>
+  {formatDateTime(payment.payment_confirmed_at)}
+</td>
+
+<td>
+  {formatDateTime(payment.updated_at || payment.updatedAt)}
+</td>
 
                   {activeTab === "history" && (
                     <td>{getClaimingCode(payment) || "Not available"}</td>
@@ -635,6 +710,24 @@ const attachStudentInfo = (
                     maximumFractionDigits: 2,
                   })}
                 </p>
+                <p>
+  <strong>Date Submitted:</strong>{" "}
+  {formatDateTime(
+    selectedPayment.created_at || selectedPayment.createdAt
+  )}
+</p>
+
+<p>
+  <strong>Date Paid:</strong>{" "}
+  {formatDateTime(selectedPayment.payment_confirmed_at)}
+</p>
+
+<p>
+  <strong>Last Updated:</strong>{" "}
+  {formatDateTime(
+    selectedPayment.updated_at || selectedPayment.updatedAt
+  )}
+</p>
               </div>
             </div>
           </div>,

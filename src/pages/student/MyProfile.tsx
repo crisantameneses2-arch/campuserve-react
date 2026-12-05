@@ -26,6 +26,9 @@ type MyProfileProps = {
     semester?: string;
     contactNumber?: string;
     status?: string;
+    province?: string;
+    municipality?: string;
+    barangay?: string;
   };
   stats?: {
     documents: number;
@@ -150,6 +153,29 @@ export default function MyProfile({ account, stats, onNavigate }: MyProfileProps
           </dl>
         </section>
 
+        {/* ---------- Residence Information ---------- */}
+        <section className="mpx-card">
+          <header>
+            <h3>{t("Home address")}</h3>
+          </header>
+
+          <dl>
+            <Row
+              label={t("Province")}
+              value={account.province}
+            />
+
+            <Row
+              label={t("City / Municipality")}
+              value={account.municipality}
+            />
+
+            <Row
+              label={t("Barangay")}
+              value={account.barangay}
+            />
+          </dl>
+        </section>
         {/* ---------- Contact + account ---------- */}
         <div className="mpx-side">
           <section className="mpx-card">

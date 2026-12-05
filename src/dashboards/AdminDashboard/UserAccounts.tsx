@@ -42,8 +42,14 @@ type Account = {
   middleName?: string;
   suffix?: string;
   email?: string;
-  contactNumber?: string;
+    contactNumber?: string;
   campus?: string;
+
+  // Student residence information
+  province?: string;
+  municipality?: string;
+  barangay?: string;
+
   status?: string;
 
   // Student and alumni information
@@ -246,6 +252,9 @@ const [createYearLevel, setCreateYearLevel] = useState("");
 const [createSection, setCreateSection] = useState("");
 const [createCampus, setCreateCampus] = useState("Lingayen Campus");
 const [createContactNumber, setCreateContactNumber] = useState("");
+const [createProvince, setCreateProvince] = useState("");
+const [createMunicipality, setCreateMunicipality] = useState("");
+const [createBarangay, setCreateBarangay] = useState("");
 const [createEmployeeId, setCreateEmployeeId] = useState("");
 const [createPosition, setCreatePosition] = useState("");
 
@@ -317,6 +326,9 @@ const [editYearLevel, setEditYearLevel] = useState("");
 const [editSection, setEditSection] = useState("");
 const [editCampus, setEditCampus] = useState("");
 const [editContactNumber, setEditContactNumber] = useState(""); 
+const [editProvince, setEditProvince] = useState("");
+const [editMunicipality, setEditMunicipality] = useState("");
+const [editBarangay, setEditBarangay] = useState("");
 const [editEmployeeId, setEditEmployeeId] = useState("");
 const [editPosition, setEditPosition] = useState("");
 const [editIsRegistrarHead, setEditIsRegistrarHead] = useState(false);
@@ -542,6 +554,10 @@ if (isEmployeeAccount && !createPosition.trim()) {
         yearLevel: createYearLevel.trim(),
         section: createSection.trim(),
         semester: createSemester.trim(),
+
+        province: createProvince.trim(),
+        municipality: createMunicipality.trim(),
+        barangay: createBarangay.trim(),
       }
     : {}),
 
@@ -597,6 +613,9 @@ setCreateYearLevel("");
 setCreateSection("");
 setCreateCampus("Lingayen Campus");
 setCreateContactNumber("");
+setCreateProvince("");
+setCreateMunicipality("");
+setCreateBarangay("");
 setCreateEmployeeId("");
 setCreatePosition("");
 setCreateSemester("");
@@ -693,6 +712,9 @@ setEditYearLevel(account.yearLevel || "");
 setEditSection(account.section || "");
 setEditCampus(account.campus || "");
 setEditContactNumber(account.contactNumber || "");
+setEditProvince(account.province || "");
+setEditMunicipality(account.municipality || "");
+setEditBarangay(account.barangay || "");
 setEditEmployeeId(account.employeeId || "");
 setEditPosition(account.position || "");
 setEditIsRegistrarHead(account.isRegistrarHead === true);
@@ -902,6 +924,9 @@ status: editStatus,
       yearLevel: deleteField(),
       section: deleteField(),
       semester: deleteField(),
+      province: deleteField(),
+      municipality: deleteField(),
+      barangay: deleteField(),
       yearGraduated: deleteField(),
       employeeId: deleteField(),
       department: deleteField(),
@@ -917,6 +942,10 @@ status: editStatus,
             yearLevel: editYearLevel.trim(),
             section: editSection.trim(),
             semester: editSemester.trim(),
+
+            province: editProvince.trim(),
+            municipality: editMunicipality.trim(),
+            barangay: editBarangay.trim(),
           }
         : {}),
 
@@ -1247,7 +1276,11 @@ status: editStatus,
   // ========================================
 
   return (
-    <div className="user-accounts-page">
+    <div
+  className={`user-accounts-page ${
+    editingAccount ? "is-editing-account" : ""
+  }`}
+>
 
       {/* ========================================
           HEADER
@@ -1618,6 +1651,43 @@ status: editStatus,
         <option value="Summer">Summer</option>
       </select>
     </div>
+        {/* STUDENT RESIDENCE INFORMATION */}
+
+    <div className="create-account-field">
+      <label>Home Province (optional)</label>
+      <input
+        type="text"
+        placeholder="Enter province"
+        value={createProvince}
+        onChange={(event) =>
+          setCreateProvince(event.target.value)
+        }
+      />
+    </div>
+
+    <div className="create-account-field">
+      <label>City / Municipality (optional)</label>
+      <input
+        type="text"
+        placeholder="Enter city or municipality"
+        value={createMunicipality}
+        onChange={(event) =>
+          setCreateMunicipality(event.target.value)
+        }
+      />
+    </div>
+
+    <div className="create-account-field">
+      <label>Barangay (optional)</label>
+      <input
+        type="text"
+        placeholder="Enter barangay"
+        value={createBarangay}
+        onChange={(event) =>
+          setCreateBarangay(event.target.value)
+        }
+      />
+    </div>
   </>
 )}
 
@@ -1798,21 +1868,30 @@ status: editStatus,
         <div className="edit-account-section">
 
           <div className="edit-account-header">
+  <div>
+    <button
+      type="button"
+      className="back-to-accounts-button"
+      onClick={handleCancelEdit}
+    >
+      ← Back to User Accounts
+    </button>
 
-            <div>
+    <h2>Edit Account</h2>
 
-              <h3>
-                Edit Account
-              </h3>
+    <p>
+      Update the account information below.
+      Changes will only take effect after saving.
+    </p>
 
-              <p>
-                Update the selected user's
-                account information.
-              </p>
-
-            </div>
-
-          </div>
+    <div className="edit-account-identity">
+      <strong>
+        {getAccountDisplayName(editingAccount)}
+      </strong>
+      <span>{editingAccount.email || "No email"}</span>
+    </div>
+  </div>
+</div>
 
           <div className="edit-account-form">
 
@@ -2032,6 +2111,44 @@ status: editStatus,
         <option value="2nd Semester">2nd Semester</option>
         <option value="Summer">Summer</option>
       </select>
+    </div>
+
+        {/* STUDENT RESIDENCE INFORMATION */}
+
+    <div className="edit-account-field">
+      <label>Home Province (optional)</label>
+      <input
+        type="text"
+        placeholder="Enter province"
+        value={editProvince}
+        onChange={(event) =>
+          setEditProvince(event.target.value)
+        }
+      />
+    </div>
+
+    <div className="edit-account-field">
+      <label>City / Municipality (optional)</label>
+      <input
+        type="text"
+        placeholder="Enter city or municipality"
+        value={editMunicipality}
+        onChange={(event) =>
+          setEditMunicipality(event.target.value)
+        }
+      />
+    </div>
+
+    <div className="edit-account-field">
+      <label>Barangay (optional)</label>
+      <input
+        type="text"
+        placeholder="Enter barangay"
+        value={editBarangay}
+        onChange={(event) =>
+          setEditBarangay(event.target.value)
+        }
+      />
     </div>
   </>
 )}

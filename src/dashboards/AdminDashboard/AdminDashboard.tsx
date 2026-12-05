@@ -38,6 +38,15 @@ type AdminDashboardProps = {
   account: AdminAccount;
 };
 
+function getAdminInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+
+  if (parts.length === 0) return "AD";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
 function AdminDashboard({
   account,
 }: AdminDashboardProps) {
@@ -60,9 +69,7 @@ function AdminDashboard({
   const [error, setError] =
     useState("");
 
-  const [showProfile, setShowProfile] =
-    useState(false);
-
+  
   /*
     Controls which admin page is currently displayed.
   */
@@ -82,6 +89,8 @@ function AdminDashboard({
   const can = (page: string) =>
     allowedPages === null || allowedPages.includes(page);
 
+  const isProfilePage = currentPage === "profile";
+
   useEffect(() => {
     let cancelled = false;
 
@@ -100,14 +109,15 @@ function AdminDashboard({
   }, [account.role, permissionsVersion]);
 
   // If the current page is no longer allowed, go back to the dashboard.
-  useEffect(() => {
-    if (
-      allowedPages !== null &&
-      !allowedPages.includes(currentPage)
-    ) {
-      setCurrentPage("dashboard");
-    }
-  }, [allowedPages, currentPage]);
+ useEffect(() => {
+  if (
+    allowedPages !== null &&
+    !allowedPages.includes(currentPage) &&
+    !isProfilePage
+  ) {
+    setCurrentPage("dashboard");
+  }
+}, [allowedPages, currentPage, isProfilePage]);
 
   const [dashboardStats, setDashboardStats] = useState({
     totalStudents: 0,
@@ -249,22 +259,25 @@ function AdminDashboard({
   ===================================================== */
 
   const collections = [
-    "accounts",
-    "documentRequests",
-    "groupRequestMembers",
-    "documentRequestDetails",
-    "itemReservations",
-    "itemReservationDetails",
-    "inventoryItems",
-    "requestScheduling",
-    "claimingSchedules",
-    "claimingReleases",
-    "transactionHistory",
-    "notifications",
-    "messages",
-    "activityLogs",
-    "reports",
-  ];
+  "accounts",
+  "activityLogs",
+  "claimStubs",
+  "claimingSchedules",
+  "conversations",
+  "document_request_details",
+  "document_requests",
+  "group_request_members",
+  "inventory",
+  "itemReservationDetails",
+  "itemReservations",
+  "message_images",
+  "messages",
+  "notification_preferences",
+  "notifications",
+  "queue_offices",
+  "queue_tickets",
+  "roles",
+];
 
   /* =====================================================
      RETRIEVE FIRESTORE DATA
@@ -547,92 +560,19 @@ function AdminDashboard({
 
           {/* ================= PROFILE ================= */}
 
-          <div className="admin-profile-container">
+          {/* ================= PROFILE BUTTON ================= */}
 
-            <button
-              type="button"
-              className="admin-profile-button"
-              onClick={() =>
-                setShowProfile(!showProfile)
-              }
-            >
-              <span className="profile-avatar">
-                👤
-              </span>
-
-              <span>
-                Administrator
-              </span>
-
-              <span>
-                ▾
-              </span>
-            </button>
-
-            {/* ================= PROFILE DROPDOWN ================= */}
-
-            {showProfile && (
-              <div className="profile-panel">
-
-                {/* PROFILE HEADER */}
-
-                <div className="profile-panel-header">
-
-                  <div className="profile-panel-icon">
-                    👤
-                  </div>
-
-                  <div>
-                    <strong>
-                      {account.name || "Administrator"}
-                    </strong>
-
-                    <span>
-                      Administrator
-                    </span>
-                  </div>
-
-                </div>
-
-                {/* PROFILE DETAILS */}
-
-                <div className="profile-details">
-
-                  <div>
-                    <small>Email</small>
-                    <p>{account.email || "—"}</p>
-                  </div>
-
-                  <div>
-                    <small>Role</small>
-                    <p>{account.role || "—"}</p>
-                  </div>
-
-                  <div>
-                    <small>Status</small>
-                    <p>{account.status || "—"}</p>
-                  </div>
-
-                </div>
-
-                {/* LOG OUT BUTTON */}
-
-                <div className="profile-actions">
-
-                  <button
-                    type="button"
-                    className="logout-button"
-                    onClick={handleLogout}
-                  >
-                    Log Out
-                  </button>
-
-                </div>
-
-              </div>
-            )}
-
-          </div>
+<button
+  type="button"
+  className="admin-profile-button"
+  onClick={() => setCurrentPage("profile")}
+  aria-label="Open administrator profile"
+  title="My Profile"
+>
+  <span className="profile-avatar">
+    {getAdminInitials(account.name || "Administrator")}
+  </span>
+</button>
 
         </header>
 
@@ -644,7 +584,115 @@ function AdminDashboard({
 
           {/* USER ACCOUNTS */}
 
-          {currentPage === "userAccounts" ? (
+          {currentPage === "profile" ? (
+  <div className="admin-profile-page">
+
+    {/* PROFILE HEADER */}
+    <section className="admin-profile-hero">
+      <div className="admin-profile-avatar-large">
+        {getAdminInitials(account.name || "Administrator")}
+      </div>
+
+      <div className="admin-profile-hero-copy">
+        <span className="admin-profile-eyebrow">
+          ADMINISTRATOR PROFILE
+        </span>
+
+        <h2>{account.name || "Administrator"}</h2>
+
+        <p>{account.email || "No email on file"}</p>
+
+        <div className="admin-profile-chips">
+          <span className="admin-profile-chip">
+            {account.role || "Administrator"}
+          </span>
+
+          <span className={`admin-profile-chip ${
+            account.status?.toLowerCase() === "active"
+              ? "is-active"
+              : ""
+          }`}>
+            <i />
+            {account.status || "Status not set"}
+          </span>
+        </div>
+      </div>
+    </section>
+
+    {/* PROFILE INFORMATION */}
+    <div className="admin-profile-grid">
+
+      <section className="admin-profile-card">
+        <header>
+          <h3>Account Information</h3>
+        </header>
+
+        <dl>
+          <div>
+            <dt>Full Name</dt>
+            <dd>{account.name || "Not set"}</dd>
+          </div>
+
+          <div>
+            <dt>Email Address</dt>
+            <dd>{account.email || "Not set"}</dd>
+          </div>
+
+          <div>
+            <dt>Account Role</dt>
+            <dd>{account.role || "Not set"}</dd>
+          </div>
+
+          <div>
+            <dt>Account Status</dt>
+            <dd>{account.status || "Not set"}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section className="admin-profile-card">
+        <header>
+          <h3>System Access</h3>
+        </header>
+
+        <dl>
+          <div>
+            <dt>Account Type</dt>
+            <dd>Administrative Account</dd>
+          </div>
+
+          <div>
+            <dt>Firebase User ID</dt>
+            <dd>{account.firebaseUid || "Not available"}</dd>
+          </div>
+
+          <div>
+            <dt>Dashboard</dt>
+            <dd>CampuServe Administrator Dashboard</dd>
+          </div>
+        </dl>
+      </section>
+
+    </div>
+
+    {/* PROFILE ACTIONS */}
+    <section className="admin-profile-card admin-profile-actions">
+      <div>
+        <h3>Account Actions</h3>
+        <p>End your current administrator session.</p>
+      </div>
+
+      <button
+        type="button"
+        onClick={handleLogout}
+      >
+        Log Out
+      </button>
+    </section>
+
+  </div>
+
+) : currentPage === "userAccounts" ? (
 
             <UserAccounts
               actor={{

@@ -64,7 +64,6 @@ const SHOW_TEST_LOGIN = true;
 
 /* TESTING ONLY: roles shown in the login page's dashboard shortcuts. */
 const TEST_ROLES: [string, string][] = [
-  ["student", "Student"],
   ["alumni", "Alumni"],
   ["registrar", "Registrar"],
   ["cashier", "Cashier"],
@@ -74,6 +73,7 @@ const TEST_ROLES: [string, string][] = [
 
 type Account = {
   email?: string;
+  isSeed?: boolean;
   name?: string;
   lastName?: string;
   firstName?: string;
@@ -1181,46 +1181,117 @@ function App() {
                 {testAccountsLoading ? (
                   <p className="campuserve-dev-access__empty">Loading accounts…</p>
                 ) : (
-                  TEST_ROLES.map(([role, label]) => {
-                    const roleAccounts = testAccounts.filter(
-                      (item) => item.role === role
-                    );
+                  <>
+  {/* REAL STUDENT ACCOUNTS */}
+  {[
+    {
+      title: "Real Student Accounts",
+      accounts: testAccounts.filter(
+        (item) =>
+          item.role === "student" &&
+          item.isSeed !== true
+      ),
+    },
+    {
+      title: "Seeded Student Accounts",
+      accounts: testAccounts.filter(
+        (item) =>
+          item.role === "student" &&
+          item.isSeed === true
+      ),
+    },
+  ].map((group) => (
+    <div
+      className="campuserve-dev-access__group"
+      key={group.title}
+    >
+      <strong>
+        {group.title}{" "}
+        <small>({group.accounts.length})</small>
+      </strong>
 
-                    return (
-                      <div className="campuserve-dev-access__group" key={role}>
-                        <strong>
-                          {label} <small>({roleAccounts.length})</small>
-                        </strong>
+      {group.accounts.length === 0 ? (
+        <p className="campuserve-dev-access__empty">
+          No active accounts
+        </p>
+      ) : (
+        <div className="campuserve-dev-access__buttons">
+          {group.accounts.map((item, index) => (
+            <button
+              key={
+                item.email ||
+                item.student_id ||
+                index
+              }
+              type="button"
+              onClick={() => handleTestLogin(item)}
+              title={item.email}
+            >
+              <b>
+                {item.name ||
+                  [item.firstName, item.lastName]
+                    .filter(Boolean)
+                    .join(" ") ||
+                  item.email ||
+                  "Unnamed account"}
+              </b>
+              <small>
+                {item.student_id || item.email}
+              </small>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  ))}
 
-                        {roleAccounts.length === 0 ? (
-                          <p className="campuserve-dev-access__empty">
-                            No active {label.toLowerCase()} accounts
-                          </p>
-                        ) : (
-                          <div className="campuserve-dev-access__buttons">
-                            {roleAccounts.map((item, index) => (
-                              <button
-                                key={item.email || item.student_id || index}
-                                type="button"
-                                onClick={() => handleTestLogin(item)}
-                                title={item.email}
-                              >
-                                <b>
-                                  {item.name ||
-                                    [item.firstName, item.lastName]
-                                      .filter(Boolean)
-                                      .join(" ") ||
-                                    item.email ||
-                                    "Unnamed account"}
-                                </b>
-                                <small>{item.student_id || item.email}</small>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })
+  {/* OTHER ACCOUNT ROLES */}
+  {TEST_ROLES.map(([role, label]) => {
+    const roleAccounts = testAccounts.filter(
+      (item) => item.role === role
+    );
+
+    return (
+      <div
+        className="campuserve-dev-access__group"
+        key={role}
+      >
+        <strong>
+          {label} <small>({roleAccounts.length})</small>
+        </strong>
+
+        {roleAccounts.length === 0 ? (
+          <p className="campuserve-dev-access__empty">
+            No active {label.toLowerCase()} accounts
+          </p>
+        ) : (
+          <div className="campuserve-dev-access__buttons">
+            {roleAccounts.map((item, index) => (
+              <button
+                key={item.email || item.student_id || index}
+                type="button"
+                onClick={() => handleTestLogin(item)}
+                title={item.email}
+              >
+                <b>
+                  {item.name ||
+                    [item.firstName, item.lastName]
+                      .filter(Boolean)
+                      .join(" ") ||
+                    item.email ||
+                    "Unnamed account"}
+                </b>
+                <small>
+                  {item.student_id || item.email}
+                </small>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  })}
+</>
                 )}
               </div>
             )}

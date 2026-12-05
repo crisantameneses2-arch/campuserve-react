@@ -79,6 +79,11 @@ const CLEANUP = flag("--cleanup");
 const CONFIRMED = flag("--yes");
 const COUNT = Number(option("--count", "300"));
 const REAL_FILE = option("--real", "");
+const ROLE = option("--role", "student");
+
+if (!["student", "alumni"].includes(ROLE)) {
+  fail('--role must be either "student" or "alumni".');
+}
 
 if (!Number.isInteger(COUNT) || COUNT < 1 || COUNT > 1000) {
   fail("--count must be a whole number from 1 to 1000.");
@@ -157,6 +162,61 @@ const CAMPUS_CODES = {
 const YEAR_LEVELS = ["1st Year", "2nd Year", "3rd Year", "4th Year"];
 const SEMESTER = "1st Semester";
 const SECTIONS = ["A", "B", "C", "D", "E"];
+const PANGASINAN_ADDRESSES = [
+  // Lingayen, Pangasinan
+  { municipality: "Lingayen", barangay: "Aliwekwek" },
+  { municipality: "Lingayen", barangay: "Baay" },
+  { municipality: "Lingayen", barangay: "Balangobong" },
+  { municipality: "Lingayen", barangay: "Balococ" },
+  { municipality: "Lingayen", barangay: "Bantayan" },
+  { municipality: "Lingayen", barangay: "Basing" },
+  { municipality: "Lingayen", barangay: "Capandanan" },
+  { municipality: "Lingayen", barangay: "Domalandan Center" },
+  { municipality: "Lingayen", barangay: "Domalandan East" },
+  { municipality: "Lingayen", barangay: "Domalandan West" },
+  { municipality: "Lingayen", barangay: "Dorongan" },
+  { municipality: "Lingayen", barangay: "Dulag" },
+  { municipality: "Lingayen", barangay: "Estanza" },
+  { municipality: "Lingayen", barangay: "Lasip" },
+  { municipality: "Lingayen", barangay: "Libsong East" },
+  { municipality: "Lingayen", barangay: "Libsong West" },
+  { municipality: "Lingayen", barangay: "Malawa" },
+  { municipality: "Lingayen", barangay: "Malimpuec" },
+  { municipality: "Lingayen", barangay: "Maniboc" },
+  { municipality: "Lingayen", barangay: "Matalava" },
+  { municipality: "Lingayen", barangay: "Naguelguel" },
+  { municipality: "Lingayen", barangay: "Namolan" },
+  { municipality: "Lingayen", barangay: "Pangapisan North" },
+  { municipality: "Lingayen", barangay: "Pangapisan Sur" },
+  { municipality: "Lingayen", barangay: "Poblacion" },
+  { municipality: "Lingayen", barangay: "Quibaol" },
+  { municipality: "Lingayen", barangay: "Rosario" },
+  { municipality: "Lingayen", barangay: "Sabangan" },
+  { municipality: "Lingayen", barangay: "Talogtog" },
+  { municipality: "Lingayen", barangay: "Tonton" },
+  { municipality: "Lingayen", barangay: "Tumbar" },
+  { municipality: "Lingayen", barangay: "Wawa" },
+
+  // Dagupan City, Pangasinan
+  { municipality: "Dagupan City", barangay: "Bacayao Norte" },
+  { municipality: "Dagupan City", barangay: "Bacayao Sur" },
+  { municipality: "Dagupan City", barangay: "Barangay II" },
+  { municipality: "Dagupan City", barangay: "Barangay IV" },
+  { municipality: "Dagupan City", barangay: "Bolosan" },
+  { municipality: "Dagupan City", barangay: "Bonuan Binloc" },
+  { municipality: "Dagupan City", barangay: "Bonuan Boquig" },
+  { municipality: "Dagupan City", barangay: "Bonuan Gueset" },
+  { municipality: "Dagupan City", barangay: "Calmay" },
+  { municipality: "Dagupan City", barangay: "Carael" },
+  { municipality: "Dagupan City", barangay: "Caranglaan" },
+  { municipality: "Dagupan City", barangay: "Herrero" },
+  { municipality: "Dagupan City", barangay: "Lasip Chico" },
+  { municipality: "Dagupan City", barangay: "Lasip Grande" },
+  { municipality: "Dagupan City", barangay: "Lomboy" },
+  { municipality: "Dagupan City", barangay: "Lucao" },
+  { municipality: "Dagupan City", barangay: "Malued" },
+  { municipality: "Dagupan City", barangay: "Mamalingling" },
+];
 
 // Assumption: the current academic year starts in 2026, so a 1st-year student
 // was admitted in 2026 (code "26"), a 2nd-year in 2025 ("25"), and so on.
@@ -211,7 +271,9 @@ function mulberry32(seed) {
   };
 }
 
-const rng = mulberry32(20260501);
+const rng = mulberry32(
+  ROLE === "alumni" ? 20261206 : 20260501
+);
 const pick = (list) => list[Math.floor(rng() * list.length)];
 
 function slug(text) {
@@ -264,7 +326,23 @@ function buildAccounts(count, realAccounts) {
   for (let index = 0; index < count; index += 1) {
     const real = realAccounts[index];
 
-    const { yearLevel, admissionYear } = pick(ELIGIBLE_LEVELS);
+    const yearGraduated =
+  ROLE === "alumni"
+    ? 2022 + Math.floor(rng() * 4)
+    : null;
+
+const { yearLevel, admissionYear } =
+  ROLE === "alumni"
+    ? {
+        yearLevel: "",
+        admissionYear: yearGraduated - 4,
+      }
+    : pick(ELIGIBLE_LEVELS);
+
+const address =
+  ROLE === "alumni"
+    ? pick(PANGASINAN_ADDRESSES)
+    : null;
 
     const campus = real?.campus && CAMPUS_CODES[real.campus] ? real.campus : pick(CAMPUSES);
     const campusCode = CAMPUS_CODES[campus];
@@ -291,7 +369,7 @@ function buildAccounts(count, realAccounts) {
     accounts.push({
       email,
       record: {
-        role: "student",
+        role: ROLE,
         lastName,
         firstName,
         middleName,
@@ -300,13 +378,27 @@ function buildAccounts(count, realAccounts) {
         email,
         contactNumber: `09${String(100000000 + Math.floor(rng() * 899999999))}`,
         campus,
-        status: "active",
-        student_id: code,
-        college,
-        program,
-        yearLevel,
-        section: pick(SECTIONS),
-        semester: SEMESTER,
+status: "active",
+student_id: code,
+college,
+program,
+
+yearLevel:
+  ROLE === "alumni" ? "" : yearLevel,
+
+section:
+  ROLE === "alumni" ? "" : pick(SECTIONS),
+
+semester: SEMESTER,
+
+...(ROLE === "alumni"
+  ? {
+      yearGraduated: String(yearGraduated),
+      province: "Pangasinan",
+      municipality: address.municipality,
+      barangay: address.barangay,
+    }
+  : {}),
       },
     });
   }
@@ -519,9 +611,16 @@ async function runCleanup(accounts) {
   // email -> what we know about it
   const targets = new Map();
   snapshot.forEach((document) => {
-    const data = document.data();
-    targets.set(document.id, { studentId: data.student_id, firebaseUid: data.firebaseUid, hasSeedDoc: true });
+  if (!generatedEmails.has(document.id)) return;
+
+  const data = document.data();
+
+  targets.set(document.id, {
+    studentId: data.student_id,
+    firebaseUid: data.firebaseUid,
+    hasSeedDoc: true,
   });
+});
 
   // A run that stopped halfway can leave a sign-in with no record. Those are
   // recognised only by the isSeed claim the script put on them. An address that

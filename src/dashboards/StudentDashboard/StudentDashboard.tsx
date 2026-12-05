@@ -91,6 +91,17 @@ type StudentDashboardProps = {
     firebaseUid?: string;
     /** Set once the student answered "Want a quick tour?". */
     guide_prompt_seen_at?: unknown;
+    province?: string;
+    municipality?: string;
+    barangay?: string;
+    campus?: string;
+    college?: string;
+    program?: string;
+    yearLevel?: string;
+    section?: string;
+    semester?: string;
+    contactNumber?: string;
+    status?: string;
   };
   introActive: boolean;
 };

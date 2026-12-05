@@ -630,3 +630,225 @@
     width: 100%;
   }
 }
+
+
+/* ========================================
+   DEDICATED EDIT ACCOUNT SCREEN
+======================================== */
+
+.user-accounts-page.is-editing-account {
+  width: 100%;
+  min-height: 100%;
+  padding: 24px;
+  background: #f5f7fb;
+}
+
+/* Hide the account list and other page sections */
+.user-accounts-page.is-editing-account
+  > *:not(.edit-account-section) {
+  display: none !important;
+}
+
+/* Main edit screen */
+.user-accounts-page.is-editing-account
+  .edit-account-section {
+  display: block;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 30px;
+  background: #ffffff;
+  border: 1px solid #e5eaf2;
+  border-radius: 16px;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
+}
+
+/* Header */
+.user-accounts-page.is-editing-account
+  .edit-account-header {
+  margin-bottom: 28px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid #e8edf4;
+}
+
+.back-to-accounts-button {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 22px;
+  padding: 9px 14px;
+  color: #2563eb;
+  background: #eff6ff;
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.back-to-accounts-button:hover {
+  background: #dbeafe;
+}
+
+.user-accounts-page.is-editing-account
+  .edit-account-header h2 {
+  margin: 0 0 8px;
+  color: #172554;
+  font-size: 26px;
+}
+
+.user-accounts-page.is-editing-account
+  .edit-account-header p {
+  margin: 0;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.edit-account-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.edit-account-identity strong {
+  color: #1e293b;
+  font-size: 16px;
+}
+
+.edit-account-identity span {
+  color: #64748b;
+  font-size: 13px;
+}
+
+/* Form layout */
+.user-accounts-page.is-editing-account
+  .edit-account-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.user-accounts-page.is-editing-account
+  .edit-account-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.user-accounts-page.is-editing-account
+  .edit-account-field label {
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.user-accounts-page.is-editing-account
+  .edit-account-field input,
+.user-accounts-page.is-editing-account
+  .edit-account-field select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  color: #1e293b;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.user-accounts-page.is-editing-account
+  .edit-account-field input:focus,
+.user-accounts-page.is-editing-account
+  .edit-account-field select:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+}
+
+/* Save and cancel buttons */
+.user-accounts-page.is-editing-account
+  .edit-account-buttons {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 22px;
+  border-top: 1px solid #e8edf4;
+}
+
+.user-accounts-page.is-editing-account
+  .save-account-button,
+.user-accounts-page.is-editing-account
+  .cancel-edit-button {
+  min-height: 42px;
+  padding: 10px 22px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.user-accounts-page.is-editing-account
+  .save-account-button {
+  color: #ffffff;
+  background: #2563eb;
+  border: 1px solid #2563eb;
+}
+
+.user-accounts-page.is-editing-account
+  .save-account-button:hover {
+  background: #1d4ed8;
+}
+
+.user-accounts-page.is-editing-account
+  .cancel-edit-button {
+  color: #475569;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+}
+
+.user-accounts-page.is-editing-account
+  .cancel-edit-button:hover {
+  background: #f1f5f9;
+}
+
+.user-accounts-page.is-editing-account
+  .edit-account-message {
+  margin-top: 16px;
+  color: #2563eb;
+  font-size: 14px;
+}
+
+/* Mobile layout */
+@media (max-width: 650px) {
+  .user-accounts-page.is-editing-account {
+    padding: 12px;
+  }
+
+  .user-accounts-page.is-editing-account
+    .edit-account-section {
+    padding: 18px;
+  }
+
+  .user-accounts-page.is-editing-account
+    .edit-account-form {
+    grid-template-columns: 1fr;
+  }
+
+  .user-accounts-page.is-editing-account
+    .edit-account-buttons {
+    flex-direction: column-reverse;
+  }
+
+  .user-accounts-page.is-editing-account
+    .edit-account-buttons button {
+    width: 100%;
+  }
+}
