@@ -18,6 +18,7 @@ import {
     updateDoc,
     addDoc,
     serverTimestamp,
+    runTransaction,
 } from "firebase/firestore";
 
 import { db } from "../../../firebase";
@@ -306,6 +307,17 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             alert("Reserved quantity cannot be greater than total stock.");
             return;
         }
+        if (editStock.walkInStock > editStock.totalStock) {
+            alert("Walk-in stock cannot be greater than total stock.");
+            return;
+        }
+
+        const onlineStock = editStock.totalStock - editStock.walkInStock;
+
+        if (editStock.reservedQuantity > onlineStock) {
+            alert("Reserved quantity cannot be greater than online stock.");
+            return;
+        }
 
         try {
 
@@ -315,10 +327,17 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                     price: Number(editStock.price),
                     totalStock: Number(editStock.totalStock),
 
-                    onlineStock: Number(editStock.onlineStock),
+                    onlineStock:
+                        Number(editStock.totalStock) - Number(editStock.walkInStock),
                     walkInStock: Number(editStock.walkInStock),
 
-                    availableOnline: Number(editStock.onlineStock),
+                    availableOnline: Math.max(
+                        0,
+                        Number(editStock.totalStock) -
+                        Number(editStock.walkInStock) -
+                        Number(editStock.reservedQuantity)
+                    ),
+
                     availableWalkIn: Number(editStock.walkInStock),
 
                     reservedQuantity: Number(editStock.reservedQuantity),
@@ -431,11 +450,169 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
     }, [activePage]);
 
+    const expireOldReservations = async () => {
+        try {
+            const snapshot = await getDocs(
+                collection(db, "itemReservations")
+            );
+
+            const expirationTime = 72 * 60 * 60 * 1000;
+            const now = Date.now();
+
+            for (const reservationDoc of snapshot.docs) {
+                const reservation = reservationDoc.data();
+
+                const createdAt = reservation.createdAt?.toMillis
+                    ? reservation.createdAt.toMillis()
+                    : null;
+
+                const paymentStatus = String(
+                    reservation.payment_status || "UNPAID"
+                ).toUpperCase();
+
+                const status = String(
+                    reservation.status || ""
+                ).toLowerCase();
+
+                // Only expire unpaid reservations older than 72 hours.
+                if (
+                    !createdAt ||
+                    now - createdAt < expirationTime ||
+                    (paymentStatus === "PAID" || status === "paid") ||
+                    ["claimed", "completed", "cancelled", "expired"].includes(status) ||
+                    reservation.stockReserved !== true
+                ) {
+                    continue;
+                }
+
+                await runTransaction(db, async (transaction) => {
+                    const currentReservation = await transaction.get(
+                        reservationDoc.ref
+                    );
+
+                    if (!currentReservation.exists()) return;
+
+                    const currentData = currentReservation.data();
+
+
+                    const currentStatus = String(
+                        currentData.status || ""
+                    ).toLowerCase();
+
+                    const currentPaymentStatus = String(
+                        currentData.payment_status || "UNPAID"
+                    ).toUpperCase();
+
+                    const currentCreatedAt =
+                        currentData.createdAt?.toMillis
+                            ? currentData.createdAt.toMillis()
+                            : null;
+
+                    if (
+                        currentData.stockReserved !== true ||
+                        !currentCreatedAt ||
+                        Date.now() - currentCreatedAt < expirationTime ||
+                        (currentPaymentStatus === "PAID" || currentStatus === "paid") ||
+                        ["claimed", "completed", "cancelled", "expired"].includes(currentStatus)
+                    ) {
+                        return; 
+                    }
+
+                    const quantities = new Map<string, {
+                        online: number;
+                        walkIn: number;
+                    }>();
+
+                    for (const item of currentData.items || []) {
+                        if (!item.inventoryId) continue;
+
+                        const quantity = Number(item.quantity) || 0;
+                        if (quantity <= 0) continue;
+
+                        const existing = quantities.get(item.inventoryId) || {
+                            online: 0,
+                            walkIn: 0,
+                        };
+
+                        if (item.purchaseType === "Walk-in") {
+                            existing.walkIn += quantity;
+                        } else {
+                            existing.online += quantity;
+                        }
+
+                        quantities.set(item.inventoryId, existing);
+                    }
+
+                    const inventoryUpdates = [];
+
+                    // Read all inventory documents before writing.
+                    for (const [inventoryId, quantity] of quantities) {
+                        const inventoryRef = doc(
+                            db,
+                            "inventory",
+                            inventoryId
+                        );
+
+                        const inventorySnapshot = await transaction.get(
+                            inventoryRef
+                        );
+
+                        if (!inventorySnapshot.exists()) {
+                            throw new Error(
+                                `Inventory item ${inventoryId} not found. Reservation was not expired.`
+                            );
+                        }
+
+                        inventoryUpdates.push({
+                            ref: inventoryRef,
+                            data: inventorySnapshot.data(),
+                            quantity,
+                        });
+                    }
+
+                    // Restore the reserved stock.
+                    for (const update of inventoryUpdates) {
+                        const data = update.data;
+
+                        transaction.update(update.ref, {
+                            availableOnline:
+                                Number(data.availableOnline || 0) +
+                                update.quantity.online,
+
+                            availableWalkIn:
+                                Number(data.availableWalkIn || 0) +
+                                update.quantity.walkIn,
+
+                            reservedQuantity: Math.max(
+                                0,
+                                Number(data.reservedQuantity || 0) -
+                                update.quantity.online -
+                                update.quantity.walkIn
+                            ),
+                        });
+                    }
+
+                    transaction.update(reservationDoc.ref, {
+                        status: "Expired",
+                        stockReserved: false,
+                        expiredAt: serverTimestamp(),
+                    });
+                });
+            }
+
+        } catch (error) {
+            console.error("Error expiring old reservations:", error);
+        }
+    };
+
+
     const loadReservations = async () => {
 
         setLoadingReservations(true);
 
         try {
+            await expireOldReservations();
+
 
             const reservationSnapshot = await getDocs(
                 collection(db, "itemReservations")
@@ -707,8 +884,9 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
     // CANCEL RESERVATION
     // =========================
 
-    const cancelReservation = async () => {
 
+
+    const cancelReservation = async () => {
         if (!selectedReservationForCancel) {
             return;
         }
@@ -719,78 +897,119 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
         }
 
         try {
+            let stockWasReserved = false;
 
-            const wasApproved =
-                selectedReservationForCancel.status?.toLowerCase() ===
-                "approved";
-
-            // =========================
-            // ROLLBACK STOCK IF IT WAS
-            // ALREADY APPROVED (STOCK
-            // WAS DEDUCTED AT APPROVE)
-            // =========================
-
-            if (wasApproved) {
-
-                for (const item of selectedReservationForCancel.items) {
-
-                    if (!item.inventoryId) {
-                        continue;
-                    }
-
-                    const inventoryItem = inventory.find(
-                        (inventoryEntry) =>
-                            inventoryEntry.id === item.inventoryId
-                    );
-
-                    if (!inventoryItem) {
-                        console.error(
-                            `Inventory item not found: ${item.inventoryId}`
-                        );
-                        continue;
-                    }
-
-                    const quantity =
-                        Number(item.quantity || 0);
-
-                    if (quantity <= 0) {
-                        continue;
-                    }
-
-                    /*  const purchaseType =
-                         item.purchaseType === "Walk-in"
-                             ? "Walk-in"
-                             : "Online";
-  */
-                    await updateDoc(
-                        doc(db, "inventory", item.inventoryId),
-                        {
-                            reservedQuantity: Math.max(
-                                0,
-                                Number(inventoryItem.reservedQuantity || 0) -
-                                quantity
-                            ),
-                        }
-                    );
-                }
-            }
-
-            // =========================
-            // UPDATE RESERVATION
-            // =========================
-
-            await updateDoc(
-                doc(
+            await runTransaction(db, async (transaction) => {
+                const reservationRef = doc(
                     db,
                     "itemReservations",
                     selectedReservationForCancel.id
-                ),
-                {
-                    status: "Cancelled",
-                    cancellationReason:
-                        cancellationReason.trim(),
+                );
+
+                const reservationSnapshot = await transaction.get(
+                    reservationRef
+                );
+
+                if (!reservationSnapshot.exists()) {
+                    throw new Error("Reservation not found.");
                 }
-            );
+
+                const reservationData = reservationSnapshot.data();
+
+                if (reservationData.status?.toLowerCase() === "cancelled") {
+                    throw new Error("This reservation is already cancelled.");
+                }
+
+                stockWasReserved = reservationData.stockReserved === true;
+
+                const items = reservationData.items || [];
+
+                const purchaseType = items[0]?.purchaseType || "Online";
+
+                // Group quantities by inventory ID
+                const quantities = new Map<string, number>();
+
+                for (const item of items) {
+                    if (!item.inventoryId) continue;
+
+                    if ((item.purchaseType || "Online") !== purchaseType) {
+                        throw new Error(
+                            "A reservation cannot contain different purchase types."
+                        );
+                    }
+
+                    const quantity = Number(item.quantity || 0);
+
+                    if (quantity <= 0) continue;
+
+                    quantities.set(
+                        item.inventoryId,
+                        (quantities.get(item.inventoryId) || 0) + quantity
+                    );
+                }
+
+                // Read inventory documents
+                const inventorySnapshots = [];
+
+                for (const [inventoryId, quantity] of quantities) {
+                    const inventoryRef = doc(db, "inventory", inventoryId);
+                    const snapshot = await transaction.get(inventoryRef);
+
+                    if (!snapshot.exists()) {
+                        throw new Error(
+                            `Inventory item not found: ${inventoryId}`
+                        );
+                    }
+
+                    inventorySnapshots.push({
+                        ref: inventoryRef,
+                        data: snapshot.data(),
+                        quantity,
+                        inventoryId,
+                    });
+                }
+
+                // Release reserved stock
+                if (stockWasReserved) {
+                    for (const item of inventorySnapshots) {
+                        const reservedQuantity = Number(
+                            item.data.reservedQuantity ?? 0
+                        );
+
+                        if (reservedQuantity < item.quantity) {
+                            throw new Error(
+                                `Invalid reserved quantity for ${item.inventoryId}.`
+                            );
+                        }
+
+                        if (purchaseType === "Walk-in") {
+                            transaction.update(item.ref, {
+                                availableWalkIn:
+                                    Number(item.data.availableWalkIn ?? 0) +
+                                    item.quantity,
+
+                                reservedQuantity:
+                                    reservedQuantity - item.quantity,
+                            });
+                        } else {
+                            transaction.update(item.ref, {
+                                availableOnline:
+                                    Number(item.data.availableOnline ?? 0) +
+                                    item.quantity,
+
+                                reservedQuantity:
+                                    reservedQuantity - item.quantity,
+                            });
+                        }
+                    }
+                }
+
+                transaction.update(reservationRef, {
+                    status: "Cancelled",
+                    cancellationReason: cancellationReason.trim(),
+                    stockReserved: false,
+                });
+            });
 
             await logActivity(
                 logActor,
@@ -798,13 +1017,13 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 `Cancelled reservation ${selectedReservationForCancel.id}.`,
                 {
                     reason: cancellationReason.trim(),
-                    stockRestored: wasApproved,
+                    stockRestored: stockWasReserved,
                 }
             );
 
             alert(
-                wasApproved
-                    ? "Reservation cancelled successfully. Stock has been restored."
+                stockWasReserved
+                    ? "Reservation cancelled successfully. Reserved stock has been released."
                     : "Reservation cancelled successfully."
             );
 
@@ -816,54 +1035,85 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             await loadInventory();
 
         } catch (error) {
-
             console.error("Error cancelling reservation:", error);
-            alert("Failed to cancel reservation.");
+
+            alert(
+                error instanceof Error
+                    ? error.message
+                    : "Failed to cancel reservation."
+            );
         }
     };
+
 
     // =========================
     // UPDATE STATUS TO PENDING
     // =========================
 
+
     const updateStatusToPending = async (
         reservationId: string
     ) => {
-
         try {
+            await runTransaction(db, async (transaction) => {
 
-            await updateDoc(
-                doc(db, "itemReservations", reservationId),
-                {
-                    status: "Pending",
+                const reservationRef = doc(
+                    db,
+                    "itemReservations",
+                    reservationId
+                );
+
+                const reservationSnap =
+                    await transaction.get(reservationRef);
+
+                if (!reservationSnap.exists()) {
+                    throw new Error("Reservation not found.");
                 }
-            );
+
+                const reservationData = reservationSnap.data();
+
+                if (
+                    reservationData.status?.toLowerCase() === "pending" ||
+                    reservationData.status?.toLowerCase() === "approved"
+                ) {
+                    throw new Error(
+                        "This reservation has already been processed."
+                    );
+                }
+
+                // Stock was already reserved when the student submitted.
+                transaction.update(reservationRef, {
+                    status: "Pending",
+                });
+            });
 
             await loadReservations();
+            await loadInventory();
+
+            alert(
+                "Reservation moved to Pending successfully."
+            );
 
         } catch (error) {
+            console.error(
+                "Error updating reservation to pending:",
+                error
+            );
 
-            console.error("Error updating status:", error);
+            alert(
+                error instanceof Error
+                    ? error.message
+                    : "Failed to update reservation."
+            );
         }
     };
+
 
     // =========================
     // COMPLETE / APPROVE
     // RESERVATION
     // =========================
-    //
-    // THIS IS THE ONLY PLACE
-    // STOCK GETS DEDUCTED.
-    //
-    // Semantics:
-    //  totalStock       = physical units currently on hand
-    //  reservedQuantity = units set aside for approved
-    //                     reservations awaiting pickup
-    //  soldOnline / soldWalkIn = cumulative approved sales
-    //
-    //  available for new reservations =
-    //      totalStock - reservedQuantity
-    //
+
     // =========================
 
     const completeReservation = async (
@@ -897,53 +1147,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 return;
             }
 
-            // =========================
-            // PRE-CHECK: MAKE SURE
-            // EVERY ITEM HAS ENOUGH
-            // STOCK BEFORE WRITING
-            // ANYTHING (NO PARTIAL
-            // DEDUCTIONS)
-            // =========================
 
-            for (const reservedItem of reservation.items) {
-
-                if (!reservedItem.inventoryId) {
-                    continue;
-                }
-
-                const inventoryItem =
-                    inventory.find(
-                        (item) =>
-                            item.id === reservedItem.inventoryId
-                    );
-
-                if (!inventoryItem) {
-                    alert(
-                        `Inventory item not found: ${reservedItem.itemName}`
-                    );
-                    return;
-                }
-
-                const quantity =
-                    Number(reservedItem.quantity || 0);
-
-                if (quantity <= 0) {
-                    continue;
-                }
-
-                const available =
-                    Number(inventoryItem.totalStock || 0) -
-                    Number(inventoryItem.reservedQuantity || 0);
-
-                if (available < quantity) {
-                    alert(
-                        `Not enough stock for ${reservedItem.itemName}.\n\n` +
-                        `Available: ${available}\n` +
-                        `Requested: ${quantity}`
-                    );
-                    return;
-                }
-            }
 
             // =========================
             // CONFIRM RELEASE DATE
@@ -964,58 +1168,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             // RESERVED / SOLD COUNTERS
             // =========================
 
-            for (const claimedItem of reservation.items) {
 
-                if (!claimedItem.inventoryId) {
-                    continue;
-                }
-
-                const inventoryItem =
-                    inventory.find(
-                        (item) =>
-                            item.id === claimedItem.inventoryId
-                    );
-
-                if (!inventoryItem) {
-                    continue;
-                }
-
-                const quantityBought =
-                    Number(claimedItem.quantity || 0);
-
-                if (quantityBought <= 0) {
-                    continue;
-                }
-
-                /* const purchaseType =
-                    claimedItem.purchaseType === "Walk-in"
-                        ? "Walk-in"
-                        : "Online";
-
-                const currentTotalStock =
-                    Number(inventoryItem.totalStock || 0);
-
-               
-                const currentSoldOnline =
-                    Number(inventoryItem.soldOnline || 0);
-
-                const currentSoldWalkIn =
-                    Number(inventoryItem.soldWalkIn || 0);
- */
-                const currentReservedQuantity =
-                    Number(inventoryItem.reservedQuantity || 0);
-
-                await updateDoc(
-                    doc(db, "inventory", claimedItem.inventoryId),
-                    {
-                        // Do not deduct totalStock yet.
-                        // Only set aside the requested quantity.
-                        reservedQuantity:
-                            currentReservedQuantity + quantityBought,
-                    }
-
-                );
-            }
 
             // =========================
             // UPDATE RESERVATION
@@ -1037,7 +1190,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             await loadReservations();
             await loadInventory();
             alert(
-                "Reservation approved. Stock has been reserved successfully."
+                "Reservation approved successfully."
             );
         } catch (error) {
 
@@ -1075,14 +1228,14 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
         );
 
         if (inventoryItem) {
-
             const available =
-                Number(inventoryItem.totalStock || 0) -
-                Number(inventoryItem.reservedQuantity || 0);
+                newRequestItem.purchaseType === "Walk-in"
+                    ? Number(inventoryItem.availableWalkIn ?? 0)
+                    : Number(inventoryItem.availableOnline ?? 0);
 
             if (newRequestItem.quantity > available) {
                 alert(
-                    `Not enough stock for ${inventoryItem.itemName}.\n\n` +
+                    `Not enough ${newRequestItem.purchaseType} stock for ${inventoryItem.itemName}.\n\n` +
                     `Available: ${available}`
                 );
                 return;
@@ -1153,91 +1306,118 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
     // STOCK WAS ALREADY
     // DEDUCTED AT APPROVE.
     //
-    // =========================
 
-    const claimReservation = async (
-        reservationId: string
-    ) => {
+
+    const claimReservation = async (reservationId: string) => {
         try {
-            const reservation = reservations.find(
-                (item) => item.id === reservationId
-            );
-
-            if (!reservation) {
-                alert("Reservation not found.");
-                return;
-            }
-
-            if (
-                reservation.status?.toLowerCase() !== "approved"
-            ) {
-                alert(
-                    "Only approved reservations can be marked as claimed."
-                );
-                return;
-            }
-
-            // Remove claimed quantities from reservedQuantity
-            for (const item of reservation.items) {
-                if (!item.inventoryId) continue;
-
-                const quantity = Number(item.quantity || 0);
-
-                if (quantity <= 0) continue;
-
-                const inventoryItem = inventory.find(
-                    (inv) => inv.id === item.inventoryId
+            await runTransaction(db, async (transaction) => {
+                const reservationRef = doc(
+                    db,
+                    "itemReservations",
+                    reservationId
                 );
 
-                if (!inventoryItem) {
+                const reservationSnapshot = await transaction.get(
+                    reservationRef
+                );
+
+                if (!reservationSnapshot.exists()) {
+                    throw new Error("Reservation not found.");
+                }
+
+                const reservationData = reservationSnapshot.data();
+
+                if (reservationData.status?.toLowerCase() !== "approved") {
                     throw new Error(
-                        `Inventory item not found: ${item.itemName}`
+                        "Only approved reservations can be marked as claimed."
                     );
                 }
 
-                const currentReservedQuantity = Number(
-                    inventoryItem.reservedQuantity || 0
-                );
-
-                if (currentReservedQuantity < quantity) {
+                if (reservationData.stockReserved !== true) {
                     throw new Error(
-                        `Invalid reserved quantity for ${item.itemName}.`
+                        "This reservation does not have reserved stock."
                     );
                 }
 
-                await updateDoc(
-                    doc(db, "inventory", item.inventoryId),
-                    {
-                        // Deduct the physical stock upon claiming.
-                        totalStock:
-                            Number(inventoryItem.totalStock || 0) - quantity,
+                const items = reservationData.items || [];
 
-                        // Release the reserved quantity.
-                        reservedQuantity:
-                            currentReservedQuantity - quantity,
+                if (items.length === 0) {
+                    throw new Error("This reservation has no items.");
+                }
 
-                        // Record completed sales upon claiming.
-                        soldOnline:
-                            item.purchaseType === "Online"
-                                ? Number(inventoryItem.soldOnline || 0) + quantity
-                                : Number(inventoryItem.soldOnline || 0),
+                const purchaseType = items[0].purchaseType || "Online";
 
-                        soldWalkIn:
-                            item.purchaseType === "Walk-in"
-                                ? Number(inventoryItem.soldWalkIn || 0) + quantity
-                                : Number(inventoryItem.soldWalkIn || 0),
+                const quantities = new Map<string, number>();
+
+                for (const item of items) {
+                    if (!item.inventoryId) continue;
+
+                    if ((item.purchaseType || "Online") !== purchaseType) {
+                        throw new Error(
+                            "A reservation cannot contain different purchase types."
+                        );
                     }
-                );
-            }
 
-            // Update reservation status
-            await updateDoc(
-                doc(db, "itemReservations", reservationId),
-                {
-                    status: "claimed",
-                    claimedAt: serverTimestamp(),
+                    const quantity = Number(item.quantity || 0);
+
+                    if (quantity <= 0) continue;
+
+                    quantities.set(
+                        item.inventoryId,
+                        (quantities.get(item.inventoryId) || 0) + quantity
+                    );
                 }
-            );
+
+                // Read all inventory documents first
+                const inventorySnapshots = [];
+
+                for (const [inventoryId, quantity] of quantities) {
+                    const inventoryRef = doc(db, "inventory", inventoryId);
+                    const snapshot = await transaction.get(inventoryRef);
+
+                    if (!snapshot.exists()) {
+                        throw new Error(
+                            `Inventory item not found: ${inventoryId}`
+                        );
+                    }
+
+                    inventorySnapshots.push({
+                        ref: inventoryRef,
+                        data: snapshot.data(),
+                        quantity,
+                        inventoryId,
+                    });
+                }
+
+                // Deduct physical stock
+                for (const item of inventorySnapshots) {
+                    const totalStock = Number(item.data.totalStock ?? 0);
+                    const reservedQuantity = Number(
+                        item.data.reservedQuantity ?? 0
+                    );
+
+                    if (
+                        totalStock < item.quantity ||
+                        reservedQuantity < item.quantity
+                    ) {
+                        throw new Error(
+                            `Invalid stock quantity for ${item.inventoryId}.`
+                        );
+                    }
+
+                    transaction.update(item.ref, {
+                        totalStock: totalStock - item.quantity,
+                        reservedQuantity:
+                            reservedQuantity - item.quantity,
+                    });
+                }
+
+                transaction.update(reservationRef, {
+                    status: "Claimed",
+                    claimedAt: serverTimestamp(),
+                    stockReserved: false,
+                });
+            });
 
             await logActivity(
                 logActor,
@@ -1249,29 +1429,34 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             await loadInventory();
 
             alert(
-                "Reservation successfully claimed! Reserved quantities have been updated."
+                "Reservation successfully claimed! Inventory has been updated."
             );
 
         } catch (error) {
             console.error("Error claiming reservation:", error);
-            alert("Failed to update reservation.");
+
+            alert(
+                error instanceof Error
+                    ? error.message
+                    : "Failed to update reservation."
+            );
         }
     };
+
 
 
     // =========================
     // CREATE NEW REQUEST
     // =========================
 
-    const addNewRequest = async () => {
 
+    const addNewRequest = async () => {
         if (
             !newRequest.fullName.trim() ||
             !newRequest.studentId.trim() ||
             !newRequest.mobileNumber.trim() ||
             !newRequest.program.trim() ||
             !newRequest.pickupDate ||
-
             newRequest.items.length === 0
         ) {
             alert(
@@ -1281,57 +1466,177 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
         }
 
         try {
-
             const reservationId =
                 newRequest.reservationId.trim() ||
                 `IR-${Date.now()}`;
 
-            await addDoc(
-                collection(db, "itemReservations"),
-                {
-                    reservationId: reservationId,
+            // Prepare reservation items
+            const reservationItems = newRequest.items.map((item) => ({
+                inventoryId: item.inventoryId,
+                itemName: item.itemName,
+                price: Number(item.price || 0),
+                quantity: Number(item.quantity || 0),
+                size: item.size,
+                subtotal: Number(item.subtotal || 0),
+                purchaseType: item.purchaseType || "Online",
+            }));
 
-                    claimStubId:
-                        newRequest.claimStubId.trim(),
-
-                    fullName:
-                        newRequest.fullName.trim(),
-
-                    studentId:
-                        newRequest.studentId.trim(),
-
-                    mobileNumber:
-                        newRequest.mobileNumber.trim(),
-
-                    program:
-                        newRequest.program.trim(),
-
-                    pickupDate:
-                        newRequest.pickupDate,
-
-
-
-                    status:
-                        newRequest.status || "Unpaid",
-
-                    totalAmount:
-                        Number(newRequest.totalAmount || 0),
-
-                    items:
-                        newRequest.items.map((item) => ({
-                            inventoryId: item.inventoryId,
-                            itemName: item.itemName,
-                            price: Number(item.price || 0),
-                            quantity: Number(item.quantity || 0),
-                            size: item.size,
-                            subtotal: Number(item.subtotal || 0),
-                            purchaseType:
-                                item.purchaseType || "Online",
-                        })),
-
-                    createdAt: serverTimestamp(),
+            // Validate item quantities
+            for (const item of reservationItems) {
+                if (!item.inventoryId || item.quantity <= 0) {
+                    throw new Error("Invalid reservation item or quantity.");
                 }
+            }
+
+            // Group quantities by inventory and purchase type
+            const quantities = new Map<
+                string,
+                { inventoryId: string; purchaseType: string; quantity: number }
+            >();
+
+            for (const item of reservationItems) {
+                const key = `${item.inventoryId}|${item.purchaseType}`;
+
+                const existing = quantities.get(key);
+
+                if (existing) {
+                    existing.quantity += item.quantity;
+                } else {
+                    quantities.set(key, {
+                        inventoryId: item.inventoryId,
+                        purchaseType: item.purchaseType,
+                        quantity: item.quantity,
+                    });
+                }
+            }
+
+            // Create reservation document reference
+            const reservationRef = doc(
+                collection(db, "itemReservations")
             );
+
+            await runTransaction(db, async (transaction) => {
+                // Get all required inventory documents first
+                const inventoryIds = [
+                    ...new Set(reservationItems.map((item) => item.inventoryId)),
+                ];
+
+                const inventorySnapshots = new Map();
+
+                for (const inventoryId of inventoryIds) {
+                    const inventoryRef = doc(db, "inventory", inventoryId);
+                    const snapshot = await transaction.get(inventoryRef);
+
+                    if (!snapshot.exists()) {
+                        throw new Error(
+                            `Inventory item not found: ${inventoryId}`
+                        );
+                    }
+
+                    inventorySnapshots.set(inventoryId, {
+                        ref: inventoryRef,
+                        data: snapshot.data(),
+                    });
+                }
+
+                // Calculate stock changes
+                const stockChanges = new Map<
+                    string,
+                    {
+                        availableOnline: number;
+                        availableWalkIn: number;
+                        reservedQuantity: number;
+
+                    }
+                >();
+
+                for (const inventoryId of inventoryIds) {
+                    stockChanges.set(inventoryId, {
+                        availableOnline: 0,
+                        availableWalkIn: 0,
+                        reservedQuantity: 0,
+
+                    });
+                }
+
+                // Check availability and calculate holds
+                for (const item of quantities.values()) {
+                    const inventory = inventorySnapshots.get(item.inventoryId);
+                    const changes = stockChanges.get(item.inventoryId);
+
+                    if (!inventory || !changes) {
+                        throw new Error("Inventory information is missing.");
+                    }
+
+                    if (item.purchaseType === "Walk-in") {
+                        const availableWalkIn = Number(
+                            inventory.data.availableWalkIn ?? 0
+                        );
+
+                        if (availableWalkIn < item.quantity) {
+                            throw new Error(
+                                `Not enough Walk-in stock. Available: ${availableWalkIn}`
+                            );
+                        }
+
+                        changes.availableWalkIn -= item.quantity;
+                        changes.reservedQuantity += item.quantity;
+
+                    } else {
+                        const availableOnline = Number(
+                            inventory.data.availableOnline ?? 0
+                        );
+
+                        if (availableOnline < item.quantity) {
+                            throw new Error(
+                                `Not enough Online stock. Available: ${availableOnline}`
+                            );
+                        }
+
+                        changes.availableOnline -= item.quantity;
+                        changes.reservedQuantity += item.quantity;
+                    };
+                    transaction.update(inventory.ref, {
+                        availableOnline:
+                            Number(inventory.data.availableOnline ?? 0) +
+                            changes.availableOnline,
+
+                        availableWalkIn:
+                            Number(inventory.data.availableWalkIn ?? 0) +
+                            changes.availableWalkIn,
+
+                        reservedQuantity:
+                            Number(inventory.data.reservedQuantity ?? 0) +
+                            changes.reservedQuantity,
+
+
+                    });
+                }
+
+                // Create reservation
+                transaction.set(reservationRef, {
+                    reservationId,
+
+                    claimStubId: newRequest.claimStubId.trim(),
+
+                    fullName: newRequest.fullName.trim(),
+                    studentId: newRequest.studentId.trim(),
+                    mobileNumber: newRequest.mobileNumber.trim(),
+                    program: newRequest.program.trim(),
+
+                    pickupDate: newRequest.pickupDate,
+
+                    status: newRequest.status || "Unpaid",
+
+                    totalAmount: Number(newRequest.totalAmount || 0),
+
+                    items: reservationItems,
+
+                    stockReserved: true,
+                    reservedAt: serverTimestamp(),
+                    createdAt: serverTimestamp(),
+                });
+            });
 
             await logActivity(
                 logActor,
@@ -1343,7 +1648,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 }
             );
 
-            alert("New request added successfully.");
+            alert("New request added successfully. Stock has been reserved.");
 
             setShowAddRequestModal(false);
 
@@ -1367,17 +1672,23 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 quantity: 1,
                 size: "",
                 subtotal: 0,
-                purchaseType: "Walk-in"
+                purchaseType: "Walk-in",
             });
 
             await loadReservations();
+            await loadInventory();
 
         } catch (error) {
-
             console.error("Error adding new request:", error);
-            alert("Failed to add request. Please try again.");
+
+            alert(
+                error instanceof Error
+                    ? error.message
+                    : "Failed to add request. Please try again."
+            );
         }
     };
+
 
     // =========================
     // COUNT RESERVATIONS
@@ -4135,7 +4446,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
-                            zIndex: 1000,
+                            zIndex: 99999,
                             padding: "20px",
                         }}
                     >
