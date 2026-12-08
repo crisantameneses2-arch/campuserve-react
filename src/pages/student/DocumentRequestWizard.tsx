@@ -36,11 +36,8 @@ import {
 } from "../../services/groupRequests";
 
 
-import { DOCUMENTS, getDocumentLimits } from "../../constants/documents";
-import {
-  assertDocumentLimits,
-  prefetchDocumentHistory,
-} from "../../services/documentLimits";
+import { DOCUMENTS } from "../../constants/documents";
+import { subscribeToDocumentCatalog, type DocumentCatalogItem } from "../../services/documentCatalog";
 
 /* =========================================================
    TYPES
@@ -163,15 +160,6 @@ export default function DocumentRequestWizard({
     );
   }, [currentStep]);
 
-  /*
-   * Load the student's recent requests in the background while they
-   * fill in the form, so the limit check on Submit is instant.
-   * Refreshed on each step, as the cache only lasts a minute.
-   */
-  useEffect(() => {
-    prefetchDocumentHistory(studentId);
-  }, [studentId, currentStep]);
-
   /* =======================================================
      STEP 1 - REQUEST METHOD
   ======================================================= */
@@ -280,6 +268,26 @@ export default function DocumentRequestWizard({
 
   const [selectedDocuments, setSelectedDocuments] =
     useState<SelectedDocument[]>([]);
+  const [documentCatalog, setDocumentCatalog] = useState<DocumentCatalogItem[]>(DOCUMENTS);
+
+  useEffect(() => subscribeToDocumentCatalog(setDocumentCatalog, (catalogError) => {
+    console.warn("Could not load live document prices; using the default catalog:", catalogError);
+  }), []);
+
+  useEffect(() => {
+    setSelectedDocuments((current) => current.map((selected) => {
+      const catalogDocument = documentCatalog.find((document) => document.id === selected.id);
+      if (!catalogDocument) return selected;
+      const quantity = Math.min(selected.quantity, catalogDocument.maxPerTransaction);
+      return {
+        ...selected,
+        document_type: catalogDocument.id === "others" ? "Others" : catalogDocument.name,
+        quantity,
+        unit_price: catalogDocument.price,
+        subtotal: catalogDocument.price === null ? null : catalogDocument.price * quantity,
+      };
+    }));
+  }, [documentCatalog]);
 
   /* =======================================================
      STEP 3 - DETAILS
@@ -346,7 +354,7 @@ export default function DocumentRequestWizard({
   function getCatalogDocument(
     documentId: string
   ) {
-    return DOCUMENTS.find(
+    return documentCatalog.find(
       (document) =>
         document.id === documentId
     );
@@ -511,13 +519,6 @@ export default function DocumentRequestWizard({
   const memberCount = requestMethod === "WITH_OTHERS" ? acceptedStudentIds.length + 1 : 1;
   const totalAmount = amountPerMember * memberCount;
   const busy = loading || sendingInvitation || creatingGroupRequest || cancellingDraft;
-
-  /* Group requests check every member's limits, so load theirs too. */
-  const acceptedKey = acceptedStudentIds.join("|");
-  useEffect(() => {
-    if (currentStep < 2 || !acceptedKey) return;
-    acceptedKey.split("|").forEach(prefetchDocumentHistory);
-  }, [acceptedKey, currentStep]);
 
   const allMembersAnswered =
     groupMembers.length > 0 &&
@@ -908,8 +909,8 @@ export default function DocumentRequestWizard({
     quantity: number
   ) {
     const safeQuantity =
-      Math.min(
-        getDocumentLimits(documentId).perRequest,
+        Math.min(
+        getCatalogDocument(documentId)?.maxPerTransaction || 1,
         Math.max(1, quantity)
       );
 
@@ -1027,10 +1028,10 @@ export default function DocumentRequestWizard({
     for (const document of selectedDocuments) {
       if (
         document.quantity < 1 ||
-        document.quantity > 5
+        document.quantity > (getCatalogDocument(document.id)?.maxPerTransaction || 1)
       ) {
         return (
-          "Each document quantity must be between 1 and 5."
+          `Each document quantity must be between 1 and ${getCatalogDocument(document.id)?.maxPerTransaction || 1}.`
         );
       }
 
@@ -1367,6 +1368,7 @@ export default function DocumentRequestWizard({
             details:
               selectedDocuments.map(
                 (document) => ({
+                  catalog_id: document.id,
                   document_type:
                     document.document_type,
 
@@ -1411,14 +1413,6 @@ export default function DocumentRequestWizard({
          OWN REQUEST
       ================================================= */
 
-      await assertDocumentLimits(
-        [studentId],
-        selectedDocuments.map((document) => ({
-          document_type: document.id,
-          quantity: document.quantity,
-        }))
-      );
-
       const requestId =
         await createDocumentRequest(
           {
@@ -1431,38 +1425,16 @@ export default function DocumentRequestWizard({
             purpose:
               purpose.trim(),
 
-            number_of_copies:
-              numberOfCopies,
-
-            total_amount:
-              totalAmount,
-          },
-          // Saved together with the request, in one write.
-          selectedDocuments.map(
-          (document) => ({
-            document_type:
-              document.document_type,
-
-            custom_document_name:
-              document.document_type ===
-                "Others"
-                ? document
-                  .custom_document_name
-                  ?.trim() ||
-                null
-                : null,
-
-            quantity:
-              document.quantity,
-
-            unit_price:
-              document.unit_price,
-
-            subtotal:
-              document.subtotal,
-          })
-        )
-      );
+            details: selectedDocuments.map((document) => ({
+              catalog_id: document.id,
+              document_type: document.document_type,
+              custom_document_name: document.document_type === "Others" ? document.custom_document_name?.trim() || null : null,
+              quantity: document.quantity,
+              unit_price: document.unit_price,
+              subtotal: document.subtotal,
+            })),
+          }
+        );
 
       setSuccessRequestId(
         requestId
@@ -1848,6 +1820,7 @@ export default function DocumentRequestWizard({
           {currentStep === 2 && (
             <StepDocuments
               selectedDocuments={selectedDocuments}
+              documents={documentCatalog}
               copiesPerMember={requestMethod === "WITH_OTHERS"}
               onToggleDocument={toggleDocument}
               onQuantityChange={changeQuantity}

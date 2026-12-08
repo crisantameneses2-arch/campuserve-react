@@ -11,7 +11,6 @@ import {
   setDoc,
   updateDoc,
   where,
-  writeBatch,
   type Transaction,
 } from "firebase/firestore";
 
@@ -23,7 +22,7 @@ import {
 } from "./settings";
 import { logActivity } from "./activityLog";
 import { canPickUpDocument } from "../utils/documentPickup";
-import { assertDocumentLimits, forgetDocumentHistory } from "./documentLimits";
+import { DOCUMENTS } from "../constants/documents";
 import { assertSameCollege } from "./groupRequests";
 
 /* =========================================================
@@ -34,16 +33,188 @@ interface CreateDocumentRequestInput {
   student_id: string;
   request_method: "OWN" | "WITH_OTHERS";
   purpose: string;
-  number_of_copies: number;
-  total_amount: number;
+  details: DocumentDetailInput[];
 }
 
 interface DocumentDetailInput {
+  catalog_id: string;
   document_type: string;
   custom_document_name: string | null;
   quantity: number;
   unit_price: number | null;
   subtotal: number | null;
+}
+
+type DailyUsage = Record<string, Record<string, number>>;
+
+const manilaDayKey = (date: Date) => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+};
+
+const shiftDayKey = (key: string, offset: number) => {
+  const [year, month, day] = key.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + offset));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+};
+
+const dateFromFirestore = (value: any): Date | null => {
+  if (!value) return null;
+  const date = typeof value?.toDate === "function" ? value.toDate() : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+const requestCatalogIds = (detail: Record<string, unknown>) => {
+  const catalogId = String(detail.catalog_id || "").trim();
+  if (DOCUMENTS.some((item) => item.id === catalogId)) return [catalogId];
+  const type = String(detail.document_type || "").trim().toLowerCase();
+  if (type.includes("report of rating/certificate of grades")) return ["report_rating", "certificate_grades"];
+  const match = DOCUMENTS.find((item) => item.id !== "others" && item.name.trim().toLowerCase() === type);
+  if (match) return [match.id];
+  return type === "others" ? ["others"] : [];
+};
+
+async function loadHistoricalUsage(studentId: string, now: Date): Promise<DailyUsage> {
+  const requestsRef = collection(db, "document_requests");
+  const membersRef = collection(db, "group_request_members");
+  const [ownedSnapshot, memberSnapshot] = await Promise.all([
+    getDocsFromServer(query(requestsRef, where("student_id", "==", studentId))),
+    getDocsFromServer(query(membersRef, where("student_id", "==", studentId))),
+  ]);
+  const requestSnapshots = new Map(ownedSnapshot.docs.map((item) => [item.id, item]));
+  const groupRequestIds = new Set(memberSnapshot.docs
+    .filter((item) => item.data().invitation_status === "ACCEPTED")
+    .map((item) => String(item.data().request_id || "").trim())
+    .filter(Boolean));
+  await Promise.all(Array.from(groupRequestIds).map(async (requestId) => {
+    if (requestSnapshots.has(requestId)) return;
+    const snapshot = await getDoc(doc(db, "document_requests", requestId));
+    if (snapshot.exists()) requestSnapshots.set(snapshot.id, snapshot);
+  }));
+
+  const cutoffKey = shiftDayKey(manilaDayKey(now), -29);
+  const relevantRequests = Array.from(requestSnapshots.values()).filter((item) => {
+    const data = item.data();
+    if (String(data.status || "").toUpperCase() === "DRAFT") return false;
+    const submittedAt = dateFromFirestore(data.submitted_at || data.finalized_at || data.created_at);
+    return Boolean(submittedAt && manilaDayKey(submittedAt) >= cutoffKey);
+  });
+  const requestData = new Map(relevantRequests.map((item) => [item.id, item.data()]));
+  const requestIds = relevantRequests.map((item) => item.id);
+  const readByRequestId = async (collectionName: string) => {
+    const result: Record<string, any>[] = [];
+    for (let offset = 0; offset < requestIds.length; offset += 30) {
+      const ids = requestIds.slice(offset, offset + 30);
+      const snapshot = await getDocsFromServer(query(collection(db, collectionName), where("request_id", "in", ids)));
+      result.push(...snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+    }
+    return result;
+  };
+  if (requestIds.length === 0) return {};
+  const [details, members] = await Promise.all([
+    readByRequestId("document_request_details"),
+    readByRequestId("group_request_members"),
+  ]);
+  const acceptedGroupCounts = new Map<string, number>();
+  members.forEach((member) => {
+    if (member.invitation_status === "ACCEPTED") {
+      acceptedGroupCounts.set(member.request_id, (acceptedGroupCounts.get(member.request_id) || 0) + 1);
+    }
+  });
+  const usage: DailyUsage = {};
+  details.forEach((detail) => {
+    const request = requestData.get(String(detail.request_id || ""));
+    if (!request) return;
+    const submittedAt = dateFromFirestore(request.submitted_at || request.finalized_at || request.created_at);
+    if (!submittedAt) return;
+    const dayKey = manilaDayKey(submittedAt);
+    const memberCount = request.request_method === "WITH_OTHERS" ? 1 + (acceptedGroupCounts.get(String(detail.request_id)) || 0) : 1;
+    const totalQuantity = Math.max(0, Number(detail.quantity || 0));
+    const quantity = request.request_method === "WITH_OTHERS" ? Math.floor(totalQuantity / memberCount) : totalQuantity;
+    requestCatalogIds(detail).forEach((catalogId) => {
+      const days = usage[catalogId] || (usage[catalogId] = {});
+      days[dayKey] = (days[dayKey] || 0) + quantity;
+    });
+  });
+  return usage;
+}
+
+const sumUsage = (usage: DailyUsage, documentId: string, startDay: string, endDay: string) =>
+  Object.entries(usage[documentId] || {}).reduce((total, [day, quantity]) =>
+    day >= startDay && day <= endDay ? total + Number(quantity || 0) : total, 0);
+
+function catalogEntry(snapshot: { exists: () => boolean; data: () => any }, catalogId: string) {
+  const defaults = DOCUMENTS.find((item) => item.id === catalogId);
+  if (!defaults) throw new Error("A requested document is not in the catalog.");
+  const data = snapshot.exists() ? snapshot.data() : {};
+  const price = data.price === null ? null : Number.isFinite(Number(data.price)) ? Number(data.price) : defaults.price;
+  if (price !== null && price < 0) throw new Error(`The catalog price for ${defaults.name} is invalid.`);
+  return {
+    ...defaults,
+    price,
+  };
+}
+
+function validateAndBuildDetails(details: Omit<DocumentDetailInput, "subtotal">[], catalog: Map<string, ReturnType<typeof catalogEntry>>, memberCount: number) {
+  if (!details.length) throw new Error("Select at least one document before submitting.");
+  return details.map((detail) => {
+    if (!Number.isInteger(detail.quantity) || detail.quantity < 1) throw new Error("Each document must have at least one copy.");
+    const item = catalog.get(detail.catalog_id);
+    if (!item) throw new Error("A selected document is no longer available in the catalog.");
+    if (detail.quantity > item.maxPerTransaction) {
+      throw new Error(`${item.name} is limited to ${item.maxPerTransaction} per request, per student.`);
+    }
+    const quantity = detail.quantity * memberCount;
+    return {
+      ...detail,
+      document_type: detail.catalog_id === "others" ? "Others" : item.name,
+      custom_document_name: detail.catalog_id === "others" ? detail.custom_document_name?.trim() || null : null,
+      quantity,
+      unit_price: item.price,
+      subtotal: item.price === null ? null : item.price * quantity,
+    };
+  });
+}
+
+function validateUsageAndAdd(
+  usageByStudent: Map<string, DailyUsage>,
+  memberIds: string[],
+    details: Omit<DocumentDetailInput, "subtotal">[],
+  catalog: Map<string, ReturnType<typeof catalogEntry>>,
+  now: Date,
+) {
+  const todayKey = manilaDayKey(now);
+  const start7 = shiftDayKey(todayKey, -6);
+  const start30 = shiftDayKey(todayKey, -29);
+  memberIds.forEach((studentId) => {
+    const usage = usageByStudent.get(studentId) || {};
+    details.forEach((detail) => {
+      const item = catalog.get(detail.catalog_id);
+      if (!item) throw new Error("A selected document is no longer available in the catalog.");
+      const previous7 = sumUsage(usage, item.id, start7, shiftDayKey(todayKey, -1));
+      const previous30 = sumUsage(usage, item.id, start30, shiftDayKey(todayKey, -1));
+      if (item.maxPer7Days !== null && previous7 + detail.quantity > item.maxPer7Days) {
+        throw new Error(`${item.name} is limited to ${item.maxPer7Days} per student every 7 days. You have ${Math.max(0, item.maxPer7Days - previous7)} remaining.`);
+      }
+      if (item.maxPer30Days !== null && previous30 + detail.quantity > item.maxPer30Days) {
+        throw new Error(`${item.name} is limited to ${item.maxPer30Days} per student every 30 days. You have ${Math.max(0, item.maxPer30Days - previous30)} remaining.`);
+      }
+      const days = usage[item.id] || (usage[item.id] = {});
+      days[todayKey] = (days[todayKey] || 0) + detail.quantity;
+    });
+    Object.keys(usage).forEach((documentId) => {
+      Object.keys(usage[documentId]).forEach((day) => {
+        if (day < start30) delete usage[documentId][day];
+      });
+    });
+    usageByStudent.set(studentId, usage);
+  });
 }
 
 export interface GroupMemberInput {
@@ -199,24 +370,23 @@ export async function finalizeDraftGroupDocumentRequest(
     throw new Error("Please provide the purpose of the request.");
   }
 
-  if (
-    input.details.some(
-      (detail) =>
-        !Number.isInteger(detail.quantity) || detail.quantity < 1
-    )
-  ) {
-    throw new Error("Each document must have at least one copy.");
-  }
-
   const copiesPerMember = input.details.reduce((total, detail) => total + detail.quantity, 0);
   await assertCopiesAllowed(copiesPerMember);
-  // Each member gets their own copies, so check everyone's limits.
-  await assertDocumentLimits(
-    [input.student_id, ...input.acceptedStudentIds],
-    input.details
-  );
   const requestRef = doc(db, "document_requests", request_id);
   const detailRefs = input.details.map(() => doc(collection(db, "document_request_details")));
+  const studentIds = [...new Set([input.student_id, ...input.acceptedStudentIds])];
+  const catalogRefs = input.details.map((detail) => doc(db, "document_catalog", detail.catalog_id));
+  const usageRefs = new Map(studentIds.map((studentId) => [studentId, doc(db, "document_request_usage", encodeURIComponent(studentId))]));
+  // A member's past requests may not be readable by the host; then their
+  // stored usage record (read in the transaction below) is used alone.
+  const historicalUsage = new Map(await Promise.all(studentIds.map(async (studentId) => [
+    studentId,
+    await loadHistoricalUsage(studentId, new Date()).catch((error) => {
+      if (studentId === input.student_id) throw error;
+      console.warn(`Could not read past requests of ${studentId}:`, error);
+      return {} as DailyUsage;
+    }),
+  ] as const)));
 
   const totals = await runTransaction(db, async (transaction) => {
     await readGroupDraft(transaction, request_id, input.student_id);
@@ -237,23 +407,34 @@ export async function finalizeDraftGroupDocumentRequest(
       throw new Error("Your group changed. Please click Next to review and confirm it again.");
     }
 
+    const catalogSnapshots = await Promise.all(catalogRefs.map((ref) => transaction.get(ref)));
+    const usageSnapshots = new Map(await Promise.all(studentIds.map(async (studentId) => [studentId, await transaction.get(usageRefs.get(studentId)!)] as const)));
+    const catalog = new Map(input.details.map((detail, index) => [detail.catalog_id, catalogEntry(catalogSnapshots[index], detail.catalog_id)]));
     const memberCount = acceptedIds.length + 1;
-    const details = input.details.map((detail) => {
-      const quantity = detail.quantity * memberCount;
-      return {
-        ...detail,
-        quantity,
-        subtotal: detail.unit_price === null ? null : detail.unit_price * quantity,
-      };
-    });
+    const details = validateAndBuildDetails(input.details, catalog, memberCount);
+    const perMemberCopies = details.reduce((total, detail) => total + Math.floor(detail.quantity / memberCount), 0);
+    await assertCopiesAllowed(perMemberCopies);
+    const usageByStudent = new Map(studentIds.map((studentId) => {
+      const storedUsage = usageSnapshots.get(studentId);
+      const baseline = storedUsage?.exists() ? storedUsage.data()?.daily as DailyUsage : historicalUsage.get(studentId) || {};
+      return [studentId, JSON.parse(JSON.stringify(baseline)) as DailyUsage] as const;
+    }));
+    validateUsageAndAdd(usageByStudent, studentIds, input.details, catalog, new Date());
     const totals = {
-      number_of_copies: copiesPerMember * memberCount,
+      number_of_copies: details.reduce((total, detail) => total + detail.quantity, 0),
       total_amount: details.reduce((total, detail) => total + (detail.subtotal ?? 0), 0),
     };
 
     details.forEach((detail, index) => {
       const ref = detailRefs[index];
-      transaction.set(ref, { ...detail, detail_id: ref.id, request_id });
+      transaction.set(ref, { ...detail, detail_id: ref.id, request_id, created_at: serverTimestamp() });
+    });
+    studentIds.forEach((studentId) => {
+      transaction.set(usageRefs.get(studentId)!, {
+        student_id: studentId,
+        daily: usageByStudent.get(studentId),
+        updated_at: serverTimestamp(),
+      }, { merge: true });
     });
 
     transaction.update(requestRef, {
@@ -266,8 +447,6 @@ export async function finalizeDraftGroupDocumentRequest(
     });
     return totals;
   });
-
-  forgetDocumentHistory(input.student_id, ...input.acceptedStudentIds);
 
   // The student doesn't wait for the log; it never throws.
   void logActivity(
@@ -297,71 +476,58 @@ export async function finalizeDraftGroupDocumentRequest(
  * finalizeDraftGroupDocumentRequest()
  */
 export async function createDocumentRequest(
-  input: CreateDocumentRequestInput,
-  details: DocumentDetailInput[] = []
+  input: CreateDocumentRequestInput
 ): Promise<string> {
-    await assertFeatureEnabled("documentRequests");
-  await assertCopiesAllowed(input.number_of_copies);
+  await assertFeatureEnabled("documentRequests");
+  if (!input.purpose.trim()) throw new Error("Please provide the purpose of the request.");
+  if (!input.details.length) throw new Error("Select at least one document before submitting.");
   const request_id = generateRequestId();
+  const now = new Date();
+  const historicalUsage = await loadHistoricalUsage(input.student_id, now);
+  const usageRef = doc(db, "document_request_usage", encodeURIComponent(input.student_id));
+  const catalogRefs = input.details.map((detail) => doc(db, "document_catalog", detail.catalog_id));
+  let totals = { number_of_copies: 0, total_amount: 0 };
 
-  const requestData = {
-    request_id,
-
-    student_id:
-      input.student_id,
-
-    request_method:
-      input.request_method,
-
-    purpose:
-      input.purpose,
-
-    number_of_copies:
-      input.number_of_copies,
-
-    total_amount:
-      input.total_amount,
-
-    /*
-     * Schedule will be assigned later
-     * by the Registrar or General Office.
-     */
-    requested_date: "",
-
-    requested_time: "",
-
-    created_at:
-      serverTimestamp(),
-
-    submitted_at:
-      serverTimestamp(),
-
-    /*
-     * Normal submitted requests start as PENDING.
-     */
-    status: "PENDING",
-
-    /*
-     * Claim code is generated later
-     * by the office/admin side.
-     */
-    claim_code: null,
-  };
-
-  /*
-   * The request and all its documents are saved in one batch: one trip
-   * to the database instead of one per document, and the request never
-   * exists without its documents.
-   */
-  const batch = writeBatch(db);
-  batch.set(doc(db, "document_requests", request_id), requestData);
-  details.forEach((detail) => {
-    const detailRef = doc(collection(db, "document_request_details"));
-    batch.set(detailRef, { ...detail, detail_id: detailRef.id, request_id });
+  await runTransaction(db, async (transaction) => {
+    const [catalogSnapshots, usageSnapshot] = await Promise.all([
+      Promise.all(catalogRefs.map((ref) => transaction.get(ref))),
+      transaction.get(usageRef),
+    ]);
+    const catalog = new Map(input.details.map((detail, index) => [detail.catalog_id, catalogEntry(catalogSnapshots[index], detail.catalog_id)]));
+    const details = validateAndBuildDetails(input.details, catalog, 1);
+    await assertCopiesAllowed(details.reduce((total, detail) => total + detail.quantity, 0));
+    const storedUsage = usageSnapshot.exists() ? usageSnapshot.data()?.daily as DailyUsage : historicalUsage;
+    const usageByStudent = new Map([[input.student_id, JSON.parse(JSON.stringify(storedUsage || {})) as DailyUsage]]);
+    validateUsageAndAdd(usageByStudent, [input.student_id], input.details, catalog, now);
+    totals = {
+      number_of_copies: details.reduce((total, detail) => total + detail.quantity, 0),
+      total_amount: details.reduce((total, detail) => total + (detail.subtotal ?? 0), 0),
+    };
+    const requestRef = doc(db, "document_requests", request_id);
+    transaction.set(requestRef, {
+      request_id,
+      student_id: input.student_id,
+      request_method: input.request_method,
+      purpose: input.purpose.trim(),
+      ...totals,
+      requested_date: "",
+      requested_time: "",
+      created_at: serverTimestamp(),
+      submitted_at: serverTimestamp(),
+      status: "PENDING",
+      payment_status: "UNPAID",
+      claim_code: null,
+    });
+    details.forEach((detail) => {
+      const detailRef = doc(collection(db, "document_request_details"));
+      transaction.set(detailRef, { ...detail, detail_id: detailRef.id, request_id, created_at: serverTimestamp() });
+    });
+    transaction.set(usageRef, {
+      student_id: input.student_id,
+      daily: usageByStudent.get(input.student_id),
+      updated_at: serverTimestamp(),
+    }, { merge: true });
   });
-  await batch.commit();
-  forgetDocumentHistory(input.student_id);
-
   // The student doesn't wait for the log; it never throws.
   void logActivity(
     { id: input.student_id, name: input.student_id, role: "student" },
@@ -369,8 +535,7 @@ export async function createDocumentRequest(
     `Submitted document request ${request_id}.`,
     {
       request_method: input.request_method,
-      number_of_copies: input.number_of_copies,
-      total_amount: input.total_amount,
+      ...totals,
     },
     request_id
   );
@@ -399,6 +564,8 @@ export async function createDocumentDetails(
         detail_id,
 
         request_id,
+
+        catalog_id: detail.catalog_id,
 
         document_type:
           detail.document_type,

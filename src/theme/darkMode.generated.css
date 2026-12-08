@@ -3593,6 +3593,10 @@ html.cs-dark .rwx .rwx-doc__copy small {
   color: #859cae;
 }
 
+html.cs-dark .rwx .rwx-doc__copy .rwx-doc__limits {
+  color: #94a9ba;
+}
+
 html.cs-dark .rwx .rwx-doc__check {
   border: 1px solid #28455b;
 }

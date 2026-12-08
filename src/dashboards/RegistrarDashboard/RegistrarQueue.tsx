@@ -107,6 +107,12 @@ export default function RegistrarQueue({
 
   const [posterOpen, setPosterOpen] = useState(false);
 
+  useEffect(() => {
+    if (!feedback) return undefined;
+    const timer = window.setTimeout(() => setFeedback(null), feedback.tone === "error" ? 6500 : 4500);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+
   useEffect(
     () =>
       subscribeToQueueOffice(OFFICE, setOffice, (error) =>
@@ -274,21 +280,17 @@ export default function RegistrarQueue({
     current?.status === "CALLED" && calledMs !== null && now - calledMs > NO_SHOW_MINUTES * 60000;
 
   return (
-    <section className="registrar-page rq">
-      <div className="page-heading rq-heading">
-        <div>
-          <h1>Queue</h1>
-          <p>Call students in order, check their claim code and school ID, then release their documents.</p>
-        </div>
-        {isHead && (
+    <section className="registrar-page rq" data-tour="registrar-queue-panel">
+      {isHead && (
+        <div className="rq-top-actions">
           <button type="button" className="primary-button rq-poster-btn" onClick={() => setPosterOpen(true)}>
             Print queue QR
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {feedback && (
-        <div className={`rd-alert ${feedback.tone}`} role="status">
+        <div className={`rd-alert ${feedback.tone}`} role={feedback.tone === "error" ? "alert" : "status"} aria-live={feedback.tone === "error" ? "assertive" : "polite"}>
           <span>{feedback.text}</span>
           <button type="button" onClick={() => setFeedback(null)} aria-label="Dismiss">×</button>
         </div>

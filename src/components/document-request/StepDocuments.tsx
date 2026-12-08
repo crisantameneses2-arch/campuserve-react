@@ -1,5 +1,5 @@
 import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
-import { DOCUMENTS } from "../../constants/documents";
+import { DOCUMENTS, type DocumentDefinition } from "../../constants/documents";
 import { formatPeso } from "./formatPeso";
 import { useIconPaint } from "./iconPaint";
 import { useState } from "react";
@@ -26,6 +26,7 @@ interface StepDocumentsProps {
     documentId: string,
     customName: string
   ) => void;
+  documents?: DocumentDefinition[];
 }
 
 export default function StepDocuments({
@@ -34,6 +35,7 @@ export default function StepDocuments({
   onToggleDocument,
   onQuantityChange,
   onCustomNameChange,
+  documents = DOCUMENTS,
 }: StepDocumentsProps) {
   const { t } = useStudentTranslation();
   const [openInfo, setOpenInfo] = useState<string | null>(null);
@@ -49,8 +51,8 @@ export default function StepDocuments({
 
           <p>
             {t(copiesPerMember
-              ? "Select one or more documents. Copies are per group member, and each document has its own limit."
-              : "Select one or more documents. Each document has its own limit on copies.")}
+              ? "Select the documents you need. Limits apply separately to each group member and may differ by document."
+              : "Select the documents you need. Limits may differ by document and apply per student.")}
           </p>
         </div>
 
@@ -62,7 +64,7 @@ export default function StepDocuments({
       </div>
 
       <div className="rwx-doc-grid">
-        {DOCUMENTS.map((document) => {
+        {documents.map((document) => {
           const selected = selectedDocuments.find(
             (item) => item.id === document.id
           );
@@ -70,7 +72,6 @@ export default function StepDocuments({
           const inputId = `rwx-doc-${document.id}`;
           const infoId = `${inputId}-info`;
           const infoOpen = openInfo === document.id;
-          const { limits } = document;
 
           return (
             <div
@@ -105,6 +106,9 @@ export default function StepDocuments({
                       ? `${formatPeso(document.price)} per copy`
                       : t("Specify a document not listed here")}
                   </small>
+                  <small className="rwx-doc__limits">
+                    {`Max ${document.maxPerTransaction} per request${document.maxPer7Days ? ` · ${document.maxPer7Days} per 7 days` : ""}${document.maxPer30Days ? ` · ${document.maxPer30Days} per 30 days` : ""}`}
+                  </small>
                 </span>
               </label>
 
@@ -127,17 +131,7 @@ export default function StepDocuments({
 
               {infoOpen && (
                 <div id={infoId} className="rwx-doc__about">
-                  <p>{t(DOCUMENT_INFO[document.id])}</p>
-                  <p className="rwx-doc__about-limits">
-                    <strong>{t("Limits")}:</strong>{" "}
-                    {limits.per7Days === null
-                      ? t("Up to {max} per request", { max: limits.perRequest })
-                      : t("Up to {max} per request · {week} in 7 days · {month} in 30 days", {
-                          max: limits.perRequest,
-                          week: limits.per7Days,
-                          month: limits.per30Days ?? "",
-                        })}
-                  </p>
+                  <p>{t(DOCUMENT_INFO[document.id] ?? DOCUMENT_INFO.others)}</p>
                 </div>
               )}
 
@@ -203,12 +197,12 @@ export default function StepDocuments({
                           onQuantityChange(
                             document.id,
                             Math.min(
-                              document.limits.perRequest,
+                              document.maxPerTransaction,
                               selected.quantity + 1
                             )
                           )
                         }
-                        disabled={selected.quantity >= document.limits.perRequest}
+                        disabled={selected.quantity >= document.maxPerTransaction}
                         aria-label={t("More copies")}
                       >
                         +
@@ -223,16 +217,6 @@ export default function StepDocuments({
                         : t("Price set by registrar")}
                     </span>
                   </div>
-
-                  <p className="rwx-qty-limit">
-                    {document.limits.per7Days === null
-                      ? t("Up to {max} per request", { max: document.limits.perRequest })
-                      : t("Up to {max} per request · {week} in 7 days · {month} in 30 days", {
-                          max: document.limits.perRequest,
-                          week: document.limits.per7Days,
-                          month: document.limits.per30Days ?? "",
-                        })}
-                  </p>
                 </div>
               )}
             </div>
@@ -244,7 +228,7 @@ export default function StepDocuments({
 }
 
 /** Short explanation shown by each document's info button. */
-const DOCUMENT_INFO: Record<(typeof DOCUMENTS)[number]["id"], string> = {
+const DOCUMENT_INFO: Record<string, string> = {
   tor: "Your official record of every subject taken, with grades and units earned. Often needed for transferring, board exams, further studies and employment.",
   diploma: "A replacement for a diploma that was lost or damaged. Only one copy can be issued.",
   transfer: "Releases your school records to the school you are transferring to (Honorable Dismissal).",
@@ -252,6 +236,7 @@ const DOCUMENT_INFO: Record<(typeof DOCUMENTS)[number]["id"], string> = {
   authentication: "The Registrar stamps and signs photocopies of your school documents to confirm they match the originals. Priced per set.",
   certified_true_copy: "A photocopy of one of your school records, stamped and signed by the Registrar as a true copy of the original.",
   report_rating: "Shows your grades for a specific term or school year. Often needed for scholarships, applications and employment.",
+  certificate_grades: "Certifies the grades you earned, signed by the Registrar. Often needed for scholarships, applications and employment.",
   others: "Request a school document that is not on this list. The Registrar will set the price.",
 };
 
@@ -355,6 +340,7 @@ function DocumentIcon({ id }: { id: string }) {
 
       /* Report of rating: a small bar chart */
       case "report_rating":
+      case "certificate_grades":
         return (
           <>
             <rect x="2.5" y="2.5" width="19" height="19" rx="4.5" fill={p.blueSoft} />

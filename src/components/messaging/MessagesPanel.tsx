@@ -80,6 +80,8 @@ type Thread = {
   unread: number;
 };
 
+const REGISTRAR_TEAM_THREAD_ID = "__registrar_staff_team__";
+
 export default function MessagesPanel(props: MessagesPanelProps) {
   const { language, t } = useStudentTranslation();
   const isStudent = props.mode === "student";
@@ -134,7 +136,21 @@ export default function MessagesPanel(props: MessagesPanelProps) {
   }, [isStudent, studentId, office]);
 
   /* Staff can open a conversation with a student who has not written yet. */
-  const [draftThread, setDraftThread] = useState<Thread | null>(null);
+  const [draftThread, setDraftThread] = useState<Thread | null>(() =>
+    !isStudent && office === "registrar"
+      ? {
+          key: REGISTRAR_TEAM_THREAD_ID,
+          conversationId: REGISTRAR_TEAM_THREAD_ID,
+          studentId: REGISTRAR_TEAM_THREAD_ID,
+          studentName: "Registrar Team",
+          office: "registrar",
+          title: "Registrar Team Chat",
+          subtitle: "All registrar staff · including the Head Registrar",
+          preview: "Private team conversation",
+          unread: 0,
+        }
+      : null
+  );
 
   const threads: Thread[] = useMemo(() => {
     if (isStudent) {
@@ -173,9 +189,11 @@ export default function MessagesPanel(props: MessagesPanelProps) {
       studentId: conversation.studentId,
       studentName: conversation.studentName,
       office: conversation.office,
-      title: conversation.studentName || conversation.studentId,
-      subtitle: conversation.studentId,
-      preview: `${conversation.lastSenderRole === "staff" ? "You: " : ""}${conversation.lastMessage}`,
+      title: conversation.id === REGISTRAR_TEAM_THREAD_ID ? "Registrar Team Chat" : conversation.studentName || conversation.studentId,
+      subtitle: conversation.id === REGISTRAR_TEAM_THREAD_ID ? "All registrar staff · including the Head Registrar" : conversation.studentId,
+      preview: conversation.id === REGISTRAR_TEAM_THREAD_ID
+        ? `${conversation.lastSenderName || "Registrar staff"}: ${conversation.lastMessage}`
+        : `${conversation.lastSenderRole === "staff" ? "You: " : ""}${conversation.lastMessage}`,
       lastAt: conversation.lastAt,
       unread: conversation.staffUnread,
     }));
@@ -478,7 +496,7 @@ export default function MessagesPanel(props: MessagesPanelProps) {
         <div className="msx-list__head">
           <div>
             <span className="msx-eyebrow">
-              {isStudent ? t("CONTACT AN OFFICE") : "STUDENT MESSAGES"}
+              {isStudent ? t("CONTACT AN OFFICE") : "STUDENT & TEAM MESSAGES"}
             </span>
             <h2>{panelTitle}</h2>
           </div>
@@ -729,7 +747,9 @@ export default function MessagesPanel(props: MessagesPanelProps) {
                 </div>
               ) : (
                 messages.map((message, index) => {
-                  const mine = message.senderRole === side;
+                  const mine = isStudent
+                    ? message.senderRole === "student"
+                    : message.senderRole === "staff" && message.senderName === senderName;
                   const fresh = seen.fresh.has(message.id);
                   const previous = messages[index - 1];
                   const showDay =

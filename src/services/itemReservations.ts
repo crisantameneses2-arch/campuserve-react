@@ -144,7 +144,7 @@ export async function createItemReservation(
       scheduleSnapshot.data();
 
     if (
-      (currentSchedule.availableSlot ?? 0) <= 0
+      Number(currentSchedule.availableSlot ?? currentSchedule.availableSlots ?? 0) <= 0
     ) {
       throw new Error(
         "The selected claiming schedule is already full."
@@ -264,12 +264,11 @@ export async function createItemReservation(
     // UPDATE CLAIMING SLOT
     // ----------------------------------------
 
-    const oldAvailableSlots =
-      currentSchedule.availableSlot ?? 0;
+    const oldAvailableSlots = Number(currentSchedule.availableSlot ?? currentSchedule.availableSlots ?? 0);
 
     transaction.update(scheduleRef, {
-      availableSlot:
-        oldAvailableSlots - 1,
+      availableSlot: oldAvailableSlots - 1,
+      availableSlots: oldAvailableSlots - 1,
     });
   });
 

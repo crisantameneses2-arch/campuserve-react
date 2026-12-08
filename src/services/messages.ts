@@ -253,7 +253,7 @@ export async function sendMessage(
         input.senderName,
       lastAt: serverTimestamp(),
       studentUnread: increment(
-        input.senderRole === "staff"
+        input.senderRole === "staff" && input.studentId !== "__registrar_staff_team__"
           ? 1
           : 0
       ),

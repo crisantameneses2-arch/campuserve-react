@@ -243,6 +243,7 @@ const filipino: Readonly<Record<string, string>> = {
   "The Registrar stamps and signs photocopies of your school documents to confirm they match the originals. Priced per set.": "Tatatakan at pipirmahan ng Registrar ang mga photocopy ng iyong dokumento bilang patunay na tugma ang mga ito sa orihinal. Ang presyo ay bawat set.",
   "A photocopy of one of your school records, stamped and signed by the Registrar as a true copy of the original.": "Photocopy ng isa sa iyong mga rekord sa paaralan na tinatakan at pinirmahan ng Registrar bilang tunay na kopya ng orihinal.",
   "Shows your grades for a specific term or school year. Often needed for scholarships, applications and employment.": "Ipinapakita ang iyong mga marka sa isang semestre o taon ng pag-aaral. Kadalasang kailangan sa scholarship, aplikasyon at trabaho.",
+  "Certifies the grades you earned, signed by the Registrar. Often needed for scholarships, applications and employment.": "Pinatutunayan ang mga markang nakuha mo, na nilagdaan ng Registrar. Kadalasang kailangan para sa scholarship, aplikasyon at trabaho.",
   "Request a school document that is not on this list. The Registrar will set the price.": "Humiling ng dokumentong wala sa listahang ito. Ang Registrar ang magtatakda ng presyo.",
   "Up to {max} per request · {week} in 7 days · {month} in 30 days": "Hanggang {max} bawat kahilingan · {week} sa loob ng 7 araw · {month} sa loob ng 30 araw",
   "Copies per member": "Mga kopya bawat kasapi",

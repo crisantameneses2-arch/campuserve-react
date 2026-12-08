@@ -223,27 +223,24 @@ export default function ItemReservation({
             const data = inventoryDoc.data();
 
             const totalStock = Number(data.totalStock ?? 0);
+            const onlineStock = Number(data.onlineStock ?? 0);
             const walkInStock = Number(data.walkInStock ?? 0);
 
-            // Calculate online availability.
-            // Do not use the stored availableOnline field.
-            const reservedQuantity = Number(data.reservedQuantity ?? 0);
+            const availableOnline = Number(data.availableOnline ?? 0);
+            const availableWalkIn = Number(data.availableWalkIn ?? 0);
 
-            const availableOnline = Math.max(
-              0,
-              totalStock - walkInStock - reservedQuantity
-            );
+            const reservedQuantity = Number(data.reservedQuantity ?? 0);
             return {
               id: inventoryDoc.id,
               itemName: String(data.itemName ?? ""),
               size: String(data.size ?? "N/A"),
 
               totalStock,
-              onlineStock: availableOnline,
+              onlineStock,
               walkInStock,
 
               availableOnline,
-              availableWalkIn: walkInStock,
+              availableWalkIn,
 
               reservedQuantity,
 
@@ -253,10 +250,10 @@ export default function ItemReservation({
 
               imageUrl: String(
                 data.imageUrl ??
-                  data.imageURL ??
-                  data.image ??
-                  data.photoUrl ??
-                  ""
+                data.imageURL ??
+                data.image ??
+                data.photoUrl ??
+                ""
               ).trim() || undefined,
             };
           }
@@ -392,8 +389,8 @@ export default function ItemReservation({
       .filter((product) =>
         term
           ? `${t(product.displayName)} ${product.displayName} ${product.itemName} ${t(product.category)} ${product.category}`
-              .toLowerCase()
-              .includes(term)
+            .toLowerCase()
+            .includes(term)
           : true
       )
       .sort((a, b) => a.displayOrder - b.displayOrder);
@@ -509,7 +506,7 @@ export default function ItemReservation({
 
     try {
       setReserving(true);
-      
+
       // Stop here if the administrator turned reservations off.
       await assertFeatureEnabled("itemReservations");
       await assertReservationSizeAllowed(
@@ -526,7 +523,11 @@ export default function ItemReservation({
         reservationId
       );
 
+      let verifiedTotalAmount = 0;
+
+
       await runTransaction(
+
         db,
         async (transaction) => {
           // ========================================
@@ -536,6 +537,7 @@ export default function ItemReservation({
           const inventoryRefs = cart.map((item) =>
             doc(db, "inventory", item.inventoryId)
           );
+
 
           // ========================================
           // READ INVENTORY DOCUMENTS
@@ -566,11 +568,8 @@ export default function ItemReservation({
 
             const inventoryData = inventorySnapshot.data();
 
-            const availableOnline = Math.max(
-              0,
-              Number(inventoryData.totalStock ?? 0) -
-              Number(inventoryData.walkInStock ?? 0) -
-              Number(inventoryData.reservedQuantity ?? 0)
+            const availableOnline = Number(
+              inventoryData.availableOnline ?? 0
             );
 
             if (availableOnline < cartItem.quantity) {
@@ -585,11 +584,70 @@ export default function ItemReservation({
           }
 
           // ========================================
-          // CREATE RESERVATION ONLY
+          // VERIFY PRICES FROM FIRESTORE
           // ========================================
-          // IMPORTANT:
-          // No inventory deduction happens here.
-          // General Office will deduct stock upon approval.
+
+          const verifiedItems = cart.map((cartItem, index) => {
+            const inventoryData = inventorySnapshots[index].data();
+
+            if (!inventoryData) {
+              throw new Error("Inventory data not found.");
+            }
+
+            const currentPrice = Number(inventoryData.price);
+
+            if (!Number.isFinite(currentPrice) || currentPrice < 0) {
+              throw new Error(
+                `Invalid price for ${cartItem.itemName} (${cartItem.size}).`
+              );
+            }
+
+            return {
+              inventoryId: cartItem.inventoryId,
+              itemName: cartItem.itemName,
+              size: cartItem.size,
+              quantity: cartItem.quantity,
+              price: currentPrice,
+              subtotal: currentPrice * cartItem.quantity,
+            };
+          });
+
+          verifiedTotalAmount = verifiedItems.reduce(
+            (total, item) => total + item.subtotal,
+            0
+          );
+
+          // ========================================
+          // RESERVE INVENTORY IMMEDIATELY
+          for (let i = 0; i < cart.length; i++) {
+            const cartItem = cart[i];
+            const inventorySnapshot = inventorySnapshots[i];
+
+            const inventoryData = inventorySnapshot.data();
+
+            if (!inventoryData) {
+              throw new Error("Inventory data not found.");
+            }
+
+            const availableOnline = Number(
+              inventoryData.availableOnline ?? 0
+            );
+
+            const reservedQuantity = Number(
+              inventoryData.reservedQuantity ?? 0
+            );
+
+            transaction.update(inventoryRefs[i], {
+              availableOnline:
+                availableOnline - cartItem.quantity,
+
+              reservedQuantity:
+                reservedQuantity + cartItem.quantity,
+            });
+          }
+          // CREATE RESERVATION
+          // Stock has already been reserved above.
+          // General Office must NOT reserve it again.
 
           transaction.set(reservationRef, {
             reservationId,
@@ -602,27 +660,12 @@ export default function ItemReservation({
 
             program: program.trim(),
 
-            items: cart.map((item) => ({
-              inventoryId: item.inventoryId,
+            items: verifiedItems,
 
-              itemName: item.itemName,
-
-              size: item.size,
-
-              quantity: item.quantity,
-
-              price: item.price,
-
-              subtotal: item.price * item.quantity,
-            })),
-
-            totalAmount: cart.reduce(
-              (total, item) =>
-                total + item.price * item.quantity,
-              0
-            ),
+            totalAmount: verifiedTotalAmount,
 
             status: "Unpaid",
+            stockReserved: true,
 
             createdAt: serverTimestamp(),
           });
@@ -643,10 +686,7 @@ export default function ItemReservation({
           (count, item) => count + item.quantity,
           0
         ),
-        total: cart.reduce(
-          (sum, item) => sum + item.price * item.quantity,
-          0
-        ),
+        total: verifiedTotalAmount,
       });
 
       // Record the reservation in the activity logs.
@@ -659,14 +699,10 @@ export default function ItemReservation({
             role: "student",
           },
           "RESERVATION_CREATED",
-          `Reserved ${cart.length} item${
-            cart.length === 1 ? "" : "s"
+          `Reserved ${cart.length} item${cart.length === 1 ? "" : "s"
           } (${reservationId}).`,
           {
-            totalAmount: cart.reduce(
-              (total, item) => total + item.price * item.quantity,
-              0
-            ),
+            totalAmount: verifiedTotalAmount,
           }
         );
       } catch (logError) {
@@ -713,104 +749,104 @@ export default function ItemReservation({
       <div className="irx">
         <section className={`irx-success is-${successPhase}`} aria-live="polite">
           {successPhase === "details" && (
-          <div className="irx-success__head">
-          <span className="irx-success__mark" aria-hidden="true">
-            <svg viewBox="0 0 76 76" fill="none">
-              <circle className="irx-success__halo" cx="38" cy="38" r="35" fill="currentColor" opacity=".12" />
-              <circle className="irx-success__disc" cx="38" cy="38" r="26" fill="currentColor" />
-              <path
-                className="irx-success__tick"
-                d="m27 38.5 7.5 7.5L50 30.5"
-                stroke="#fff"
-                strokeWidth="5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                pathLength={1}
-              />
-            </svg>
-          </span>
+            <div className="irx-success__head">
+              <span className="irx-success__mark" aria-hidden="true">
+                <svg viewBox="0 0 76 76" fill="none">
+                  <circle className="irx-success__halo" cx="38" cy="38" r="35" fill="currentColor" opacity=".12" />
+                  <circle className="irx-success__disc" cx="38" cy="38" r="26" fill="currentColor" />
+                  <path
+                    className="irx-success__tick"
+                    d="m27 38.5 7.5 7.5L50 30.5"
+                    stroke="#fff"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    pathLength={1}
+                  />
+                </svg>
+              </span>
 
-          <span className="irx-success__eyebrow irx-success__in" style={{ animationDelay: "0.3s" }}>
-            {t("RESERVATION SUBMITTED")}
-          </span>
+              <span className="irx-success__eyebrow irx-success__in" style={{ animationDelay: "0.3s" }}>
+                {t("RESERVATION SUBMITTED")}
+              </span>
 
-          <h2 className="irx-success__in" style={{ animationDelay: "0.4s" }}>
-            {t("Successfully reserved!")}
-          </h2>
+              <h2 className="irx-success__in" style={{ animationDelay: "0.4s" }}>
+                {t("Successfully reserved!")}
+              </h2>
 
-          <p className="irx-success__in" style={{ animationDelay: "0.5s" }}>
-            {t("Your reservation has been sent to the General Office. Pay at the Cashier; once the General Office approves it, claim your items within seven (7) days, or it will be cancelled. You can follow its progress from your dashboard.")}
-          </p>
+              <p className="irx-success__in" style={{ animationDelay: "0.5s" }}>
+                {t("Your reservation has been sent to the General Office. Pay at the Cashier; once the General Office approves it, claim your items within seven (7) days, or it will be cancelled. You can follow its progress from your dashboard.")}
+              </p>
 
-          </div>
+            </div>
           )}
 
           <div className="irx-success__body">
-          {successPhase !== "details" && (
-            <div className="irx-success__plane">
-              <PaperPlaneAnimation
-                size="100%"
-                loop={false}
-                escape
-                holdSeconds={1}
-                foldSeconds={3}
-                onComplete={() => setSuccessPhase("details")}
-                style={{ background: "transparent" }}
-              />
-              <button
-                type="button"
-                className="irx-success__skip"
-                onClick={() => setSuccessPhase("details")}
-              >
-                {t("Skip")}
-              </button>
-            </div>
-          )}
-
-          {successPhase === "details" && (
-            <div className="irx-success__rest">
-              <div className="irx-success__ref">
-                <span>{t("RESERVATION ID")}</span>
-                <strong>{success.reservationId}</strong>
-              </div>
-
-              <dl className="irx-success__details">
-                <div>
-                  <dt>{t("Student ID")}</dt>
-                  <dd>{studentId}</dd>
-                </div>
-                <div>
-                  <dt>{t("Items")}</dt>
-                  <dd>
-                    {t(success.itemCount === 1 ? "{count} item" : "{count} items", { count: success.itemCount })}
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t("Total")}</dt>
-                  <dd>{formatPrice(success.total)}</dd>
-                </div>
-                <div>
-                  <dt>{t("Status")}</dt>
-                  <dd>
-                    <span className="irx-success__status">{t("Unpaid")}</span>
-                  </dd>
-                </div>
-              </dl>
-
-              <div className="irx-success__actions">
+            {successPhase !== "details" && (
+              <div className="irx-success__plane">
+                <PaperPlaneAnimation
+                  size="100%"
+                  loop={false}
+                  escape
+                  holdSeconds={1}
+                  foldSeconds={3}
+                  onComplete={() => setSuccessPhase("details")}
+                  style={{ background: "transparent" }}
+                />
                 <button
                   type="button"
-                  className="irx-btn irx-btn--primary"
-                  onClick={() => setSuccess(null)}
+                  className="irx-success__skip"
+                  onClick={() => setSuccessPhase("details")}
                 >
-                  {t("Reserve more items")}
-                </button>
-                <button type="button" className="irx-link-btn" onClick={onBack}>
-                  {t("Go to dashboard")}
+                  {t("Skip")}
                 </button>
               </div>
-            </div>
-          )}
+            )}
+
+            {successPhase === "details" && (
+              <div className="irx-success__rest">
+                <div className="irx-success__ref">
+                  <span>{t("RESERVATION ID")}</span>
+                  <strong>{success.reservationId}</strong>
+                </div>
+
+                <dl className="irx-success__details">
+                  <div>
+                    <dt>{t("Student ID")}</dt>
+                    <dd>{studentId}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("Items")}</dt>
+                    <dd>
+                      {t(success.itemCount === 1 ? "{count} item" : "{count} items", { count: success.itemCount })}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{t("Total")}</dt>
+                    <dd>{formatPrice(success.total)}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("Status")}</dt>
+                    <dd>
+                      <span className="irx-success__status">{t("Unpaid")}</span>
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="irx-success__actions">
+                  <button
+                    type="button"
+                    className="irx-btn irx-btn--primary"
+                    onClick={() => setSuccess(null)}
+                  >
+                    {t("Reserve more items")}
+                  </button>
+                  <button type="button" className="irx-link-btn" onClick={onBack}>
+                    {t("Go to dashboard")}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </section>
       </div>

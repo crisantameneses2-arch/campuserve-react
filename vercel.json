@@ -6,13 +6,9 @@
     }
   ],
   "crons": [
-    {
-      "path": "/api/cron/expire-reservations",
-      "schedule": "0 16 * * *"
-    },
-    {
-      "path": "/api/cron/shred-unclaimed-documents",
-      "schedule": "0 16 * * *"
-    }
+    { "path": "/api/cron/expire-reservations", "schedule": "0 16 * * *" },
+    { "path": "/api/cron/shred-unclaimed-documents", "schedule": "0 15 * * *" },
+    { "path": "/api/cron/ensure-claiming-schedules", "schedule": "0 16 * * *" },
+    { "path": "/api/cron/notify-unclaimed-document-requests", "schedule": "0 16 * * *" }
   ]
 }

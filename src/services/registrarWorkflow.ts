@@ -1,8 +1,10 @@
 import {
   collection,
   doc,
+  getDocs,
   runTransaction,
   serverTimestamp,
+  writeBatch,
 } from "firebase/firestore";
 import { db } from "../../firebase";
 
@@ -12,6 +14,126 @@ export type RegistrarActor = {
 };
 
 export type ClaimingPeriod = "AM" | "PM";
+const DEFAULT_DAILY_CLAIMING_CAPACITY = 100;
+let defaultScheduleEnsure: Promise<void> | null = null;
+
+const scheduleWindowEnd = (from: Date) => new Date(from.getFullYear(), from.getMonth() + 1, 7);
+
+const validateFutureWeekday = (claimDate: string) => {
+  const date = new Date(`${claimDate}T00:00:00`);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if (!claimDate || Number.isNaN(date.getTime()) || date < today) throw new Error("Choose today or a future weekday.");
+  const windowEnd = new Date(today.getFullYear(), today.getMonth() + 1, 7);
+  if (date > windowEnd) throw new Error("Claiming schedules are available through this month's end and the following week.");
+  if (date.getDay() === 0 || date.getDay() === 6) throw new Error("Claiming schedules are available on weekdays only.");
+};
+
+/** Maintains the automatic weekday base through this month's end and the following week. */
+export async function ensureDefaultClaimingSchedules() {
+  if (!defaultScheduleEnsure) {
+    defaultScheduleEnsure = (async () => {
+      const snapshot = await getDocs(collection(db, "claimingSchedules"));
+      const byDatePeriod = new Map<string, (typeof snapshot.docs)[number]>();
+      snapshot.docs.forEach((item) => {
+        const data = item.data();
+        const date = String(data.claimDate || "");
+        const period = String(data.period || data.timeSlot || "").toUpperCase();
+        const key = `${date}_${period}`;
+        const current = byDatePeriod.get(key);
+        if (date && (period === "AM" || period === "PM") && (!current || (!current.data().isHeadDefault && data.isHeadDefault))) {
+          byDatePeriod.set(key, item);
+        }
+      });
+
+      let batch = writeBatch(db);
+      let writes = 0;
+      const flush = async () => {
+        if (!writes) return;
+        const committingBatch = batch;
+        batch = writeBatch(db);
+        writes = 0;
+        await committingBatch.commit();
+      };
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const retentionCutoff = new Date(today);
+      retentionCutoff.setDate(retentionCutoff.getDate() - 30);
+      const retentionCutoffKey = `${retentionCutoff.getFullYear()}-${String(retentionCutoff.getMonth() + 1).padStart(2, "0")}-${String(retentionCutoff.getDate()).padStart(2, "0")}`;
+      snapshot.docs.forEach((item) => {
+        const claimDate = String(item.data().claimDate || "");
+        if (/^\d{4}-\d{2}-\d{2}$/.test(claimDate) && claimDate < retentionCutoffKey) {
+          batch.delete(item.ref);
+          writes += 1;
+        }
+      });
+      if (writes >= 450) await flush();
+      const windowEnd = scheduleWindowEnd(today);
+      for (let offset = 0; ; offset += 1) {
+        const date = new Date(today);
+        date.setDate(date.getDate() + offset);
+        if (date > windowEnd) break;
+        if (date.getDay() === 0 || date.getDay() === 6) continue;
+        const claimDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+        for (const period of ["AM", "PM"] as const) {
+          const key = `${claimDate}_${period}`;
+          const existing = byDatePeriod.get(key);
+          if (existing) {
+            const data = existing.data();
+            if (data.isHeadDefault) continue;
+            const oldCapacity = Number(data.slotCapacity || 0);
+            const oldAvailable = Number(data.availableSlot ?? data.availableSlots ?? oldCapacity);
+            const baseCapacity = Math.ceil(DEFAULT_DAILY_CLAIMING_CAPACITY / 2);
+            const legacyAdded = Math.max(0, oldCapacity - baseCapacity);
+            const accountAdditions = { ...(data.accountAdditions || {}) } as Record<string, number>;
+            if (legacyAdded && !Object.values(accountAdditions).some((value) => Number(value) === legacyAdded)) {
+              accountAdditions[`legacy:${existing.id}`] = legacyAdded;
+            }
+            const capacity = baseCapacity + Object.values(accountAdditions).reduce((sum, value) => sum + Number(value || 0), 0);
+            const available = Math.max(0, oldCapacity ? oldAvailable + (capacity - oldCapacity) : baseCapacity);
+            batch.set(existing.ref, {
+              isHeadDefault: true,
+              isAutoDefault: true,
+              baseCapacity,
+              accountAdditions,
+              slotCapacity: capacity,
+              availableSlot: available,
+              availableSlots: available,
+              updatedAt: serverTimestamp(),
+            }, { merge: true });
+          } else {
+            const scheduleRef = doc(db, "claimingSchedules", key);
+            const periodCapacity = DEFAULT_DAILY_CLAIMING_CAPACITY / 2;
+            batch.set(scheduleRef, {
+              scheduleId: scheduleRef.id,
+              claimDate,
+              timeSlot: period,
+              period,
+              isHeadDefault: true,
+              isAutoDefault: true,
+              baseCapacity: periodCapacity,
+              accountAdditions: {},
+              slotCapacity: periodCapacity,
+              availableSlot: periodCapacity,
+              availableSlots: periodCapacity,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+              createdBy: "system:daily-default",
+              createdByName: "System daily default",
+            });
+          }
+          writes += 1;
+          if (writes >= 450) await flush();
+        }
+      }
+      await flush();
+    })().catch((error) => {
+      defaultScheduleEnsure = null;
+      throw error;
+    });
+  }
+  return defaultScheduleEnsure;
+}
 
 const makePaymentStubCode = () => {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -61,11 +183,14 @@ export async function approveDocumentRequest(
   requestDocumentId: string,
   requestId: string,
   actor: RegistrarActor,
+  priceUpdates: { id: string; unit_price: number; quantity: number }[] = [],
 ) {
   const requestRef = doc(db, "document_requests", requestDocumentId);
 
   return runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(requestRef);
+    const detailRefs = priceUpdates.map((item) => doc(db, "document_request_details", item.id));
+    const detailSnapshots = await Promise.all(detailRefs.map((ref) => transaction.get(ref)));
 
     if (!snapshot.exists()) {
       throw new Error("This request no longer exists.");
@@ -81,12 +206,29 @@ export async function approveDocumentRequest(
       throw new Error("A payment stub already exists for this request.");
     }
 
+    let totalAmount = Number(request.total_amount || 0);
+    if (priceUpdates.length) {
+      detailSnapshots.forEach((detail, index) => {
+        if (!detail.exists() || String(detail.data().request_id || "") !== requestId) {
+          throw new Error("A requested document could not be verified. Refresh and try again.");
+        }
+        const update = priceUpdates[index];
+        const quantity = Math.max(1, Number(update.quantity || 1));
+        const unitPrice = Number(update.unit_price);
+        if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error("Enter a valid price for each Other document.");
+        const subtotal = unitPrice * quantity;
+        totalAmount += subtotal - Number(detail.data().subtotal || 0);
+        transaction.update(detailRefs[index], { unit_price: unitPrice, subtotal, updated_at: serverTimestamp() });
+      });
+    }
+
     const paymentStubCode = makePaymentStubCode();
 
     transaction.update(requestRef, {
       status: "APPROVED",
       payment_stub_code: paymentStubCode,
       payment_status: "UNPAID",
+      ...(priceUpdates.length ? { total_amount: totalAmount } : {}),
       approved_at: serverTimestamp(),
       approved_by: actor.id,
       approved_by_name: actor.name,
@@ -104,6 +246,7 @@ export async function approveDocumentRequest(
         new_status: "APPROVED",
         payment_status: "UNPAID",
         payment_stub_code: paymentStubCode,
+        ...(priceUpdates.length ? { total_amount: totalAmount } : {}),
       },
     );
 
@@ -233,6 +376,7 @@ export async function assignRequestClaimingSchedule(
 
     const request = requestSnapshot.data();
     const schedule = scheduleSnapshot.data();
+    validateFutureWeekday(String(schedule.claimDate || ""));
     if (!["PROCESSING", "READY_FOR_PICKUP"].includes(request.status)) {
       throw new Error("A pickup schedule can be assigned only while the request is processing or ready for pickup.");
     }
@@ -242,7 +386,7 @@ export async function assignRequestClaimingSchedule(
 
     const previousScheduleId = request.claiming_schedule_id as string | undefined;
     if (previousScheduleId !== scheduleId) {
-      const available = Number(schedule.availableSlots ?? schedule.availableSlot ?? schedule.slotCapacity ?? 0);
+      const available = Number(schedule.availableSlot ?? schedule.availableSlots ?? schedule.slotCapacity ?? 0);
       if (available < 1) throw new Error("That claiming schedule is full. Choose another slot.");
 
       let previousScheduleSnapshot: any = null;
@@ -261,7 +405,7 @@ export async function assignRequestClaimingSchedule(
       if (previousScheduleId && previousScheduleSnapshot?.exists()) {
         const previous = previousScheduleSnapshot.data();
         const capacity = Number(previous.slotCapacity ?? 0);
-        const previousAvailable = Number(previous.availableSlots ?? previous.availableSlot ?? capacity);
+        const previousAvailable = Number(previous.availableSlot ?? previous.availableSlots ?? capacity);
         const restored = Math.min(capacity || previousAvailable + 1, previousAvailable + 1);
         transaction.update(previousScheduleRef, {
           availableSlot: restored,
@@ -355,9 +499,7 @@ export async function createClaimingSchedule(
   capacity: number,
   actor: RegistrarActor,
 ) {
-  if (!claimDate) {
-    throw new Error("Choose a claiming date.");
-  }
+  validateFutureWeekday(claimDate);
 
   if (!Number.isInteger(capacity) || capacity < 1) {
     throw new Error("Capacity must be a whole number greater than zero.");
@@ -396,6 +538,69 @@ export async function createClaimingSchedule(
   });
 
   return scheduleRef.id;
+}
+
+/** Sets the immutable-by-staff daily base; 100 daily slots are split between AM and PM. */
+export async function setDailyClaimingCapacity(
+  claimDate: string,
+  capacity: number,
+  actor: RegistrarActor,
+) {
+  validateFutureWeekday(claimDate);
+  if (!Number.isInteger(capacity) || capacity < 1) throw new Error("Daily capacity must be a whole number greater than zero.");
+  const periods: ClaimingPeriod[] = ["AM", "PM"];
+  const refs = periods.map((period) => doc(db, "claimingSchedules", `${claimDate}_${period}`));
+  await runTransaction(db, async (transaction) => {
+    const snapshots = await Promise.all(refs.map((ref) => transaction.get(ref)));
+    const allocations = [Math.ceil(capacity / 2), Math.floor(capacity / 2)];
+    snapshots.forEach((snapshot, index) => {
+      const previous = snapshot.exists() ? snapshot.data() : {};
+      const additions = (previous.accountAdditions || {}) as Record<string, number>;
+      const added = Object.values(additions).reduce((sum, value) => sum + Number(value || 0), 0);
+      const oldCapacity = Number(previous.slotCapacity || 0);
+        const oldAvailable = Number(previous.availableSlot ?? previous.availableSlots ?? oldCapacity);
+      const used = Math.max(0, oldCapacity - oldAvailable);
+      const slotCapacity = allocations[index] + added;
+      const period = periods[index];
+      transaction.set(refs[index], {
+        scheduleId: refs[index].id,
+        claimDate,
+        timeSlot: period,
+        period,
+        isHeadDefault: true,
+        isAutoDefault: false,
+        baseCapacity: allocations[index],
+        accountAdditions: additions,
+        slotCapacity,
+        availableSlot: Math.max(0, slotCapacity - used),
+        availableSlots: Math.max(0, slotCapacity - used),
+        createdAt: previous.createdAt || serverTimestamp(),
+        createdBy: previous.createdBy || actor.id,
+        createdByName: previous.createdByName || actor.name,
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+    });
+    writeActivityLog(transaction, actor, "CLAIMING_DAILY_CAPACITY_SET", `Set ${capacity} default claiming slots for ${claimDate}.`, undefined, { claim_date: claimDate, daily_capacity: capacity });
+  });
+}
+
+/** Adds an account-owned number of slots without changing the head registrar's base. */
+export async function addClaimingSlots(scheduleId: string, count: number, actor: RegistrarActor) {
+  if (!Number.isInteger(count) || count < 1) throw new Error("Add at least one slot.");
+  const scheduleRef = doc(db, "claimingSchedules", scheduleId);
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(scheduleRef);
+    if (!snapshot.exists()) throw new Error("The head registrar has not set the base schedule for this date and period.");
+    const schedule = snapshot.data();
+    validateFutureWeekday(String(schedule.claimDate || ""));
+    if (!schedule.isHeadDefault) throw new Error("Slots can only be added to a head-set daily schedule.");
+    const additions = { ...(schedule.accountAdditions || {}) } as Record<string, number>;
+    additions[actor.id] = Number(additions[actor.id] || 0) + count;
+    const capacity = Number(schedule.slotCapacity || 0) + count;
+    const available = Number(schedule.availableSlot ?? schedule.availableSlots ?? schedule.slotCapacity ?? 0) + count;
+    transaction.update(scheduleRef, { accountAdditions: additions, slotCapacity: capacity, availableSlot: available, availableSlots: available, updatedAt: serverTimestamp() });
+    writeActivityLog(transaction, actor, "CLAIMING_SLOTS_ADDED", `Added ${count} ${schedule.period || schedule.timeSlot} claiming slots for ${schedule.claimDate}.`, undefined, { schedule_id: scheduleId, claim_date: schedule.claimDate, period: schedule.period || schedule.timeSlot, added_slots: count, capacity });
+  });
 }
 
 /**

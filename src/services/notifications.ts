@@ -21,7 +21,7 @@ import { millis, normalizeStatus, type TransactionKind } from "../utils/format";
    MODEL
 
    notifications/{id}
-     audience   "student:<studentId>" | "role:registrar" | "role:general_office" | "role:admin"
+     audience   "student:<studentId>" | "account:<uid>" | "role:registrar" | "role:general_office" | "role:admin"
      type       STATUS | SUBMITTED | CANCELLED | RESCHEDULED | REMINDER | GROUP_REQUEST | GROUP_RESPONSE | STOCK | INFO
      title      short heading ("Request Processing")
      message    one-line body
@@ -74,6 +74,10 @@ export const ALL_STUDENTS_AUDIENCE = "broadcast:students";
 
 export const roleAudience = (role: StaffRole) =>
   `role:${role}`;
+
+/** A staff notification delivered to one specific account. */
+export const accountAudience = (accountId: string) =>
+  `account:${accountId}`;
 
 /**
  * Ask the server to email a student notification to the student's
