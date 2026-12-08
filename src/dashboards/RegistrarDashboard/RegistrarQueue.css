@@ -588,3 +588,35 @@
     font-size: 44px;
   }
 }
+
+/* Student dashboard palette and surface treatment for the registrar queue. */
+.rq {
+  --rq-navy: #246da9;
+  --rq-ink: #18202b;
+  --rq-muted: #667085;
+  --rq-line: #dfe4ea;
+  --rq-soft: #f3f5f7;
+  --rq-amber: #9a6400;
+  --rq-green: #23834d;
+}
+
+.rq-status { border-radius: 10px; border-color: var(--rq-line); background: #fff; }
+.rq-status__btn { border-radius: 7px; }
+.rq-status__btn:hover:not(.is-active) { background: #f1f5f9; }
+.rq-status__btn.is-active { background: #2f80c9; }
+.rq-status__btn--busy.is-active,
+.rq-status__btn--break.is-active,
+.rq-status__btn--lunch.is-active { background: #c28a1c; }
+.rq-status__btn--closed.is-active { background: #bd3b32; }
+.rq-numbers div,
+.rq-docs li,
+.rq-check,
+.rq-list li { border-color: var(--rq-line); border-radius: 10px; }
+.rq-ticket { border-radius: 12px; background: linear-gradient(145deg, #2f80c9, #246da9); }
+.rq-ticket--serving { background: linear-gradient(145deg, #23834d, #1d6f40); }
+.rq-doc-status { background: #fde9e7; color: #bd3b32; }
+.rq-doc-status.is-ready { background: #e5f5eb; color: #23834d; }
+.rq-code-row input { border-color: #cfd6df; border-radius: 9px; }
+.rq-dialog { border-radius: 14px; color: #18202b; }
+.rq-dialog__preview { border-color: #dfe4ea; background: #f3f5f7; }
+.rq-renew { border-color: #eed28b; background: #fff4d6; }

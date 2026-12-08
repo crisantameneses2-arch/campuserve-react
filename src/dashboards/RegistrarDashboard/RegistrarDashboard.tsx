@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
  // addDoc,
   collection,
-  deleteDoc,
   doc,
+  getDocs,
   onSnapshot,
  // query,
   runTransaction,
@@ -12,23 +12,32 @@ import {
 } from "firebase/firestore";
 import { signOut } from "firebase/auth";
 import { auth, db } from "../../../firebase";
-import { notify, studentAudience } from "../../services/notifications";
+import { accountAudience, markNotificationRead, notify, notifyOnce, roleAudience, studentAudience } from "../../services/notifications";
+import { useNotifications } from "../../hooks/useNotifications";
+import { announceStatusChange } from "../../services/transactionEvents";
 import {
   approveDocumentRequest,
   markDocumentReadyForPickup,
   startPaidDocumentProcessing,
-  sortPaidProcessingQueue,
   sortRequestsFIFO,
-  createClaimingSchedule,
+  setDailyClaimingCapacity,
+  addClaimingSlots,
+  ensureDefaultClaimingSchedules,
   assignRequestClaimingSchedule,
-  logRegistrarActivity,
 } from "../../services/registrarWorkflow";
 import "./RegistrarDashboard.css";
+import "../../theme/studentFonts.css";
 import CampuServeLogo from "../../components/CampuServeLogo";
 import MessagesPanel from "../../components/messaging/MessagesPanel";
 import UnreadMessagesBadge from "../../components/messaging/UnreadMessagesBadge";
 import RegistrarQueue from "./RegistrarQueue";
+import StudentGuide from "../../components/guide/StudentGuide";
+import RegistrarUserGuide, { type RegistrarGuideTopic } from "./RegistrarUserGuide";
+import type { GuideStep } from "../../components/guide/guideSteps";
+import OwlHelper from "../../components/owl/OwlHelper";
 import { documentPickupStudentId } from "../../utils/documentPickup";
+import { DOCUMENTS } from "../../constants/documents";
+import { ensureDocumentCatalog, saveDocumentPrice, subscribeToDocumentCatalog, type DocumentCatalogItem } from "../../services/documentCatalog";
 
 type Account = {
   email?: string;
@@ -58,6 +67,7 @@ type Status =
   | "DECLINED"
   | "CANCELLED"
   | "RESCHEDULED";
+type RequestCategory = "all" | "new" | "payment" | "paid" | "processing" | "rescheduled" | "ready" | "completed" | "closed";
 
 type RequestRecord = {
   id: string;
@@ -85,6 +95,7 @@ type RequestRecord = {
   payment_confirmed_by?: string;
   processing_started_at?: any;
   processing_started_by?: string;
+  ready_for_pickup_at?: any;
   status?: Status;
   claim_code?: string | null;
   pickup_student_id?: string;
@@ -99,6 +110,7 @@ type DetailRecord = {
   request_id?: string;
   document_type?: string;
   custom_document_name?: string | null;
+  student_id?: string;
   quantity?: number;
   unit_price?: number | null;
   subtotal?: number | null;
@@ -113,22 +125,123 @@ type ScheduleRecord = {
   slotCapacity?: number;
   availableSlot?: number;
   availableSlots?: number;
+  isHeadDefault?: boolean;
+  isAutoDefault?: boolean;
+  baseCapacity?: number;
+  accountAdditions?: Record<string, number>;
   createdAt?: any;
   updatedAt?: any;
+};
+
+type GroupMemberRecord = {
+  id: string;
+  request_id: string;
+  student_id: string;
+  invitation_status?: string;
 };
 
 const PAGE_TITLES: Record<string, string> = {
   overview: "Overview",
   requests: "Document Requests",
-  claiming: "Claiming & Release",
-  queue: "Queue",
+  "queue-release": "Queue & Release",
   schedule: "Claiming Schedule",
+  catalog: "Document Catalog & Prices",
   reschedule: "Rescheduling",
   history: "Transaction History",
   reports: "Reports & Daily Summary",
   messages: "Messages",
-  settings: "Settings",
+  notifications: "Notifications",
+  guide: "User Guide",
+  profile: "My Profile",
+  settings: "Account Settings",
 };
+const PAGE_DESCRIPTIONS: Record<string, string> = {
+  requests: "Review and process student document requests.",
+  "queue-release": "Manage the office queue and verify document pickup.",
+  schedule: "Manage claiming dates and available time slots.",
+  catalog: "Review document limits and update prices shown on new student requests.",
+  reschedule: "Review and manage claiming reschedule requests.",
+  history: "Review completed and past registrar transactions.",
+  reports: "Review registrar activity and daily summaries.",
+  messages: "Chat with students and registrar staff.",
+  notifications: "Review request, schedule, and overdue pickup alerts.",
+  guide: "Explore walkthroughs for common registrar tasks.",
+  profile: "Review your registrar account and office information.",
+  settings: "Personalize your workspace and manage account access.",
+};
+
+const registrarPreferenceStorageKey = (account: Account) => `campuserve-registrar-preferences-${account.firebaseUid || account.email || "account"}`;
+
+function RegistrarMenuIcon({ name, size = 18 }: { name: string; size?: number }) {
+  const props = {
+    width: size,
+    height: size,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true as const,
+  };
+  switch (name) {
+    case "overview": return <svg {...props}><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>;
+    case "file": return <svg {...props}><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10z"/><path d="M13 3v7h7M8 14h8M8 17h6"/></svg>;
+    case "queue": return <svg {...props}><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4" cy="6" r=".7"/><circle cx="4" cy="12" r=".7"/><circle cx="4" cy="18" r=".7"/></svg>;
+    case "calendar": return <svg {...props}><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M7 14h3M7 17h3M14 14h3"/></svg>;
+    case "reschedule": return <svg {...props}><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.5-3"/></svg>;
+    case "history": return <svg {...props}><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>;
+    case "reports": return <svg {...props}><path d="M4 20h16M6 17v-5M12 17V5M18 17V9"/></svg>;
+    case "messages": return <svg {...props}><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6a7.5 7.5 0 1 1 17-3.5Z"/><path d="M8 11h8M8 14h5"/></svg>;
+    case "bell": return <svg {...props}><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>;
+    case "guide": return <svg {...props}><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg>;
+    case "profile": return <svg {...props}><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>;
+    case "settings": return <svg {...props}><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="17" r="2" fill="currentColor"/></svg>;
+    default: return <svg {...props}><circle cx="12" cy="12" r="9"/><path d="M12 8v.1M12 11v5"/></svg>;
+  }
+}
+
+function RegistrarNavLabel({ icon, children }: { icon: string; children: ReactNode }) {
+  return <span className="registrar-nav-label"><RegistrarMenuIcon name={icon}/><span>{children}</span></span>;
+}
+
+function RegistrarServiceArt({ type }: { type: "documents" | "queue" | "schedule" | "reports" }) {
+  const colors = {
+    documents: ["#d9eafe", "#82b7ea", "#367bb9"],
+    queue: ["#d8f2e6", "#83c9a8", "#32805c"],
+    schedule: ["#fff0c9", "#f1c86d", "#b78224"],
+    reports: ["#e9e1fb", "#b6a1e7", "#7258ad"],
+  }[type];
+  return <svg className={`registrar-service-art registrar-service-art--${type}`} viewBox="0 0 160 130" fill="none" aria-hidden="true">
+    <circle cx="82" cy="68" r="53" fill={colors[0]} opacity=".68" />
+    <circle cx="127" cy="30" r="5" fill={colors[1]} opacity=".8" />
+    <circle cx="29" cy="95" r="4" fill={colors[1]} opacity=".75" />
+    {type === "documents" && <>
+      <rect x="42" y="25" width="55" height="70" rx="8" fill="#fff" stroke={colors[1]} strokeWidth="3" transform="rotate(-9 42 25)" />
+      <path d="m59 43 25-4M61 55l26-4M63 67l17-3" stroke={colors[1]} strokeWidth="4" strokeLinecap="round" />
+      <path d="M49 57h45l10 10h22a6 6 0 0 1 6 6v35a6 6 0 0 1-6 6H49a6 6 0 0 1-6-6V63a6 6 0 0 1 6-6Z" fill={colors[1]} />
+      <path d="M44 76a5 5 0 0 1 5-5h78a5 5 0 0 1 5 6l-6 28H49Z" fill="#fff" fillOpacity=".78" />
+    </>}
+    {type === "queue" && <>
+      <rect x="37" y="35" width="88" height="69" rx="11" fill="#fff" stroke={colors[1]} strokeWidth="3" />
+      <path d="M54 55h53M54 70h36M54 85h46" stroke={colors[1]} strokeWidth="5" strokeLinecap="round" />
+      <circle cx="111" cy="85" r="22" fill={colors[2]} />
+      <path d="m101 85 7 7 14-16" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+    </>}
+    {type === "schedule" && <>
+      <rect x="39" y="32" width="84" height="75" rx="12" fill="#fff" stroke={colors[1]} strokeWidth="3" />
+      <path d="M40 52h82M59 25v15M103 25v15" stroke={colors[2]} strokeWidth="5" strokeLinecap="round" />
+      <path d="M58 68h10M82 68h10M106 68h4M58 87h10M82 87h10" stroke={colors[1]} strokeWidth="7" strokeLinecap="round" />
+      <circle cx="108" cy="88" r="15" fill={colors[2]} /><path d="m101 88 5 5 9-11" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    </>}
+    {type === "reports" && <>
+      <path d="M42 100V45a8 8 0 0 1 8-8h43l23 22v41a8 8 0 0 1-8 8H50a8 8 0 0 1-8-8Z" fill="#fff" stroke={colors[1]} strokeWidth="3" />
+      <path d="M93 37v23h23" stroke={colors[1]} strokeWidth="3" strokeLinejoin="round" />
+      <path d="M57 91V78M75 91V65M93 91V72" stroke={colors[2]} strokeWidth="9" strokeLinecap="round" />
+      <path d="M55 98h43" stroke={colors[1]} strokeWidth="3" strokeLinecap="round" />
+    </>}
+  </svg>;
+}
 
 const STATUSES: Status[] = [
   "PENDING",
@@ -164,6 +277,15 @@ const getDateValue = (value: any): Date | null => {
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
+const unclaimedReadyDateValue = (request: RequestRecord) => {
+  const value = request.ready_for_pickup_at || request.updated_at || request.requested_date;
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const date = new Date(`${value}T00:00:00+08:00`);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  return getDateValue(value);
+};
+
 const dateText = (value: any) => {
   const date = getDateValue(value);
   if (!date) return "—";
@@ -183,6 +305,14 @@ const dateOnly = (value: any) => {
   });
 };
 
+const claimDateText = (value: unknown) => {
+  const raw = String(value || "").trim();
+  if (!raw) return "Date not set";
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(`${raw}T00:00:00+08:00`) : new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  return date.toLocaleDateString("en-US", { timeZone: "Asia/Manila", month: "short", day: "numeric", year: "numeric" });
+};
+
 const today = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(
@@ -190,8 +320,46 @@ const today = () => {
   ).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 };
 
+const claimingScheduleWindow = () => {
+  const now = new Date();
+  const start = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+  const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 7);
+  const end = `${endDate.getFullYear()}-${String(endDate.getMonth() + 1).padStart(2, "0")}-${String(endDate.getDate()).padStart(2, "0")}`;
+  return { start, end };
+};
+
+const nextClaimWeekday = () => {
+  const date = new Date();
+  while (date.getDay() === 0 || date.getDay() === 6) date.setDate(date.getDate() + 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
+
 const statusLabel = (status?: Status) =>
   String(status || "PENDING").replace(/_/g, " ");
+const requestProgressStep = (request: RequestRecord) => {
+  if (request.status === "PENDING") return 0;
+  if (request.status === "APPROVED") return request.payment_status === "PAID" ? 2 : 1;
+  if (request.status === "PROCESSING") return 3;
+  if (request.status === "READY_FOR_PICKUP") return 4;
+  if (request.status === "RESCHEDULED") return request.claiming_schedule_id ? 4 : 3;
+  if (request.status === "COMPLETED") return 5;
+  return -1;
+};
+
+const isActiveRescheduledRequest = (request: RequestRecord) =>
+  (request.status === "RESCHEDULED" || Boolean(request.rescheduled_at)) &&
+  !["COMPLETED", "DECLINED", "CANCELLED"].includes(String(request.status || ""));
+
+const requestWorkflowOrder = (request: RequestRecord) => {
+  const status = String(request.status || "PENDING");
+  if (status === "CANCELLED" || status === "DECLINED") return 5;
+  if (status === "COMPLETED") return 4;
+  if (status === "PENDING" || (status === "APPROVED" && request.payment_status !== "PAID")) return 0;
+  if (isActiveRescheduledRequest(request)) return 2;
+  if (status === "PROCESSING" || (status === "APPROVED" && request.payment_status === "PAID")) return 1;
+  if (status === "READY_FOR_PICKUP") return 3;
+  return 1;
+};
 
 const normalizeCollege = (value: unknown) =>
   String(value || "")
@@ -242,6 +410,14 @@ const documentName = (detail?: DetailRecord) => {
   return aliases[raw] || detail.document_type || "Document";
 };
 
+const needsRegistrarPrice = (detail: DetailRecord) => {
+  const type = String(detail.document_type || "").trim().toLowerCase().replace(/[_-]+/g, " ");
+  return (type.startsWith("other") || type.startsWith("others") || Boolean(detail.custom_document_name && !type)) && detail.unit_price == null;
+};
+
+const submittedAtValue = (request: RequestRecord) => getDateValue(request.submitted_at || request.created_at);
+const pendingReviewOverdue = (request: RequestRecord, now: number) => request.status === "PENDING" && Boolean(submittedAtValue(request) && now - submittedAtValue(request)!.getTime() >= 48 * 60 * 60 * 1000);
+
 const csvValue = (value: unknown) =>
   `"${String(value ?? "").replace(/"/g, '""')}"`;
 
@@ -266,41 +442,91 @@ const BellIcon = () => (
 export default function RegistrarDashboard({
   account,
 }: RegistrarDashboardProps) {
+  const preferenceKey = registrarPreferenceStorageKey(account);
+  const [darkMode, setDarkMode] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(preferenceKey) || "{}").darkMode === true; } catch { return false; }
+  });
+  const [compactMode, setCompactMode] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(preferenceKey) || "{}").compactMode === true; } catch { return false; }
+  });
+  const [textSize, setTextSize] = useState(() => {
+    try { return Number(JSON.parse(localStorage.getItem(preferenceKey) || "{}").textSize) || 100; } catch { return 100; }
+  });
   const [activePage, setActivePage] = useState("overview");
+  const [reviewClock, setReviewClock] = useState(() => Date.now());
+  const [requestCategory, setRequestCategory] = useState<RequestCategory>("all");
+  const [selectedRequestIds, setSelectedRequestIds] = useState<string[]>([]);
+  const [bulkReviewAction, setBulkReviewAction] = useState<"approve" | "decline" | null>(null);
+  const [bulkReviewQueue, setBulkReviewQueue] = useState<RequestRecord[]>([]);
+  const [bulkReviewTotal, setBulkReviewTotal] = useState(0);
   const [menuOpen, setMenuOpen] = useState(true);
   const [allRequests, setAllRequests] = useState<RequestRecord[]>([]);
   const [studentCollegesById, setStudentCollegesById] = useState<Record<string, string>>({});
+  const [studentAccountsById, setStudentAccountsById] = useState<Record<string, Record<string, unknown>>>({});
+  const [registrarHeadAccountIds, setRegistrarHeadAccountIds] = useState<string[]>([]);
+  const [groupMembers, setGroupMembers] = useState<GroupMemberRecord[]>([]);
   const [collegeAssignmentsLoaded, setCollegeAssignmentsLoaded] = useState(false);
   const [requestDetails, setRequestDetails] = useState<
     Record<string, DetailRecord[]>
   >({});
   const [schedules, setSchedules] = useState<ScheduleRecord[]>([]);
+  const [defaultSchedulesReady, setDefaultSchedulesReady] = useState(false);
   const [selected, setSelected] =
     useState<RequestRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [registrarGuideSteps, setRegistrarGuideSteps] = useState<GuideStep[] | null>(null);
+  const [showPasswordInstructions, setShowPasswordInstructions] = useState(false);
+  useEffect(() => {
+    try { localStorage.setItem(preferenceKey, JSON.stringify({ darkMode, compactMode, textSize })); } catch { /* Preferences remain available for this session. */ }
+  }, [preferenceKey, darkMode, compactMode, textSize]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] =
     useState<Status | "ALL">("ALL");
   const [notificationsOpen, setNotificationsOpen] =
     useState(false);
+  const [selectedNotificationId, setSelectedNotificationId] = useState("");
+  const [readNotificationIds, setReadNotificationIds] = useState<string[]>(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem("registrar-read-request-notifications") || "[]");
+      return Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : [];
+    }
+    catch { return []; }
+  });
+  const [approvalPrices, setApprovalPrices] = useState<Record<string, string>>({});
+  const [documentCatalog, setDocumentCatalog] = useState<DocumentCatalogItem[]>(DOCUMENTS);
+  const [catalogPriceDrafts, setCatalogPriceDrafts] = useState<Record<string, string>>({});
   const [newRequestToast, setNewRequestToast] = useState<{
     count: number;
     type: "login" | "arrival";
   } | null>(null);
-  const requestToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const knownRequestIdsRef = useRef<Set<string> | null>(null);
+  const knownStaffAlertIdsRef = useRef<Set<string> | null>(null);
   const showNewRequestToast = useCallback((count: number, type: "login" | "arrival") => {
     if (count < 1) return;
     setNewRequestToast({ count, type });
-    if (requestToastTimerRef.current) clearTimeout(requestToastTimerRef.current);
-    requestToastTimerRef.current = setTimeout(() => {
-      setNewRequestToast(null);
-      requestToastTimerRef.current = null;
-    }, 7000);
   }, []);
+  useEffect(() => {
+    const timer = window.setInterval(() => setReviewClock(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(""), 4500);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+  useEffect(() => {
+    if (!error) return undefined;
+    const timer = window.setTimeout(() => setError(""), 6500);
+    return () => window.clearTimeout(timer);
+  }, [error]);
+  useEffect(() => {
+    if (!newRequestToast) return undefined;
+    const timer = window.setTimeout(() => setNewRequestToast(null), 5500);
+    return () => window.clearTimeout(timer);
+  }, [newRequestToast]);
   const [approveTarget, setApproveTarget] =
     useState<RequestRecord | null>(null);
   const [declineTarget, setDeclineTarget] =
@@ -315,23 +541,45 @@ export default function RegistrarDashboard({
   const [claimCode, setClaimCode] = useState("");
   const [claimResult, setClaimResult] =
     useState<RequestRecord | null>(null);
-  const [scheduleDate, setScheduleDate] = useState("");
+  const [scheduleDate, setScheduleDate] = useState(nextClaimWeekday);
   const [scheduleTime, setScheduleTime] = useState("");
-  const [scheduleCapacity, setScheduleCapacity] =
-    useState("10");
-  const [editingScheduleId, setEditingScheduleId] =
-    useState("");
+  const [scheduleCapacity, setScheduleCapacity] = useState("100");
+  const [additionalSlotCount, setAdditionalSlotCount] = useState("10");
+  const [scheduleCalendarMonth, setScheduleCalendarMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
   const [reportPeriod, setReportPeriod] = useState<
     "DAY" | "WEEK" | "MONTH" | "YEAR"
   >("DAY");
   const registrarId =
     account.firebaseUid || account.email || "registrar";
   const registrarName = account.name || "Registrar Staff";
+  const isRegistrarHead = account.isRegistrarHead === true || /\b(head|chief)\b/i.test(account.position || "");
+  useEffect(() => {
+    let active = true;
+    void ensureDocumentCatalog().catch((catalogError) => console.warn("Could not seed document catalog defaults:", catalogError));
+    const unsubscribe = subscribeToDocumentCatalog((items) => {
+      if (!active) return;
+      setDocumentCatalog(items);
+      setCatalogPriceDrafts((current) => Object.fromEntries(items.map((item) => [item.id, current[item.id] ?? (item.price == null ? "" : String(item.price))])));
+    }, (catalogError) => console.warn("Could not load document catalog:", catalogError));
+    return () => { active = false; unsubscribe(); };
+  }, []);
+  const staffNotifications = useNotifications([roleAudience("registrar"), accountAudience(registrarId)], registrarId);
+  useEffect(() => {
+    if (staffNotifications.loading) return;
+    const actionableStaffAlerts = staffNotifications.items.filter((item) => item.title === "Claiming slots running low" || item.title === "Document still unclaimed" || (isRegistrarHead && item.title === "Declined request needs review"));
+    if (!knownStaffAlertIdsRef.current) {
+      knownStaffAlertIdsRef.current = new Set(actionableStaffAlerts.map((item) => item.id));
+      return;
+    }
+    const freshAlert = actionableStaffAlerts.find((item) => !knownStaffAlertIdsRef.current?.has(item.id));
+    actionableStaffAlerts.forEach((item) => knownStaffAlertIdsRef.current?.add(item.id));
+    if (freshAlert && !freshAlert.readBy.includes(registrarId)) setNotice(`${freshAlert.title}: ${freshAlert.message}`);
+  }, [registrarId, isRegistrarHead, staffNotifications.items, staffNotifications.loading]);
   // The Head of the Registrar prints the queue QR poster. Set in Admin →
   // User Accounts; a position such as "Head Registrar" also counts.
-  const isRegistrarHead =
-    account.isRegistrarHead === true ||
-    /\b(head|chief)\b/i.test(account.position || "");
   const registrarAssignmentLabel =
     isAllCollegesDepartment(account.department)
       ? "All Colleges"
@@ -364,14 +612,25 @@ export default function RegistrarDashboard({
       collection(db, "accounts"),
       (snapshot) => {
         const colleges: Record<string, string> = {};
+        const accounts: Record<string, Record<string, unknown>> = {};
+        const registrarHeads = new Set<string>();
         snapshot.docs.forEach((item) => {
           const data = item.data();
+          if (String(data.role || "").toLowerCase() === "registrar" && (data.isRegistrarHead === true || /\b(head|chief)\b/i.test(String(data.position || "")))) {
+            const accountId = String(data.firebaseUid || item.id || "").trim();
+            if (accountId) registrarHeads.add(accountId);
+          }
           if (!["student", "alumni"].includes(String(data.role || ""))) return;
           const studentId = normalizeStudentId(data.student_id);
           const college = normalizeCollege(data.college);
-          if (studentId && college) colleges[studentId] = college;
+          if (studentId) {
+            accounts[studentId] = data;
+            if (college) colleges[studentId] = college;
+          }
         });
         setStudentCollegesById(colleges);
+        setStudentAccountsById(accounts);
+        setRegistrarHeadAccountIds(Array.from(registrarHeads));
         setCollegeAssignmentsLoaded(true);
       },
       (snapshotError) => {
@@ -380,9 +639,12 @@ export default function RegistrarDashboard({
     );
     return unsubscribe;
   }, []);
+  useEffect(() => onSnapshot(collection(db, "group_request_members"), (snapshot) => {
+    setGroupMembers(snapshot.docs.map((item) => ({ id: item.id, ...item.data() } as GroupMemberRecord)));
+  }, (snapshotError) => setError(`Could not load group request members: ${snapshotError.message}`)), []);
   const requests = useMemo(() => {
     const assignedColleges = collegesFromDepartment(account.department);
-    if (isAllCollegesDepartment(account.department)) {
+    if (account.isRegistrarHead === true || /\b(head|chief)\b/i.test(account.position || "") || isAllCollegesDepartment(account.department)) {
       return sortRequestsFIFO(allRequests);
     }
     if (assignedColleges.length === 0) return [];
@@ -393,7 +655,25 @@ export default function RegistrarDashboard({
         return Boolean(studentCollege && assigned.has(normalizeCollege(studentCollege)));
       }),
     );
-  }, [allRequests, studentCollegesById, account.department]);
+  }, [allRequests, studentCollegesById, account.department, account.isRegistrarHead, account.position]);
+  useEffect(() => {
+    if (!import.meta.env.DEV || loading || !collegeAssignmentsLoaded) return;
+    const cutoff = Date.now() - 14 * 24 * 60 * 60 * 1000;
+    requests.filter((request) => request.status === "READY_FOR_PICKUP").forEach((request) => {
+      const readyDate = unclaimedReadyDateValue(request);
+      if (!readyDate || readyDate.getTime() > cutoff) return;
+      const readyDateLabel = claimDateText(readyDate.toISOString());
+      const pickupDate = request.requested_date ? ` Scheduled pickup: ${claimDateText(request.requested_date)}${request.requested_time ? ` (${request.requested_time})` : ""}.` : "";
+      void notifyOnce(`unclaimed-document-request-${request.id}-${readyDate.getTime()}`, {
+        audience: roleAudience("registrar"),
+        type: "REMINDER",
+        title: "Document still unclaimed",
+        message: `${request.request_id || request.id} has been ready for pickup since ${readyDateLabel} and remains unclaimed for at least 14 days.${pickupDate} Review it to reschedule pickup or cancel the request.`,
+        kind: "DOCUMENT",
+        relatedId: request.id,
+      });
+    });
+  }, [requests, loading, collegeAssignmentsLoaded]);
   useEffect(() => {
     if (loading || !collegeAssignmentsLoaded) return;
     const currentIds = new Set(requests.map((request) => request.id));
@@ -411,9 +691,6 @@ export default function RegistrarDashboard({
     currentIds.forEach((id) => previousIds.add(id));
     if (arrivingCount > 0) showNewRequestToast(arrivingCount, "arrival");
   }, [requests, loading, collegeAssignmentsLoaded, showNewRequestToast]);
-  useEffect(() => () => {
-    if (requestToastTimerRef.current) clearTimeout(requestToastTimerRef.current);
-  }, []);
   useEffect(() => {
     if (!selected) return;
     const latestRequest = requests.find((request) => request.id === selected.id);
@@ -486,6 +763,33 @@ export default function RegistrarDashboard({
     );
     return unsubscribe;
   }, []);
+  useEffect(() => {
+    let active = true;
+    void ensureDefaultClaimingSchedules().then(() => {
+      if (active) setDefaultSchedulesReady(true);
+    }).catch((scheduleError) => {
+      if (active) setError(`Could not prepare the default weekday schedules: ${scheduleError instanceof Error ? scheduleError.message : "Unknown error"}`);
+    });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (!defaultSchedulesReady) return;
+    const todayKey = today();
+    const { end } = claimingScheduleWindow();
+    schedules.forEach((schedule) => {
+      const claimDate = String(schedule.claimDate || "");
+      const capacity = Number(schedule.slotCapacity || 0);
+      const available = Number(schedule.availableSlot ?? schedule.availableSlots ?? capacity);
+      if (!schedule.id || claimDate < todayKey || claimDate > end || available > 10) return;
+      void notifyOnce(`registrar-low-slots-${schedule.id}-${capacity}`, {
+        audience: roleAudience("registrar"),
+        type: "REMINDER",
+        title: "Claiming slots running low",
+        message: `${claimDateText(claimDate)} ${schedule.period || schedule.timeSlot || "claiming"} has ${available} of ${capacity} slots available. Add slots in Claiming Schedule if needed.`,
+        relatedId: schedule.id,
+      });
+    });
+  }, [defaultSchedulesReady, schedules]);
   const clearFeedback = () => {
     setError("");
     setNotice("");
@@ -494,12 +798,21 @@ export default function RegistrarDashboard({
   const changePage = (page: string) => {
     setActivePage(page);
     setNotificationsOpen(false);
+    if (page === "requests" || page === "notifications") setNewRequestToast(null);
     setSelected(null);
     setClaimResult(null);
     if (window.matchMedia("(max-width: 900px)").matches) {
       setMenuOpen(false);
     }
     clearFeedback();
+  };
+  const startRegistrarGuide = (topic: RegistrarGuideTopic) => {
+    setActivePage(topic.page);
+    setSelected(null);
+    setNotificationsOpen(false);
+    setNewRequestToast(null);
+    setRegistrarGuideSteps(topic.steps);
+    if (window.matchMedia("(max-width: 900px)").matches) setMenuOpen(false);
   };
 
   const openSearch = (value: string) => {
@@ -559,10 +872,33 @@ export default function RegistrarDashboard({
     search,
     statusFilter,
   ]);
-  const statusFilteredRequests = useMemo(
-    () => requests.filter((request) => statusFilter === "ALL" || request.status === statusFilter),
-    [requests, statusFilter],
+  const displayedRequestRows = useMemo(() => {
+    const rows = filteredRequests.filter((request) => {
+      switch (requestCategory) {
+        case "new": return request.status === "PENDING";
+        case "payment": return request.status === "APPROVED" && request.payment_status !== "PAID";
+        case "paid": return request.status === "APPROVED" && request.payment_status === "PAID";
+        case "processing": return request.status === "PROCESSING";
+        case "rescheduled": return isActiveRescheduledRequest(request);
+        case "ready": return request.status === "READY_FOR_PICKUP" && !request.rescheduled_at;
+        case "completed": return request.status === "COMPLETED";
+        case "closed": return request.status === "DECLINED" || request.status === "CANCELLED";
+        default: return true;
+      }
+    });
+    return rows.sort((a, b) => {
+      const stageDifference = requestWorkflowOrder(a) - requestWorkflowOrder(b);
+      if (stageDifference) return stageDifference;
+      const aTime = getDateValue(a.submitted_at || a.created_at)?.getTime() || 0;
+      const bTime = getDateValue(b.submitted_at || b.created_at)?.getTime() || 0;
+      return aTime - bTime;
+    });
+  }, [filteredRequests, requestCategory]);
+  const selectedRequests = useMemo(
+    () => requests.filter((request) => selectedRequestIds.includes(request.id)),
+    [requests, selectedRequestIds],
   );
+  const canBulkReview = selectedRequests.length > 0 && selectedRequests.every((request) => request.status === "PENDING");
   useEffect(() => {
     if (activePage !== "requests" || !search.trim()) return;
     if (filteredRequests.length === 1) {
@@ -571,25 +907,6 @@ export default function RegistrarDashboard({
       setSelected(null);
     }
   }, [activePage, search, filteredRequests]);
-  const newRequestsQueue = useMemo(
-    () => requests.filter((request) => request.status === "PENDING" && (statusFilter === "ALL" || statusFilter === "PENDING")),
-    [requests, statusFilter],
-  );
-  const paidProcessingQueue = useMemo(() => {
-    const paidRequests = requests.filter(
-      (request) =>
-        request.status === "APPROVED" &&
-        request.payment_status === "PAID" &&
-        (statusFilter === "ALL" || statusFilter === "APPROVED"),
-    );
-    return sortPaidProcessingQueue(paidRequests);
-  }, [requests, statusFilter]);
-  const inProcessingQueue = useMemo(
-    () => sortPaidProcessingQueue(
-      requests.filter((request) => request.status === "PROCESSING" && (statusFilter === "ALL" || statusFilter === "PROCESSING")),
-    ),
-    [requests, statusFilter],
-  );
   const unclaimedRequests = useMemo(
     () => sortRequestsFIFO(
       requests.filter(
@@ -606,27 +923,6 @@ export default function RegistrarDashboard({
       String(request.claim_code || "").trim().toUpperCase().startsWith(prefix),
     ).slice(0, 8);
   }, [claimCode, unclaimedRequests]);
-  const awaitingPaymentQueue = useMemo(
-    () =>
-      requests
-        .filter(
-          (request) =>
-            request.status === "APPROVED" &&
-            request.payment_status !== "PAID" &&
-            (statusFilter === "ALL" || statusFilter === "APPROVED"),
-        )
-        .sort((a, b) => {
-          const getTime = (value: any) => {
-            if (!value) return 0;
-            if (typeof value.toMillis === "function") return value.toMillis();
-            if (typeof value.toDate === "function") return value.toDate().getTime();
-            const parsed = new Date(value).getTime();
-            return Number.isNaN(parsed) ? 0 : parsed;
-          };
-          return getTime(a.approved_at || a.created_at) - getTime(b.approved_at || b.created_at);
-        }),
-    [requests, statusFilter],
-  );
   const count = (status: Status) =>
     requests.filter(
       (request) => request.status === status,
@@ -645,12 +941,141 @@ export default function RegistrarDashboard({
     },
   ).length;
   const notifications = requests
-    .filter((request) =>
-      ["PENDING", "READY_FOR_PICKUP"].includes(
-        request.status || "",
-      ),
-    )
-    .slice(0, 8);
+    .filter((request) => ["PENDING", "READY_FOR_PICKUP"].includes(request.status || ""))
+    .sort((a, b) => (getDateValue(b.submitted_at || b.created_at)?.getTime() || 0) - (getDateValue(a.submitted_at || a.created_at)?.getTime() || 0));
+  const unreadRequestNotifications = notifications.filter((request) => !readNotificationIds.includes(request.id));
+  const lowSlotNotifications = staffNotifications.items.filter((item) => item.title === "Claiming slots running low");
+  const unclaimedRequestNotifications = staffNotifications.items.filter((item) => item.title === "Document still unclaimed");
+  const headReviewNotifications = isRegistrarHead ? staffNotifications.items.filter((item) => item.title === "Declined request needs review") : [];
+  const unreadStaffNotifications = [
+    ...lowSlotNotifications,
+    ...unclaimedRequestNotifications,
+    ...headReviewNotifications,
+  ].filter((item) => !item.readBy.includes(registrarId)).length;
+  const notificationTime = (request: RequestRecord) => {
+    const date = getDateValue(request.submitted_at || request.created_at);
+    if (!date) return "Time unavailable";
+    const now = new Date();
+    const sameDay = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
+    return `${date.toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })} ${sameDay ? "Today" : date.toLocaleDateString("en-PH", { month: "short", day: "numeric", year: date.getFullYear() === now.getFullYear() ? undefined : "numeric" })}`;
+  };
+  const notificationCopy = (request: RequestRecord) => request.status === "PENDING"
+    ? request.request_method === "WITH_OTHERS" ? "A Group Document Request awaiting review" : "A solo document request was awaiting review"
+    : `Request ${request.request_id} is ready for claiming`;
+
+  const openNotification = (request: RequestRecord) => {
+    setSelectedNotificationId(request.id);
+    setReadNotificationIds((current) => {
+      const next = current.includes(request.id) ? current : [...current, request.id];
+      try { localStorage.setItem("registrar-read-request-notifications", JSON.stringify(next)); } catch { /* Keep the notification usable when storage is unavailable. */ }
+      return next;
+    });
+    setNotificationsOpen(false);
+    setNewRequestToast(null);
+    setActivePage("notifications");
+    if (window.matchMedia("(max-width: 900px)").matches) setMenuOpen(false);
+  };
+
+  const openScheduleAlert = async (notificationId: string, scheduleId: string | null) => {
+    try {
+      await markNotificationRead(notificationId, registrarId);
+    } catch (notificationError) {
+      setError(`Could not mark the alert as read: ${notificationError instanceof Error ? notificationError.message : "Unknown error"}`);
+    }
+    const schedule = schedules.find((item) => item.id === scheduleId);
+    if (schedule?.claimDate) {
+      setScheduleDate(schedule.claimDate);
+      setScheduleTime(schedule.period || schedule.timeSlot || "");
+    }
+    setActivePage("schedule");
+    setNotificationsOpen(false);
+    if (window.matchMedia("(max-width: 900px)").matches) setMenuOpen(false);
+  };
+
+  const openUnclaimedRequestNotification = async (notificationId: string, requestId: string | null) => {
+    try {
+      await markNotificationRead(notificationId, registrarId);
+    } catch (notificationError) {
+      setError(`Could not mark the alert as read: ${notificationError instanceof Error ? notificationError.message : "Unknown error"}`);
+    }
+    const request = requests.find((item) => item.id === requestId || item.request_id === requestId) || null;
+    setSearch("");
+    setStatusFilter("ALL");
+    setRequestCategory(request && isActiveRescheduledRequest(request) ? "rescheduled" : "ready");
+    setSelected(request);
+    setSelectedRequestIds([]);
+    setActivePage("requests");
+    setNotificationsOpen(false);
+    setNewRequestToast(null);
+    if (window.matchMedia("(max-width: 900px)").matches) setMenuOpen(false);
+  };
+
+  const openDeclineReviewNotification = async (notificationId: string, requestId: string | null) => {
+    try {
+      await markNotificationRead(notificationId, registrarId);
+    } catch (notificationError) {
+      setError(`Could not mark the alert as read: ${notificationError instanceof Error ? notificationError.message : "Unknown error"}`);
+    }
+    const request = requests.find((item) => item.id === requestId || item.request_id === requestId) || null;
+    setSearch("");
+    setStatusFilter("ALL");
+    setRequestCategory("closed");
+    setSelected(request);
+    setSelectedRequestIds([]);
+    setActivePage("requests");
+    setNotificationsOpen(false);
+    setNewRequestToast(null);
+    if (window.matchMedia("(max-width: 900px)").matches) setMenuOpen(false);
+  };
+
+  const renderNotifications = () => {
+    const selectedNotification = notifications.find((request) => request.id === selectedNotificationId) || null;
+    return (
+      <section className="registrar-page">
+        {heading("Notifications", "Review incoming requests, claiming capacity, and overdue pickup alerts.")}
+        <div className="registrar-notification-page">
+          <div className="registrar-notification-page-list" data-tour="registrar-notification-list">
+            {headReviewNotifications.map((item) => <button type="button" key={item.id} className={`registrar-notification-page-row${item.readBy.includes(registrarId) ? "" : " is-unread"}`} onClick={() => void openDeclineReviewNotification(item.id, item.relatedId)}><strong>{item.title}</strong><small>{dateText(item.createdAt)}</small><span>{item.message}</span></button>)}
+            {unclaimedRequestNotifications.map((item) => <button type="button" key={item.id} className={`registrar-notification-page-row${item.readBy.includes(registrarId) ? "" : " is-unread"}`} onClick={() => void openUnclaimedRequestNotification(item.id, item.relatedId)}><strong>{item.title}</strong><small>{dateText(item.createdAt)}</small><span>{item.message}</span></button>)}
+            {lowSlotNotifications.map((item) => <button type="button" key={item.id} className={`registrar-notification-page-row${item.readBy.includes(registrarId) ? "" : " is-unread"}`} onClick={() => void openScheduleAlert(item.id, item.relatedId)}><strong>{item.title}</strong><small>{dateText(item.createdAt)}</small><span>{item.message}</span></button>)}
+            {notifications.length === 0 && lowSlotNotifications.length === 0 && unclaimedRequestNotifications.length === 0 && headReviewNotifications.length === 0 ? <div className="rd-empty">No notifications right now.</div> : notifications.map((request) => (
+              <button type="button" key={request.id} className={`registrar-notification-page-row${request.id === selectedNotificationId ? " is-selected" : ""}${readNotificationIds.includes(request.id) ? "" : " is-unread"}`} onClick={() => openNotification(request)}>
+                <strong>{notificationCopy(request)}</strong>
+                <small>{notificationTime(request)}</small>
+                <span>{request.request_id} · Student {request.student_id}</span>
+              </button>
+            ))}
+          </div>
+          <div className="registrar-notification-page-detail" data-tour="registrar-notification-detail">
+            {selectedNotification ? <>
+              <span className="rd-detail-label">REQUEST NOTIFICATION</span>
+              <h2>{selectedNotification.request_id}</h2>
+              <div className="rd-detail-grid">
+                <div><span>Request type</span><strong>{selectedNotification.request_method === "WITH_OTHERS" ? "Group document request" : "Solo document request"}</strong></div>
+                <div><span>Student</span><strong>{String(studentAccountsById[normalizeStudentId(selectedNotification.student_id)]?.name || studentAccountsById[normalizeStudentId(selectedNotification.student_id)]?.full_name || "Student")}</strong></div>
+                <div><span>Student ID</span><strong>{selectedNotification.student_id}</strong></div>
+                <div><span>College / Course</span><strong>{[studentAccountsById[normalizeStudentId(selectedNotification.student_id)]?.college, studentAccountsById[normalizeStudentId(selectedNotification.student_id)]?.course, studentAccountsById[normalizeStudentId(selectedNotification.student_id)]?.program].filter(Boolean).map(String).join(" · ") || "Not provided"}</strong></div>
+                <div><span>Submitted</span><strong>{dateText(selectedNotification.submitted_at || selectedNotification.created_at)}</strong></div>
+                <div><span>Status</span><strong>{statusLabel(selectedNotification.status)}</strong></div>
+                <div><span>Total amount</span><strong>{money(selectedNotification.total_amount)}</strong></div>
+              </div>
+              <h3>Requested documents</h3>
+              <div className="registrar-notification-document-lines">{getRequestDocuments(selectedNotification).map((detail) => <div key={detail.id}><strong>{documentName(detail)}</strong><span>Qty {detail.quantity ?? 1}</span><span>{detail.unit_price != null ? money(detail.subtotal ?? Number(detail.unit_price) * Number(detail.quantity || 1)) : detail.subtotal != null ? money(detail.subtotal) : "Price not set yet"}</span></div>)}</div>
+              {selectedNotification.request_method === "WITH_OTHERS" && <div className="registrar-notification-members">
+                <h3>Accompanying students</h3>
+                {groupMembers.filter((member) => member.request_id === selectedNotification.request_id).map((member) => {
+                  const profile = studentAccountsById[normalizeStudentId(member.student_id)] || {};
+                  return <div key={member.id}><strong>{String(profile.name || profile.full_name || "Student")}</strong><span>{member.student_id} · {member.invitation_status || "PENDING"}</span><small>{[profile.course, profile.program, profile.year_level, profile.college].filter(Boolean).map(String).join(" · ") || "Student information not provided"}</small></div>;
+                })}
+              </div>}
+              {selectedNotification.purpose && <><h3>Purpose</h3><p>{selectedNotification.purpose}</p></>}
+              <button type="button" className="primary-button" onClick={() => { setActivePage("requests"); setSelected(selectedNotification); setStatusFilter("ALL"); setSearch(""); setNotificationsOpen(false); setNewRequestToast(null); if (window.matchMedia("(max-width: 900px)").matches) setMenuOpen(false); }}>{"→ Go to Document Requests"}</button>
+            </> : <div className="rd-empty">Choose a notification to view its complete information.</div>}
+          </div>
+        </div>
+      </section>
+    );
+  };
   const startProcessing = async (request: RequestRecord) => {
     setBusyId(request.id);
     clearFeedback();
@@ -692,6 +1117,13 @@ export default function RegistrarDashboard({
         request.request_id,
         { id: registrarId, name: registrarName },
       );
+      void announceStatusChange({
+        kind: "DOCUMENT",
+        id: request.request_id,
+        studentId: request.student_id,
+        label: getDocumentNames(request),
+        status: "READY_FOR_PICKUP",
+      }).catch((notificationError) => console.warn("Could not notify the student that the request is ready:", notificationError));
       setStatusFilter("ALL");
       setSelected({ ...request, status: "READY_FOR_PICKUP", claim_code: claimCode });
       setNotice(`${request.request_id} is ready for claiming. Claim code: ${claimCode}`);
@@ -709,6 +1141,12 @@ export default function RegistrarDashboard({
 
   const confirmApprove = async () => {
     if (!approveTarget) return;
+    const approvalDetails = getRequestDocuments(approveTarget);
+    const missingPrice = approvalDetails.find((detail) => needsRegistrarPrice(detail) && (!approvalPrices[detail.id] || !Number.isFinite(Number(approvalPrices[detail.id])) || Number(approvalPrices[detail.id]) <= 0));
+    if (missingPrice) {
+      setError(`Set a price greater than ₱0 for ${documentName(missingPrice)} before approving this request.`);
+      return;
+    }
     setBusyId(approveTarget.id);
     clearFeedback();
     try {
@@ -716,12 +1154,35 @@ export default function RegistrarDashboard({
         approveTarget.id,
         approveTarget.request_id,
         { id: registrarId, name: registrarName },
+        approvalDetails.filter(needsRegistrarPrice).map((detail) => {
+          const quantity = Math.max(1, Number(detail.quantity || 1));
+          const enteredPrice = approvalPrices[detail.id];
+          const unitPrice = enteredPrice !== undefined && enteredPrice !== ""
+            ? Number(enteredPrice)
+            : Number(detail.unit_price ?? (detail.subtotal != null ? Number(detail.subtotal) / quantity : 0));
+          return { id: detail.id, unit_price: unitPrice, quantity };
+        }),
       );
-      setNotice(
-        `${approveTarget.request_id} approved. Payment stub: ${paymentStubCode}`,
-      );
-      setApproveTarget(null);
-      setSelected(null);
+      if (bulkReviewAction === "approve") {
+        const remaining = bulkReviewQueue.slice(1);
+        const completed = bulkReviewTotal - remaining.length;
+        if (remaining.length > 0) {
+          setBulkReviewQueue(remaining);
+          setApproveTarget(remaining[0]);
+          setSelected(remaining[0]);
+          setApprovalPrices(initialApprovalPrices(remaining[0]));
+          setNotice(`Approved ${completed} of ${bulkReviewTotal}. Review the next selected request.`);
+        } else {
+          setNotice(`${bulkReviewTotal} selected requests approved.`);
+          cancelBulkReview();
+          setSelectedRequestIds([]);
+          setSelected(null);
+        }
+      } else {
+        setNotice(`${approveTarget.request_id} approved. Payment stub: ${paymentStubCode}`);
+        setApproveTarget(null);
+        setSelected(null);
+      }
     } catch (approveError) {
       setError(
         `Could not approve request: ${
@@ -759,12 +1220,57 @@ export default function RegistrarDashboard({
           updated_at: serverTimestamp(),
         },
       );
-      setNotice(
-        `${declineTarget.request_id} was declined.`,
-      );
-      setDeclineTarget(null);
-      setDeclineReason("");
-      setSelected(null);
+      if (!isRegistrarHead) {
+        let reviewRecipients = registrarHeadAccountIds.filter((headId) => headId !== registrarId);
+        if (reviewRecipients.length === 0) {
+          try {
+            const accountSnapshot = await getDocs(collection(db, "accounts"));
+            reviewRecipients = accountSnapshot.docs.flatMap((item) => {
+              const data = item.data();
+              if (String(data.role || "").toLowerCase() !== "registrar" || !(data.isRegistrarHead === true || /\b(head|chief)\b/i.test(String(data.position || "")))) return [];
+              const headId = String(data.firebaseUid || item.id || "").trim();
+              return headId && headId !== registrarId ? [headId] : [];
+            });
+          } catch (headLookupError) {
+            console.warn("Could not find the Head Registrar for decline review:", headLookupError);
+          }
+        }
+        if (reviewRecipients.length > 0) {
+          try {
+            await notify(reviewRecipients.map((headId) => ({
+              audience: accountAudience(headId),
+              type: "INFO" as const,
+              title: "Declined request needs review",
+              message: `${declineTarget.request_id} was declined by ${registrarName}. Reason: ${declineReason.trim()}`,
+              kind: "DOCUMENT",
+              relatedId: declineTarget.id,
+            })));
+          } catch (notificationError) {
+            console.warn("Could not notify the Head Registrar about the decline:", notificationError);
+          }
+        }
+      }
+      if (bulkReviewAction === "decline") {
+        const remaining = bulkReviewQueue.slice(1);
+        const completed = bulkReviewTotal - remaining.length;
+        if (remaining.length > 0) {
+          setBulkReviewQueue(remaining);
+          setDeclineTarget(remaining[0]);
+          setSelected(remaining[0]);
+          setDeclineReason("");
+          setNotice(`Declined ${completed} of ${bulkReviewTotal}. Enter a reason for the next selected request.`);
+        } else {
+          setNotice(`${bulkReviewTotal} selected requests declined.`);
+          cancelBulkReview();
+          setSelectedRequestIds([]);
+          setSelected(null);
+        }
+      } else {
+        setNotice(`${declineTarget.request_id} was declined.`);
+        setDeclineTarget(null);
+        setDeclineReason("");
+        setSelected(null);
+      }
     } catch (declineError) {
       setError(
         `Could not decline request: ${
@@ -826,6 +1332,10 @@ export default function RegistrarDashboard({
       setError("Choose an available claiming schedule.");
       return;
     }
+    if (rescheduleTarget.claiming_schedule_id === rescheduleScheduleId) {
+      setError("Choose a different claiming schedule to reschedule this request.");
+      return;
+    }
     setBusyId(rescheduleTarget.id);
     clearFeedback();
     try {
@@ -838,16 +1348,20 @@ export default function RegistrarDashboard({
         rescheduleScheduleId,
         { id: registrarId, name: registrarName },
       );
-      await notify({
-        audience: studentAudience(rescheduleTarget.student_id),
-        type: "RESCHEDULED",
-        title: isReschedule ? "Document request rescheduled" : "Claiming schedule assigned",
-        message: `Your document request ${rescheduleTarget.request_id} has a claiming schedule: ${assignedSchedule.claimDate} (${assignedSchedule.period || assignedSchedule.timeSlot}).`,
-        kind: "DOCUMENT",
-        relatedId: rescheduleTarget.request_id,
-      });
+      try {
+        await notify({
+          audience: studentAudience(rescheduleTarget.student_id),
+          type: "RESCHEDULED",
+          title: isReschedule ? "Document request rescheduled" : "Claiming schedule assigned",
+          message: `Your document request ${rescheduleTarget.request_id} has a claiming schedule: ${claimDateText(assignedSchedule.claimDate)} (${assignedSchedule.period || assignedSchedule.timeSlot}).`,
+          kind: "DOCUMENT",
+          relatedId: rescheduleTarget.request_id,
+        });
+      } catch (notificationError) {
+        console.warn("Could not notify the student about the schedule change:", notificationError);
+      }
       setNotice(
-        `${rescheduleTarget.request_id} was assigned to ${assignedSchedule.claimDate} (${assignedSchedule.period || assignedSchedule.timeSlot}).`,
+        `${rescheduleTarget.request_id} was assigned to ${claimDateText(assignedSchedule.claimDate)} (${assignedSchedule.period || assignedSchedule.timeSlot}).`,
       );
       setSelected((current) => current?.id === rescheduleTarget.id
         ? {
@@ -979,159 +1493,29 @@ export default function RegistrarDashboard({
     }
   };
 
-  const startEditingSchedule = (
-    schedule: ScheduleRecord,
-  ) => {
-    setEditingScheduleId(schedule.id);
-    setScheduleDate(
-      schedule.claimDate || "",
-    );
-    setScheduleTime(
-      schedule.period || (String(schedule.timeSlot || "").toUpperCase().includes("PM") ? "PM" : "AM"),
-    );
-    setScheduleCapacity(
-      String(
-        schedule.slotCapacity ||
-          schedule.availableSlots ||
-          10,
-      ),
-    );
-    clearFeedback();
-  };
-
-  const clearScheduleForm = () => {
-    setEditingScheduleId("");
-    setScheduleDate("");
-    setScheduleTime("");
-    setScheduleCapacity("10");
-  };
-
   const saveSchedule = async () => {
-    const capacity = Number(
-      scheduleCapacity,
-    );
-    if (
-      !scheduleDate ||
-      !(scheduleTime === "AM" || scheduleTime === "PM")
-    ) {
-      setError(
-        "Choose a claiming period (AM or PM).",
-      );
-      return;
-    }
-    if (
-      !Number.isInteger(capacity) ||
-      capacity < 1
-    ) {
-      setError(
-        "Capacity must be a whole number greater than zero.",
-      );
-      return;
-    }
+    const capacity = Number(scheduleCapacity);
+    const additions = Number(additionalSlotCount);
+    if (!scheduleDate) { setError("Choose a weekday on or after today."); return; }
     clearFeedback();
     try {
-      if (editingScheduleId) {
-        const current = schedules.find(
-          (schedule) =>
-            schedule.id ===
-            editingScheduleId,
-        );
-        const oldCapacity =
-          current?.slotCapacity ||
-          capacity;
-        const oldAvailable =
-          current?.availableSlot ??
-          current?.availableSlots ??
-          oldCapacity;
-        const usedSlots = Math.max(
-          0,
-          oldCapacity - oldAvailable,
-        );
-        const available = Math.max(
-          0,
-          capacity - usedSlots,
-        );
-        await updateDoc(
-          doc(
-            db,
-            "claimingSchedules",
-            editingScheduleId,
-          ),
-          {
-            claimDate: scheduleDate,
-            timeSlot: scheduleTime,
-            period: scheduleTime,
-            slotCapacity: capacity,
-            availableSlot: available,
-            availableSlots: available,
-            updatedAt: serverTimestamp(),
-          },
-        );
-        await logRegistrarActivity(
-          { id: registrarId, name: registrarName },
-          "CLAIMING_SCHEDULE_UPDATED",
-          `Updated ${scheduleTime} claiming schedule for ${scheduleDate}.`,
-          undefined,
-          { schedule_id: editingScheduleId, claim_date: scheduleDate, period: scheduleTime, capacity, available_slots: available },
-        );
-        setNotice(
-          "Claiming schedule updated successfully.",
-        );
+      if (isRegistrarHead) {
+        if (!Number.isInteger(capacity) || capacity < 2) throw new Error("Set a daily capacity of at least 2 so both AM and PM have slots.");
+        await setDailyClaimingCapacity(scheduleDate, capacity, { id: registrarId, name: registrarName });
+        setNotice(`Set ${capacity} default slots for ${scheduleDate}, split between AM and PM.`);
       } else {
-        await createClaimingSchedule(
-          scheduleDate,
-          scheduleTime as "AM" | "PM",
-          capacity,
-          { id: registrarId, name: registrarName },
-        );
-        setNotice(
-          "Claiming schedule created successfully.",
-        );
+        if (!(scheduleTime === "AM" || scheduleTime === "PM")) throw new Error("Choose AM or PM before adding slots.");
+        if (!Number.isInteger(additions) || additions < 1) throw new Error("Add at least one slot.");
+        const base = schedules.find((schedule) => schedule.id === `${scheduleDate}_${scheduleTime}`);
+        if (!base) throw new Error("The Head Registrar must set the base daily capacity for this date first.");
+        await addClaimingSlots(base.id, additions, { id: registrarId, name: registrarName });
+        setNotice(`Added ${additions} ${scheduleTime} slots for ${scheduleDate}.`);
       }
-      clearScheduleForm();
+      if (isRegistrarHead) setScheduleCapacity(String(capacity));
+      else { setScheduleTime(""); setAdditionalSlotCount("10"); }
     } catch (scheduleError) {
       setError(
         `Could not save claiming schedule: ${
-          scheduleError instanceof Error
-            ? scheduleError.message
-            : "Unknown error"
-        }`,
-      );
-    }
-  };
-
-  const removeSchedule = async (
-    schedule: ScheduleRecord,
-  ) => {
-    if (
-      !window.confirm(
-        `Delete the claiming schedule for ${
-          schedule.claimDate || "this date"
-        }?`,
-      )
-    ) {
-      return;
-    }
-    clearFeedback();
-    try {
-      await deleteDoc(
-        doc(
-          db,
-          "claimingSchedules",
-          schedule.id,
-        ),
-      );
-      setNotice(
-        "Claiming schedule deleted.",
-      );
-      if (
-        editingScheduleId === schedule.id
-      ) {
-        clearScheduleForm();
-      }
-    } catch (scheduleError) {
-      setError(
-        `Could not delete schedule: ${
           scheduleError instanceof Error
             ? scheduleError.message
             : "Unknown error"
@@ -1145,6 +1529,7 @@ export default function RegistrarDashboard({
   ) => {
     setSearch("");
     setStatusFilter(status || "ALL");
+    setRequestCategory("all");
     setActivePage("requests");
     setSelected(null);
     clearFeedback();
@@ -1249,6 +1634,36 @@ export default function RegistrarDashboard({
     }
   };
 
+  const initialApprovalPrices = (request: RequestRecord) => Object.fromEntries(getRequestDocuments(request).map((detail) => [
+    detail.id,
+    detail.unit_price != null ? String(detail.unit_price) : detail.subtotal != null ? String(Number(detail.subtotal) / Math.max(1, Number(detail.quantity || 1))) : "",
+  ]));
+  const cancelBulkReview = () => {
+    const wasBulkReview = bulkReviewAction !== null;
+    setBulkReviewAction(null);
+    setBulkReviewQueue([]);
+    setBulkReviewTotal(0);
+    setApproveTarget(null);
+    setDeclineTarget(null);
+    setDeclineReason("");
+    if (wasBulkReview) setSelectedRequestIds([]);
+  };
+  const startBulkReview = (action: "approve" | "decline") => {
+    if (!canBulkReview) return;
+    const queue = selectedRequests;
+    clearFeedback();
+    setBulkReviewAction(action);
+    setBulkReviewQueue(queue);
+    setBulkReviewTotal(queue.length);
+    setSelected(queue[0]);
+    if (action === "approve") {
+      setApprovalPrices(initialApprovalPrices(queue[0]));
+      setApproveTarget(queue[0]);
+    } else {
+      setDeclineReason("");
+      setDeclineTarget(queue[0]);
+    }
+  };
   const requestActions = (
     request: RequestRecord,
   ) => {
@@ -1263,6 +1678,7 @@ export default function RegistrarDashboard({
               disabled={busyId === request.id}
               onClick={() => {
                 clearFeedback();
+                setApprovalPrices(initialApprovalPrices(request));
                 setApproveTarget(request);
               }}
             >
@@ -1324,7 +1740,7 @@ export default function RegistrarDashboard({
         )}
         {status === "READY_FOR_PICKUP" && (
           <>
-            <span className="rd-muted">Awaiting student pickup. Verify the claim code under Claiming &amp; Release.</span>
+            <span className="rd-muted">Awaiting student pickup. Verify the claim code under Queue &amp; Release.</span>
             <button
               className="rd-action-button secondary"
               disabled={busyId === request.id}
@@ -1358,16 +1774,7 @@ export default function RegistrarDashboard({
   const heading = (
     title: string,
     description?: string,
-  ) => (
-    <div className="page-heading">
-      <div>
-        <h1>{title}</h1>
-        {description && (
-          <p>{description}</p>
-        )}
-      </div>
-    </div>
-  );
+  ) => <div className="page-heading registrar-page-heading-sr"><h1>{title}</h1>{description && <p>{description}</p>}</div>;
   const requestTable = (
     rows: RequestRecord[],
     queueAction?: "start" | "ready",
@@ -1389,11 +1796,7 @@ export default function RegistrarDashboard({
           {rows.map((request) => (
             <tr
               key={request.id}
-              className={
-                selected?.id === request.id
-                  ? "selected-row"
-                  : ""
-              }
+              className={`${selected?.id === request.id ? "selected-row " : ""}${pendingReviewOverdue(request, reviewClock) ? "is-overdue-pending" : ""}`}
               onClick={() =>
                 setSelected(request)
               }
@@ -1417,7 +1820,7 @@ export default function RegistrarDashboard({
               </td>
               <td>
                 {request.claiming_schedule_id
-                  ? `${request.requested_date || "—"}${request.requested_time ? ` · ${request.requested_time}` : ""}`
+                  ? `${claimDateText(request.requested_date)}${request.requested_time ? ` · ${request.requested_time}` : ""}`
                   : dateOnly(request.submitted_at || request.created_at)}
               </td>
               <td>
@@ -1483,14 +1886,15 @@ export default function RegistrarDashboard({
   );
   const renderOverview = () => (
     <section className="registrar-page">
-      <div className="registrar-identity-card">
-        <div className="registrar-identity-copy">
-          <h1>Registrar: {registrarName}</h1>
+      <section className="ugx-hero registrar-overview-hero" data-tour="registrar-overview">
+        <div className="ugx-hero__copy">
+          <span className="ugx-eyebrow">REGISTRAR WORKSPACE</span>
+          <h2>Registrar: {registrarName}</h2>
+          <p>Your workspace is ready. Let’s keep requests moving.</p>
+          <span className="registrar-overview-assignment">{registrarAssignmentLabel}</span>
         </div>
-        <div className="registrar-identity-colleges">
-          {registrarAssignmentLabel}
-        </div>
-      </div>
+        <div className="registrar-overview-hero-art" aria-label="CampuServe Owl assistant"><OwlHelper pose="headset" /></div>
+      </section>
       <div className="stats-grid">
         <button
           className="stat-card stat-card-button"
@@ -1576,10 +1980,9 @@ export default function RegistrarDashboard({
         <div className="services-grid">
           <button
             className="service-card"
-            onClick={() =>
-              changePage("requests")
-            }
+            onClick={() => openFilteredRequests()}
           >
+            <RegistrarServiceArt type="documents" />
             <div>
               <strong>
                 Document Requests
@@ -1596,12 +1999,13 @@ export default function RegistrarDashboard({
           <button
             className="service-card"
             onClick={() =>
-              changePage("claiming")
+              changePage("queue-release")
             }
           >
+            <RegistrarServiceArt type="queue" />
             <div>
               <strong>
-                Claiming & Release
+                Queue & Release
               </strong>
               <span>
                 Verify claim codes and
@@ -1618,6 +2022,7 @@ export default function RegistrarDashboard({
               changePage("schedule")
             }
           >
+            <RegistrarServiceArt type="schedule" />
             <div>
               <strong>
                 Claiming Schedule
@@ -1637,6 +2042,7 @@ export default function RegistrarDashboard({
               changePage("reports")
             }
           >
+            <RegistrarServiceArt type="reports" />
             <div>
               <strong>
                 Reports & Daily Summary
@@ -1656,21 +2062,11 @@ export default function RegistrarDashboard({
   );
   const renderRequests = () => (
     <section className="registrar-page">
-      <div className="page-back-row">
-        <button
-          className="back-button"
-          onClick={() =>
-            changePage("overview")
-          }
-        >
-          ← Back to Overview
-        </button>
-      </div>
       {heading(
         "Document Requests",
         "Review and process student document requests.",
       )}
-      <div className="rd-toolbar rd-request-toolbar">
+      <div className="rd-toolbar rd-request-toolbar" data-tour="registrar-request-list">
         <div className="rd-search-control request-search-control">
           <input
             value={search}
@@ -1682,13 +2078,7 @@ export default function RegistrarDashboard({
         </div>
         <select
           value={statusFilter}
-          onChange={(event) =>
-            setStatusFilter(
-              event.target.value as
-                | Status
-                | "ALL",
-            )
-          }
+          onChange={(event) => { setStatusFilter(event.target.value as Status | "ALL"); setRequestCategory("all"); }}
         >
           <option value="ALL">
             All statuses
@@ -1704,100 +2094,60 @@ export default function RegistrarDashboard({
         </select>
       </div>
       <div className="rd-request-workspace">
-        <div className="rd-request-worklists">
-      {search.trim() && filteredRequests.length > 1 && (
-        <div className="rd-detail-section request-queue-card rd-search-results-card">
-          <div className="rd-search-results-heading">
-            <h3>Search Results</h3>
-            <span>{filteredRequests.length} matching requests</span>
+          <div className="rd-request-worklists">
+          <div className="rd-request-category-tabs" role="tablist" aria-label="Filter requests by workflow stage">
+            {([
+              ["all", "All", requests.length],
+              ["new", "New requests", requests.filter((item) => item.status === "PENDING").length],
+              ["payment", "Awaiting payment", requests.filter((item) => item.status === "APPROVED" && item.payment_status !== "PAID").length],
+              ["paid", "Paid queue", requests.filter((item) => item.status === "APPROVED" && item.payment_status === "PAID").length],
+              ["processing", "In processing", requests.filter((item) => item.status === "PROCESSING").length],
+              ["rescheduled", "Rescheduled", requests.filter(isActiveRescheduledRequest).length],
+              ["ready", "Ready for pickup", requests.filter((item) => item.status === "READY_FOR_PICKUP" && !item.rescheduled_at).length],
+              ["completed", "Completed", requests.filter((item) => item.status === "COMPLETED").length],
+              ["closed", "Declined / Cancelled", requests.filter((item) => item.status === "DECLINED" || item.status === "CANCELLED").length],
+            ] as [RequestCategory, string, number][]).map(([category, label, total]) => (
+              <button type="button" role="tab" aria-selected={requestCategory === category} className={`rd-request-category-tab${requestCategory === category ? " is-active" : ""}`} key={category} onClick={() => { setRequestCategory(category); setStatusFilter("ALL"); }}>
+                {label}<span>{total}</span>
+              </button>
+            ))}
           </div>
-          {requestTable(filteredRequests)}
-        </div>
-      )}
-      {search.trim() && filteredRequests.length === 0 && (
-        <div className="rd-detail-section request-queue-card rd-search-results-card rd-search-empty">
-          <h3>Search Results</h3>
-          <p>No requests match “{search.trim()}”. Clear the search to show all requests.</p>
-        </div>
-      )}
-      <div className="rd-detail-section request-queue-card new-requests-card">
-        <div className="rd-search-results-heading">
-          <h3>New Requests</h3>
-          <span>{newRequestsQueue.length} awaiting review</span>
-        </div>
-        <p className="rd-muted">New requests from students appear here first. Review and approve or decline each request.</p>
-        {newRequestsQueue.length > 0 ? (
-          <div className="rd-request-list">{requestTable(newRequestsQueue)}</div>
-        ) : (
-          <div className="rd-empty">No new requests are waiting for review.</div>
-        )}
-      </div>
-      <div className="rd-detail-section request-queue-card">
-        <h3>Awaiting Payment</h3>
-        <p className="rd-muted">
-          Approved requests remain visible here until the Cashier confirms payment. Students use the Payment Stub Code when paying.
-        </p>
-        {awaitingPaymentQueue.length > 0 ? (
-          <div className="rd-request-list">
-            {requestTable(awaitingPaymentQueue)}
-          </div>
-        ) : (
-          <div className="rd-empty">
-            No approved requests are currently awaiting payment.
-          </div>
-        )}
-      </div>
-      <div className="rd-detail-section request-queue-card">
-        <h3>Paid Processing Queue</h3>
-        <p className="rd-muted">
-          Requests are automatically arranged by the earliest Cashier payment confirmation time. No manual sorting is needed.
-        </p>
-        {paidProcessingQueue.length > 0 ? (
-          <div className="rd-request-list">
-            {requestTable(paidProcessingQueue, "start")}
-          </div>
-        ) : (
-          <div className="rd-empty">
-            No paid requests are waiting for Registrar processing.
-          </div>
-        )}
-      </div>
-      <div className="rd-detail-section request-queue-card">
-        <h3>In Processing</h3>
-        <p className="rd-muted">
-          These paid requests stay here while Registrar staff prepare the documents. Select a request to mark it ready for claiming when preparation is complete.
-        </p>
-        {inProcessingQueue.length > 0 ? (
-          <div className="rd-request-list">
-            {requestTable(inProcessingQueue, "ready")}
-          </div>
-        ) : (
-          <div className="rd-empty">No requests are currently being processed.</div>
-        )}
-      </div>
-      <div className="rd-detail-section request-queue-card unclaimed-requests-card">
-        <h3>Unclaimed Requests</h3>
-        <p className="rd-muted">
-          Documents marked ready remain here until staff verifies the student's claim code and releases them.
-        </p>
-        {unclaimedRequests.length > 0 ? (
-          <div className="rd-request-list">
-            {requestTable(unclaimedRequests)}
-          </div>
-        ) : (
-          <div className="rd-empty">There are no requests waiting to be claimed.</div>
-        )}
-      </div>
-      <div className="rd-detail-section request-queue-card all-requests-card">
-        <h3>All Document Requests</h3>
-        <div className="rd-request-list">
-          {requestTable(
-            statusFilteredRequests,
+          {selectedRequests.length > 0 && (
+            <div className="rd-bulk-selection-bar">
+              <strong>{selectedRequests.length} selected</strong>
+              <span>{canBulkReview ? "Each request will open for review before it is changed." : "Bulk approve or decline is available for selected new requests only."}</span>
+              <button type="button" disabled={!canBulkReview} onClick={() => startBulkReview("approve")}>Approve all selected</button>
+              <button type="button" className="is-danger" disabled={!canBulkReview} onClick={() => startBulkReview("decline")}>Decline all selected</button>
+              <button type="button" onClick={() => setSelectedRequestIds([])}>Clear selection</button>
+            </div>
           )}
+          <div className="rd-request-table-card">
+            <div className="rd-request-list-caption"><strong>Document requests</strong><span>{displayedRequestRows.length} shown</span></div>
+            <div className="rd-table-wrap">
+              <table className="rd-table rd-unified-request-table">
+                <thead><tr>
+                  <th><input type="checkbox" aria-label="Select all visible requests" checked={displayedRequestRows.length > 0 && displayedRequestRows.every((item) => selectedRequestIds.includes(item.id))} onChange={(event) => setSelectedRequestIds(event.target.checked ? Array.from(new Set([...selectedRequestIds, ...displayedRequestRows.map((item) => item.id)])) : selectedRequestIds.filter((id) => !displayedRequestRows.some((item) => item.id === id)))} /></th>
+                  <th>Request ID</th><th>Student ID</th><th>Documents</th><th>Date / Pickup</th><th>Status</th><th>Pay</th><th>Action</th>
+                </tr></thead>
+                <tbody>{displayedRequestRows.map((request) => (
+                  <tr key={request.id} className={`${selected?.id === request.id ? "selected-row " : ""}${pendingReviewOverdue(request, reviewClock) ? "is-overdue-pending" : ""}`} onClick={() => setSelected(request)}>
+                    <td><input type="checkbox" aria-label={`Select ${request.request_id || request.id}`} checked={selectedRequestIds.includes(request.id)} onClick={(event) => event.stopPropagation()} onChange={(event) => setSelectedRequestIds((ids) => event.target.checked ? [...new Set([...ids, request.id])] : ids.filter((id) => id !== request.id))} /></td>
+                    <td><strong>{request.request_id || request.id}</strong></td>
+                    <td>{request.student_id || "—"}</td>
+                    <td><div className="document-cell">{getDocumentNames(request)}</div></td>
+                    <td>{request.claiming_schedule_id ? `${claimDateText(request.requested_date)}${request.requested_time ? ` · ${request.requested_time}` : ""}` : dateOnly(request.submitted_at || request.created_at)}</td>
+                    <td><span className={`rd-status ${isActiveRescheduledRequest(request) ? "rescheduled" : String(request.status || "PENDING").toLowerCase()}`}>{isActiveRescheduledRequest(request) ? "Rescheduled" : statusLabel(request.status)}</span>{pendingReviewOverdue(request, reviewClock) && <small className="rd-pending-review-warning">Needs review · 2+ days</small>}</td>
+                    <td>{request.payment_status === "PAID" ? <span className="rd-payment-status paid">Paid</span> : ["PENDING", "APPROVED"].includes(request.status || "") ? <span className="rd-payment-status unpaid">Not yet paid</span> : <span className="rd-muted">—</span>}</td>
+                    <td><button type="button" className="rd-small-button" onClick={(event) => { event.stopPropagation(); setSelected(request); }}>View</button></td>
+                  </tr>
+                ))}</tbody>
+              </table>
+              {displayedRequestRows.length === 0 && <div className="rd-empty">{loading ? "Loading requests..." : "No requests match these filters."}</div>}
+            </div>
+            <div className="rd-request-table-footer">Showing {displayedRequestRows.length} of {filteredRequests.length} matching requests</div>
+          </div>
         </div>
-      </div>
-        </div>
-        <div key={selected?.id || "request-details-empty"} className={`rd-detail-panel ${selected ? "has-selected-request" : ""}`} aria-live="polite">
+        <div key={selected?.id || "request-details-empty"} className={`rd-detail-panel ${selected ? "has-selected-request" : ""}`} aria-live="polite" data-tour="registrar-request-details">
           {selected ? (
             <>
               <div className="rd-detail-header">
@@ -1810,9 +2160,9 @@ export default function RegistrarDashboard({
                     >
                       {statusLabel(selected.status)}
                     </span>
-                    {(selected.payment_status === "PAID" || selected.payment_status === "UNPAID" || selected.status === "APPROVED") && (
+                    {(selected.payment_status === "PAID" || selected.payment_status === "UNPAID" || selected.status === "APPROVED" || selected.status === "PENDING") && (
                       <span className={`rd-payment-status ${selected.payment_status === "PAID" ? "paid" : "unpaid"}`}>
-                        {selected.payment_status === "PAID" ? "PAID" : "UNPAID"}
+                        {selected.payment_status === "PAID" ? "PAID" : "NOT YET PAID"}
                       </span>
                     )}
                   </div>
@@ -1826,14 +2176,25 @@ export default function RegistrarDashboard({
                   ×
                 </button>
               </div>
+              {requestProgressStep(selected) >= 0 ? (
+                <div className="rd-request-progress" aria-label="Request progress">
+                  {["Reviewed", "Payment", "In queue", "Processing", "Ready"].map((step, index) => {
+                    const current = requestProgressStep(selected);
+                    const state = index < current ? "is-done" : index === current ? "is-current" : "";
+                    return <div className={`rd-request-progress-step ${state}`} key={step}><span className="rd-request-progress-dot">{index < current ? "✓" : index + 1}</span><span>{step}</span></div>;
+                  })}
+                </div>
+              ) : <div className="rd-request-closed-note">This request is {statusLabel(selected.status).toLowerCase()}.</div>}
               <div className="rd-request-detail-cards">
                 <section className="rd-detail-section rd-detail-card rd-request-info-card">
                   <h3>Request Information</h3>
                   <div className="rd-detail-grid">
+                    <div><span>Student</span><strong>{String(studentAccountsById[normalizeStudentId(selected.student_id)]?.name || studentAccountsById[normalizeStudentId(selected.student_id)]?.full_name || "Student")}</strong></div>
                     <div><span>Student ID</span><strong>{selected.student_id || "—"}</strong></div>
+                    <div><span>College / Course</span><strong>{[studentAccountsById[normalizeStudentId(selected.student_id)]?.college, studentAccountsById[normalizeStudentId(selected.student_id)]?.course, studentAccountsById[normalizeStudentId(selected.student_id)]?.program].filter(Boolean).map(String).join(" · ") || "Not provided"}</strong></div>
                     <div><span>Request Method</span><strong>{selected.request_method === "WITH_OTHERS" ? "Group request" : selected.request_method ? "Individual" : "—"}</strong></div>
                     <div><span>Date Submitted</span><strong>{dateOnly(selected.submitted_at || selected.created_at)}</strong></div>
-                    {selected.claiming_schedule_id && <div><span>Pickup Schedule</span><strong>{selected.requested_date || "—"} · {selected.requested_time || "—"}</strong></div>}
+                    {selected.claiming_schedule_id && <div><span>Pickup Schedule</span><strong>{claimDateText(selected.requested_date)} · {selected.requested_time || "—"}</strong></div>}
                     <div><span>Number of Copies</span><strong>{selected.number_of_copies ?? "—"}</strong></div>
                   </div>
                   {(selected.payment_stub_code || selected.payment_confirmed_at) && (
@@ -1843,6 +2204,26 @@ export default function RegistrarDashboard({
                     </div>
                   )}
                 </section>
+
+                {selected.request_method === "WITH_OTHERS" && (
+                  <section className="rd-detail-section rd-detail-card rd-group-students-card">
+                    <h3>Accompanying Students</h3>
+                    {groupMembers.filter((member) => member.request_id === selected.request_id).length ? (
+                      <div className="rd-group-student-list">
+                        {groupMembers.filter((member) => member.request_id === selected.request_id).map((member) => {
+                          const profile = studentAccountsById[normalizeStudentId(member.student_id)] || {};
+                          const memberDocuments = getRequestDocuments(selected).filter((detail) => normalizeStudentId(detail.student_id) === normalizeStudentId(member.student_id));
+                          return <article key={member.id}>
+                            <div><strong>{String(profile.name || profile.full_name || "Student")}</strong><span>{member.student_id}</span></div>
+                            <div><span>Course / College</span><strong>{[profile.course, profile.program, profile.college].filter(Boolean).map(String).join(" · ") || "Not provided"}</strong></div>
+                            <div><span>Year / Status</span><strong>{[profile.year_level, member.invitation_status || "PENDING"].filter(Boolean).map(String).join(" · ")}</strong></div>
+                            <div><span>Documents for this student</span><strong>{memberDocuments.length > 0 ? memberDocuments.map(documentName).join(", ") : getDocumentNames(selected)}</strong></div>
+                          </article>;
+                        })}
+                      </div>
+                    ) : <p className="rd-muted">No accompanying students were recorded for this group request.</p>}
+                  </section>
+                )}
 
                 <section className="rd-detail-section rd-detail-card rd-documents-card">
                   <h3>Requested Documents</h3>
@@ -1896,7 +2277,7 @@ export default function RegistrarDashboard({
                   <section className="rd-detail-section rd-detail-card rd-reschedule-card">
                     <h3>Rescheduling Information</h3>
                     <div className="rd-detail-grid">
-                      <div><span>Previous Pickup Date</span><strong>{selected.previous_requested_date || "—"}</strong></div>
+                      <div><span>Previous Pickup Date</span><strong>{claimDateText(selected.previous_requested_date)}</strong></div>
                       <div><span>Previous Pickup Period</span><strong>{selected.previous_requested_time || "—"}</strong></div>
                       <div><span>Reschedule Count</span><strong>{selected.reschedule_count ?? 0}</strong></div>
                       <div><span>Rescheduled At</span><strong>{selected.rescheduled_at ? dateText(selected.rescheduled_at) : "—"}</strong></div>
@@ -1913,7 +2294,7 @@ export default function RegistrarDashboard({
                   </section>
                 )}
               </div>
-              <div className="rd-detail-actions-footer">
+              <div className="rd-detail-actions-footer" data-tour="registrar-request-actions">
                 <h3>Actions</h3>
                 {requestActions(selected)}
               </div>
@@ -1937,11 +2318,11 @@ export default function RegistrarDashboard({
   const renderClaiming = () => (
     <section className="registrar-page">
       {heading(
-        "Claiming & Release",
+        "Queue & Release",
         "Verify the student's claim code before releasing the requested documents.",
       )}
       <div className="claiming-layout">
-        <div className="rd-panel">
+        <div className="rd-panel" data-tour="registrar-claim-verification">
           <h3>
             Verify Claim Code
           </h3>
@@ -2059,8 +2440,7 @@ export default function RegistrarDashboard({
                     Pickup Date
                   </span>
                   <strong>
-                    {claimResult.requested_date ||
-                      "—"}
+                    {claimDateText(claimResult.requested_date)}
                   </strong>
                 </div>
                 <div>
@@ -2099,177 +2479,123 @@ export default function RegistrarDashboard({
       </div>
     </section>
   );
-  const renderSchedule = () => (
+  const renderSchedule = () => {
+    const todayKey = today();
+    const scheduleWindow = claimingScheduleWindow();
+    const tomorrowDate = new Date();
+    tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+    const tomorrowKey = `${tomorrowDate.getFullYear()}-${String(tomorrowDate.getMonth() + 1).padStart(2, "0")}-${String(tomorrowDate.getDate()).padStart(2, "0")}`;
+    const scheduleSort = (a: ScheduleRecord, b: ScheduleRecord) => String(a.claimDate || "").localeCompare(String(b.claimDate || "")) || String(a.period || a.timeSlot || "").localeCompare(String(b.period || b.timeSlot || ""));
+    const datedSchedules = schedules.filter((schedule): schedule is ScheduleRecord & { claimDate: string } => Boolean(schedule.claimDate) && String(schedule.claimDate) >= scheduleWindow.start && String(schedule.claimDate) <= scheduleWindow.end);
+    const todaySchedules = datedSchedules.filter((schedule) => schedule.claimDate === todayKey).sort(scheduleSort);
+    const tomorrowSchedules = datedSchedules.filter((schedule) => schedule.claimDate === tomorrowKey).sort(scheduleSort);
+    const otherUpcoming = datedSchedules.filter((schedule) => schedule.claimDate > tomorrowKey).sort(scheduleSort);
+    const pastSchedules = datedSchedules.filter((schedule) => schedule.claimDate < todayKey).sort((a, b) => scheduleSort(b, a));
+    const groupByDate = (items: (ScheduleRecord & { claimDate: string })[]) => {
+      const groups = new Map<string, (ScheduleRecord & { claimDate: string })[]>();
+      items.forEach((schedule) => groups.set(schedule.claimDate, [...(groups.get(schedule.claimDate) || []), schedule]));
+      return [...groups.entries()];
+    };
+    const renderScheduleCard = (schedule: ScheduleRecord, isPast = false) => {
+      const capacity = Number(schedule.slotCapacity || 0);
+      const available = Number(schedule.availableSlot ?? schedule.availableSlots ?? capacity);
+      const dayAdded = isRegistrarHead
+        ? Math.max(0, capacity - Number(schedule.baseCapacity || 0))
+        : Number(schedule.accountAdditions?.[registrarId] || 0);
+      return <div className={`schedule-item${isPast ? " is-past" : ""}`} key={schedule.id}>
+        <div className="schedule-date">
+          <strong>{claimDateText(schedule.claimDate)}</strong>
+          <span>{schedule.period || schedule.timeSlot || "No claiming period"} {schedule.isHeadDefault ? "· Head-set base" : "· Legacy schedule"}</span>
+        </div>
+        <div className="schedule-capacity"><strong>{available}</strong><span>available of {capacity}</span></div>
+        {schedule.isHeadDefault && <div className="schedule-capacity"><strong>{dayAdded}</strong><span>{isRegistrarHead ? "additional slots" : "added by your account"}</span></div>}
+      </div>;
+    };
+    const renderDayGroup = (label: string, items: (ScheduleRecord & { claimDate: string })[], isPast = false) => items.length ? <section className={`schedule-day-group${isPast ? " is-past" : ""}`} key={label}>
+      <h4>{label}</h4>
+      <div className="schedule-day-items">{items.map((schedule) => renderScheduleCard(schedule, isPast))}</div>
+    </section> : null;
+
+    return (
     <section className="registrar-page">
       {heading(
         "Claiming Schedule",
-        "Create and manage available claiming dates and time slots.",
+        "Weekdays automatically start with 100 daily slots. The Head Registrar can adjust a date, and each registrar can add window capacity.",
       )}
       <div className="schedule-layout">
-        <div className="rd-panel">
+        <div className="rd-panel" data-tour="registrar-schedule-calendar">
           <div className="schedule-form-heading">
             <div>
-              <h3>
-                {editingScheduleId
-                  ? "Edit Schedule"
-                  : "Create Schedule"}
-              </h3>
-              <p>
-                Set the claiming date, AM/PM period, and maximum number of students.
-              </p>
+              <h3>{isRegistrarHead ? "Adjust Selected Day" : "Add Window Slots"}</h3>
+              <p>{isRegistrarHead ? "Every weekday has 100 default slots split across AM and PM. Change this date only when needed." : "Your added slots increase capacity for your selected window. The head-set base stays unchanged."}</p>
             </div>
-            {editingScheduleId && (
-              <button
-                className="back-button"
-                onClick={
-                  clearScheduleForm
-                }
-              >
-                Clear
-              </button>
-            )}
           </div>
-          <div className="schedule-fields">
-            <label>
-              <span>
-                Claiming Date
-              </span>
-              <input
-                type="date"
-                value={scheduleDate}
-                onChange={(event) =>
-                  setScheduleDate(
-                    event.target.value,
-                  )
-                }
-              />
-            </label>
-            <label>
-              <span>
-                Claiming Period
-              </span>
-              <select
-                value={scheduleTime}
-                onChange={(event) =>
-                  setScheduleTime(event.target.value)
-                }
-              >
-                <option value="">Choose period</option>
-                <option value="AM">Morning (AM)</option>
-                <option value="PM">Afternoon (PM)</option>
-              </select>
-            </label>
-            <label>
-              <span>
-                Slot Capacity
-              </span>
-              <input
-                type="number"
-                min="1"
-                value={scheduleCapacity}
-                onChange={(event) =>
-                  setScheduleCapacity(
-                    event.target.value,
-                  )
-                }
-              />
-            </label>
+          <div className="registrar-calendar">
+            <div className="registrar-calendar-heading">
+              <button type="button" aria-label="Previous month" onClick={() => setScheduleCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))}>‹</button>
+              <strong>{scheduleCalendarMonth.toLocaleDateString("en-PH", { month: "long", year: "numeric" })}</strong>
+              <button type="button" aria-label="Next month" onClick={() => setScheduleCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))}>›</button>
+            </div>
+            <div className="registrar-calendar-grid registrar-calendar-weekdays">{"MTWTFSS".split("").map((day, index) => <span key={`${day}-${index}`}>{day}</span>)}</div>
+            <div className="registrar-calendar-grid">
+              {Array.from({ length: 42 }, (_, index) => {
+                const first = new Date(scheduleCalendarMonth.getFullYear(), scheduleCalendarMonth.getMonth(), 1);
+                const mondayOffset = (first.getDay() + 6) % 7;
+                const date = new Date(first.getFullYear(), first.getMonth(), index - mondayOffset + 1);
+                const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+                const inMonth = date.getMonth() === scheduleCalendarMonth.getMonth();
+                const past = key < today();
+                const weekend = date.getDay() === 0 || date.getDay() === 6;
+                const disabled = past || weekend || key > scheduleWindow.end;
+                return <button type="button" key={key} disabled={disabled} className={`${inMonth ? "" : "is-outside"}${disabled ? " is-disabled" : ""}${scheduleDate === key ? " is-selected" : ""}`} onClick={() => { setScheduleDate(key); if (isRegistrarHead) { const base = schedules.filter((schedule) => schedule.claimDate === key && schedule.isHeadDefault).reduce((sum, schedule) => sum + Number(schedule.baseCapacity || 0), 0); setScheduleCapacity(String(base || 100)); } }}>{date.getDate()}</button>;
+              })}
+            </div>
           </div>
-          <button
-            className="primary-button schedule-save-button"
-            onClick={saveSchedule}
-          >
-            {editingScheduleId
-              ? "Save Changes"
-              : "Create Schedule"}
-          </button>
+          <div className="registrar-selected-date">
+            Selected date <strong>{scheduleDate ? claimDateText(scheduleDate) : "Choose a date"}</strong>
+          </div>
+          {scheduleDate && <div className="registrar-daily-capacity-banner">
+            {(() => {
+              const baseCapacity = schedules.filter((schedule) => schedule.claimDate === scheduleDate && schedule.isHeadDefault).reduce((sum, schedule) => sum + Number(schedule.baseCapacity || 0), 0);
+              return <><strong>{baseCapacity || 100} slots set for this day</strong><span>{isRegistrarHead ? "Changes apply to this date only." : "Only the Head Registrar can change the daily base capacity."}</span></>;
+            })()}
+          </div>}
+          <div className="schedule-fields" data-tour="registrar-schedule-capacity">
+            {isRegistrarHead ? <label><span>Daily Base Capacity</span><input type="number" min="2" value={scheduleCapacity} onChange={(event) => setScheduleCapacity(event.target.value)} /></label> : <>
+              <label><span>Claiming Period</span><select value={scheduleTime} onChange={(event) => setScheduleTime(event.target.value)}><option value="">Choose period</option><option value="AM">Morning (AM)</option><option value="PM">Afternoon (PM)</option></select></label>
+              <label><span>Additional Slots for This Window</span><input type="number" min="1" value={additionalSlotCount} onChange={(event) => setAdditionalSlotCount(event.target.value)} /></label>
+            </>}
+          </div>
+          <button className="primary-button schedule-save-button" onClick={saveSchedule} disabled={!scheduleDate || !defaultSchedulesReady}>{isRegistrarHead ? "Save This Day's Capacity" : "Add Slots"}</button>
         </div>
-        <div className="rd-panel">
+        <div className="rd-panel" data-tour="registrar-schedule-list">
           <div className="section-title-row">
             <div>
               <h3>
                 Available Schedules
               </h3>
-              <p>
-                {schedules.length} schedule
-                {schedules.length === 1
-                  ? ""
-                  : "s"} recorded
-              </p>
+              <p>Showing this month and the following week · 100 default slots each weekday</p>
             </div>
           </div>
-          {schedules.length === 0 ? (
+          {!defaultSchedulesReady ? (
+            <div className="rd-empty">Preparing automatic weekday schedules…</div>
+          ) : schedules.length === 0 ? (
             <div className="rd-empty">
-              No claiming schedules have
-              been created yet.
+              No claiming schedules are available.
             </div>
           ) : (
-            <div className="schedule-list">
-              {schedules.map(
-                (schedule) => {
-                  const capacity =
-                    schedule.slotCapacity ||
-                    0;
-                  const available =
-                    schedule.availableSlot ??
-                    schedule.availableSlots ??
-                    capacity;
-                  return (
-                    <div
-                      className="schedule-item"
-                      key={schedule.id}
-                    >
-                      <div className="schedule-date">
-                        <strong>
-                          {schedule.claimDate ||
-                            "No date"}
-                        </strong>
-                        <span>
-                          {schedule.period || schedule.timeSlot ||
-                            "No claiming period"}
-                        </span>
-                      </div>
-                      <div className="schedule-capacity">
-                        <strong>
-                          {available}
-                        </strong>
-                        <span>
-                          available of{" "}
-                          {capacity}
-                        </span>
-                      </div>
-                      <div className="schedule-actions">
-                        <button
-                          className="rd-small-button"
-                          onClick={() =>
-                            startEditingSchedule(
-                              schedule,
-                            )
-                          }
-                        >
-                          Edit
-                        </button>
-                        <button
-                          className="rd-small-button danger"
-                          onClick={() =>
-                            removeSchedule(
-                              schedule,
-                            )
-                          }
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </div>
-                  );
-                },
-              )}
+            <div className="schedule-list schedule-list-grouped">
+              {renderDayGroup("Today", todaySchedules)}
+              {renderDayGroup("Tomorrow", tomorrowSchedules)}
+              {otherUpcoming.length > 0 && <section className="schedule-day-group schedule-other-dates"><h4>Other dates</h4>{groupByDate(otherUpcoming).map(([date, items]) => renderDayGroup(claimDateText(date), items))}</section>}
+              {pastSchedules.length > 0 && <section className="schedule-past-section"><h4>Past dates</h4>{groupByDate(pastSchedules).map(([date, items]) => renderDayGroup(claimDateText(date), items, true))}</section>}
             </div>
           )}
         </div>
       </div>
     </section>
   );
+  };
   const renderReschedule = () => (
     <section className="registrar-page">
       {heading(
@@ -2329,8 +2655,7 @@ export default function RegistrarDashboard({
                   </span>
                   <span>
                     Current pickup schedule:{" "}
-                    {request.requested_date ||
-                      "—"}{" "}
+                    {claimDateText(request.requested_date)}{" "}
                     {request.requested_time ||
                       ""}
                   </span>
@@ -2358,7 +2683,7 @@ export default function RegistrarDashboard({
                     clearFeedback();
                   }}
                 >
-                  Reschedule
+                  {request.claiming_schedule_id ? "Reschedule" : "Assign schedule"}
                 </button>
               </div>
             ))}
@@ -2602,44 +2927,29 @@ export default function RegistrarDashboard({
   );
   const renderSettings = () => (
     <section className="registrar-page">
-      {heading("Settings", "Registrar account information.")}
+      {heading("Account Settings", "Personalize your workspace and manage account access.")}
       <div className="registrar-settings-grid">
         <section className="registrar-settings-card">
           <div className="registrar-settings-heading">
-            <h2>Account information</h2>
-            <p>Details used to identify your Registrar account.</p>
+            <h2>Appearance</h2>
+            <p>Choose display preferences for this device.</p>
           </div>
           <div className="registrar-settings-rows">
-            <div className="settings-row">
-              <span>Name</span>
-              <strong>{registrarName}</strong>
-            </div>
-            <div className="settings-row">
-              <span>Role</span>
-              <strong>{account.position || "Registrar Staff"}</strong>
-            </div>
-            <div className="settings-row">
-              <span>Employee ID</span>
-              <strong>{account.employeeId || "Not provided"}</strong>
-            </div>
-            <div className="settings-row">
-              <span>Email</span>
-              <strong>{account.email || "Not provided"}</strong>
-            </div>
-            <div className="settings-row">
-              <span>Campus</span>
-              <strong>{account.campus || "Not provided"}</strong>
-            </div>
-            <div className="settings-row">
-              <span>Assigned college(s)</span>
-              <strong>{registrarAssignmentLabel}</strong>
-            </div>
-            <div className="settings-row">
-              <span>Account status</span>
-              <strong className="settings-status">
-                {(account.status || "active").replace(/_/g, " ")}
-              </strong>
-            </div>
+            <label className="settings-row registrar-setting-control"><span>Dark appearance</span><input type="checkbox" checked={darkMode} onChange={(event) => setDarkMode(event.target.checked)} /></label>
+            <label className="settings-row registrar-setting-control"><span>Compact workspace</span><input type="checkbox" checked={compactMode} onChange={(event) => setCompactMode(event.target.checked)} /></label>
+            <label className="registrar-text-size-control" htmlFor="registrar-text-size"><span><strong>Text size</strong><small>Make dashboard text easier to read.</small></span><input id="registrar-text-size" type="range" min="90" max="120" step="5" value={textSize} onChange={(event) => setTextSize(Number(event.target.value))} aria-valuetext={`${textSize}%`} /><output htmlFor="registrar-text-size">{textSize}%</output></label>
+            <p className="registrar-settings-note">These preferences are saved on this device for your account.</p>
+          </div>
+        </section>
+
+        <section className="registrar-settings-card">
+          <div className="registrar-settings-heading">
+            <h2>Security</h2>
+            <p>Change your password through the secure password reset flow.</p>
+          </div>
+          <div className="registrar-settings-rows">
+            <div className="settings-row"><span>Password</span><button type="button" className="registrar-settings-action" onClick={() => setShowPasswordInstructions((open) => !open)}>{showPasswordInstructions ? "Hide instructions" : "View instructions"}</button></div>
+            {showPasswordInstructions && <p className="registrar-settings-note">Log out, select “Forgot Password” on the CampuServe sign-in page, then follow the instructions sent to your registered email.</p>}
           </div>
         </section>
 
@@ -2655,28 +2965,119 @@ export default function RegistrarDashboard({
       </div>
     </section>
   );
+  const renderProfile = () => (
+    <section className="registrar-page registrar-profile-page">
+      <div className="registrar-profile">
+        <section className="registrar-profile-hero">
+          <div className="registrar-profile-hero-art" aria-hidden="true" />
+          <div className="registrar-profile-avatar" aria-hidden="true">{registrarName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "R"}</div>
+          <div className="registrar-profile-hero-copy">
+            <span className="registrar-profile-eyebrow">REGISTRAR PROFILE</span>
+            <h2>{registrarName}</h2>
+            <p>{account.email || "No email on file"}</p>
+            <div className="registrar-profile-chips">
+              {account.employeeId && <span>Employee ID {account.employeeId}</span>}
+              <span className={(account.status || "active").toLowerCase() === "active" ? "is-active" : ""}><i />{(account.status || "Active").replace(/_/g, " ")}</span>
+              {account.campus && <span>{account.campus}</span>}
+            </div>
+          </div>
+        </section>
+
+        <section className="registrar-profile-stats" aria-label="Your registrar activity">
+          <button type="button" onClick={() => openFilteredRequests()}><strong>{requests.length}</strong><span>Assigned requests</span></button>
+          <button type="button" onClick={() => changePage("history")}><strong>{requests.filter((request) => request.status === "COMPLETED").length}</strong><span>Completed</span></button>
+          <button type="button" onClick={() => { setRequestCategory("all"); setStatusFilter("ALL"); changePage("requests"); }}><strong>{requests.filter((request) => ["PENDING", "APPROVED", "PROCESSING"].includes(request.status || "")).length}</strong><span>In progress</span></button>
+        </section>
+
+        <div className="registrar-profile-grid">
+          <section className="registrar-profile-card">
+            <header><h3>Work information</h3><span>REGISTRAR OFFICE</span></header>
+            <dl>
+              <div><dt>Position</dt><dd>{account.position || (isRegistrarHead ? "Head Registrar" : "Registrar Staff")}</dd></div>
+              <div><dt>Employee ID</dt><dd>{account.employeeId || "Not provided"}</dd></div>
+              <div><dt>Department</dt><dd>{account.department || "Not provided"}</dd></div>
+              <div><dt>Campus</dt><dd>{account.campus || "Not provided"}</dd></div>
+            </dl>
+          </section>
+          <div className="registrar-profile-side">
+            <section className="registrar-profile-card">
+              <header><h3>Contact details</h3><span>ACCOUNT</span></header>
+              <dl>
+                <div><dt>Full name</dt><dd>{registrarName}</dd></div>
+                <div><dt>Email</dt><dd>{account.email || "Not provided"}</dd></div>
+                <div><dt>Account status</dt><dd>{(account.status || "Active").replace(/_/g, " ")}</dd></div>
+              </dl>
+              <p className="registrar-profile-note">Need to update your staff details? Contact your system administrator.</p>
+            </section>
+            <section className="registrar-profile-card registrar-profile-actions">
+              <header><h3>Quick links</h3></header>
+              <button type="button" onClick={() => changePage("messages")}>Open Messages <span>→</span></button>
+              <button type="button" onClick={() => changePage("settings")}>Account Settings <span>→</span></button>
+              <button type="button" className="registrar-profile-logout" onClick={handleLogout}>Log out <span>↗</span></button>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+  const renderRegistrarGuide = () => (
+    <section className="registrar-page">
+      <RegistrarUserGuide onStart={startRegistrarGuide} />
+    </section>
+  );
+  const renderCatalog = () => (
+    <section className="registrar-page">
+      {heading("Document Catalog & Prices", "Update prices for new student requests and review each document's allowed quantities.")}
+      <div className="registrar-catalog-note">Price changes apply to requests submitted after the update. Existing requests keep their saved price. “Others” can remain unpriced for the Registrar to price during review.</div>
+      <div className="rd-table-wrap registrar-catalog-table-wrap">
+        <table className="rd-table registrar-catalog-table">
+          <thead><tr><th>Document</th><th>Max per request</th><th>Max per 7 days</th><th>Max per 30 days</th><th>Price (₱)</th><th>Action</th></tr></thead>
+          <tbody>{documentCatalog.map((item) => (
+            <tr key={item.id}>
+              <td><strong>{item.name}</strong></td>
+              <td>{item.maxPerTransaction}</td>
+              <td>{item.maxPer7Days ?? "No limit"}</td>
+              <td>{item.maxPer30Days ?? "No limit"}</td>
+              <td><label className="registrar-catalog-price"><span className="sr-only">Price for {item.name}</span><input type="number" min="0" step="0.01" value={catalogPriceDrafts[item.id] ?? ""} placeholder={item.id === "others" ? "Set during review" : "Price"} onChange={(event) => setCatalogPriceDrafts((current) => ({ ...current, [item.id]: event.target.value }))} /></label></td>
+              <td><button type="button" className="rd-small-button" disabled={busyId === `catalog-${item.id}`} onClick={async () => {
+                const raw = (catalogPriceDrafts[item.id] ?? "").trim();
+                if (!raw && item.id !== "others") { setError(`Enter a price for ${item.name}.`); return; }
+                const value = raw ? Number(raw) : null;
+                if (value !== null && (!Number.isFinite(value) || value < 0)) { setError("Enter a valid price of zero or more."); return; }
+                setBusyId(`catalog-${item.id}`); clearFeedback();
+                try { await saveDocumentPrice(item.id, value, { id: registrarId, name: registrarName }); setNotice(`${item.name} price updated. New requests will use this price.`); }
+                catch (saveError) { setError(saveError instanceof Error ? saveError.message : "Could not save this price."); }
+                finally { setBusyId(""); }
+              }}>{busyId === `catalog-${item.id}` ? "Saving…" : "Save price"}</button></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+    </section>
+  );
   const renderPage = () => {
     switch (activePage) {
       case "overview":
         return renderOverview();
       case "requests":
         return renderRequests();
-      case "claiming":
-        return renderClaiming();
-      case "queue":
+      case "queue-release":
         return (
-          <RegistrarQueue
-            registrarId={registrarId}
-            registrarName={registrarName}
-            isHead={isRegistrarHead}
-            requests={allRequests}
-            documentLabel={(requestId) =>
-              (requestDetails[requestId] || []).map(documentName).join(", ")
-            }
-          />
+          <>
+            <RegistrarQueue
+              registrarId={registrarId}
+              registrarName={registrarName}
+              isHead={isRegistrarHead}
+              requests={allRequests}
+              documentLabel={(requestId) => (requestDetails[requestId] || []).map(documentName).join(", ")}
+            />
+            {renderClaiming()}
+          </>
         );
       case "schedule":
         return renderSchedule();
+      case "catalog":
+        return renderCatalog();
       case "reschedule":
         return renderReschedule();
       case "history":
@@ -2685,7 +3086,7 @@ export default function RegistrarDashboard({
         return renderReports();
       case "messages":
         return (
-          <section className="registrar-page">
+          <section className="registrar-page" data-tour="registrar-messages">
             <MessagesPanel
               mode="staff"
               office="registrar"
@@ -2693,6 +3094,12 @@ export default function RegistrarDashboard({
             />
           </section>
         );
+      case "notifications":
+        return renderNotifications();
+      case "profile":
+        return renderProfile();
+      case "guide":
+        return renderRegistrarGuide();
       case "settings":
         return renderSettings();
       default:
@@ -2700,7 +3107,7 @@ export default function RegistrarDashboard({
     }
   };
   return (
-    <div className="registrar-layout">
+    <div className={`registrar-layout${darkMode ? " is-dark" : ""}${compactMode ? " is-compact" : ""}`} style={{ "--registrar-text-scale": textSize / 100 } as CSSProperties}>
       <aside
         className={
           menuOpen
@@ -2730,7 +3137,9 @@ export default function RegistrarDashboard({
           </button>
         </div>
         <nav className="registrar-nav" id="registrar-navigation">
+          <div className="registrar-nav-section-label">MAIN</div>
           <button
+            data-tour="registrar-nav-overview"
             className={
               activePage === "overview"
                 ? "nav-item active"
@@ -2740,51 +3149,27 @@ export default function RegistrarDashboard({
               changePage("overview")
             }
           >
-            <span>Overview</span>
+            <RegistrarNavLabel icon="overview">Overview</RegistrarNavLabel>
           </button>
           <button
+            data-tour="registrar-nav-requests"
             className={
               activePage === "requests"
                 ? "nav-item active"
                 : "nav-item"
             }
-            onClick={() =>
-              changePage("requests")
-            }
+            onClick={() => openFilteredRequests()}
           >
-            <span>
-              Document Requests
-            </span>
+            <RegistrarNavLabel icon="file">Document Requests</RegistrarNavLabel>
+          </button>
+          <button data-tour="registrar-nav-queue" className={activePage === "queue-release" ? "nav-item active" : "nav-item"} onClick={() => changePage("queue-release")}>
+            <RegistrarNavLabel icon="queue">Queue &amp; Release</RegistrarNavLabel>
+          </button>
+          <button className={activePage === "catalog" ? "nav-item active" : "nav-item"} onClick={() => changePage("catalog")}>
+            <RegistrarNavLabel icon="file">Document Catalog &amp; Prices</RegistrarNavLabel>
           </button>
           <button
-            className={
-              activePage === "claiming"
-                ? "nav-item active"
-                : "nav-item"
-            }
-            onClick={() =>
-              changePage("claiming")
-            }
-          >
-            <span>
-              Claiming & Release
-            </span>
-          </button>
-          <button
-            className={
-              activePage === "queue"
-                ? "nav-item active"
-                : "nav-item"
-            }
-            onClick={() =>
-              changePage("queue")
-            }
-          >
-            <span>
-              Queue
-            </span>
-          </button>
-          <button
+            data-tour="registrar-nav-schedule"
             className={
               activePage === "schedule"
                 ? "nav-item active"
@@ -2794,9 +3179,7 @@ export default function RegistrarDashboard({
               changePage("schedule")
             }
           >
-            <span>
-              Claiming Schedule
-            </span>
+            <RegistrarNavLabel icon="calendar">Claiming Schedule</RegistrarNavLabel>
           </button>
           <button
             className={
@@ -2808,9 +3191,7 @@ export default function RegistrarDashboard({
               changePage("reschedule")
             }
           >
-            <span>
-              Rescheduling
-            </span>
+            <RegistrarNavLabel icon="reschedule">Rescheduling</RegistrarNavLabel>
           </button>
           <button
             className={
@@ -2822,9 +3203,7 @@ export default function RegistrarDashboard({
               changePage("history")
             }
           >
-            <span>
-              Transaction History
-            </span>
+            <RegistrarNavLabel icon="history">Transaction History</RegistrarNavLabel>
           </button>
           <button
             className={
@@ -2836,10 +3215,9 @@ export default function RegistrarDashboard({
               changePage("reports")
             }
           >
-            <span>
-              Reports & Daily Summary
-            </span>
+            <RegistrarNavLabel icon="reports">Reports & Daily Summary</RegistrarNavLabel>
           </button>
+          <div className="registrar-nav-section-label">INFORMATION &amp; SUPPORT</div>
           <button
             className={
               activePage === "messages"
@@ -2850,25 +3228,17 @@ export default function RegistrarDashboard({
               changePage("messages")
             }
           >
-            <span>
-              Messages
-            </span>
+            <RegistrarNavLabel icon="messages">Messages</RegistrarNavLabel>
             <UnreadMessagesBadge office="registrar" />
           </button>
-          <button
-            className={
-              activePage === "settings"
-                ? "nav-item active"
-                : "nav-item"
-            }
-            onClick={() =>
-              changePage("settings")
-            }
-          >
-            <span>
-              Settings
-            </span>
+          <button data-tour="registrar-nav-notifications" className={activePage === "notifications" ? "nav-item active" : "nav-item"} onClick={() => changePage("notifications")}>
+            <RegistrarNavLabel icon="bell">Notifications</RegistrarNavLabel>
+            {unreadRequestNotifications.length + unreadStaffNotifications > 0 && <span className="registrar-nav-badge">{unreadRequestNotifications.length + unreadStaffNotifications > 9 ? "9+" : unreadRequestNotifications.length + unreadStaffNotifications}</span>}
           </button>
+          <button className={activePage === "guide" ? "nav-item active" : "nav-item"} onClick={() => changePage("guide")}><RegistrarNavLabel icon="guide">User Guide</RegistrarNavLabel></button>
+          <div className="registrar-nav-section-label">ACCOUNT</div>
+          <button className={activePage === "profile" ? "nav-item active" : "nav-item"} onClick={() => changePage("profile")}><RegistrarNavLabel icon="profile">My Profile</RegistrarNavLabel></button>
+          <button className={activePage === "settings" ? "nav-item active" : "nav-item"} onClick={() => changePage("settings")}><RegistrarNavLabel icon="settings">Account Settings</RegistrarNavLabel></button>
         </nav>
         <div className="menu-bottom">
           <div className="staff-profile">
@@ -2881,7 +3251,7 @@ export default function RegistrarDashboard({
                 {registrarName}
               </strong>
               <span>
-                Registrar Staff
+                {isRegistrarHead ? "Head Registrar" : "Registrar Staff"}
               </span>
             </div>
           </div>
@@ -2909,9 +3279,7 @@ export default function RegistrarDashboard({
             >
               ☰
             </button>
-            {activePage === "overview" && (
-              <h3>{PAGE_TITLES.overview}</h3>
-            )}
+            <div className="registrar-topbar-page-title"><h3>{PAGE_TITLES[activePage] || "Registrar"}</h3>{activePage !== "overview" && PAGE_DESCRIPTIONS[activePage] && <small>{PAGE_DESCRIPTIONS[activePage]}</small>}</div>
           </div>
           <div className="registrar-topbar-actions">
             <div className="registrar-top-search">
@@ -2927,13 +3295,16 @@ export default function RegistrarDashboard({
               />
               {search && <button type="button" className="top-search-clear" onClick={clearRequestSearch} aria-label="Clear request search">×</button>}
             </div>
+            <button type="button" className="registrar-topbar-message" onClick={() => changePage("messages")} aria-label="Open messages">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6a7.5 7.5 0 1 1 17-3.5Z" /></svg>
+              <span>Messages</span><UnreadMessagesBadge office="registrar" />
+            </button>
             <div className="registrar-notification-wrap">
               <button
                 className="registrar-icon-button"
                 onClick={() => {
                   setNotificationsOpen((current) => !current);
                   setNewRequestToast(null);
-                  if (requestToastTimerRef.current) clearTimeout(requestToastTimerRef.current);
                 }}
                 aria-label="Notifications"
                 title="Notifications"
@@ -2941,10 +3312,10 @@ export default function RegistrarDashboard({
                 <span className="topbar-icon">
                   <BellIcon />
                 </span>
-                {notifications.length >
+                {unreadRequestNotifications.length + unreadStaffNotifications >
                   0 && (
                   <span className="registrar-notification-count">
-                    {notifications.length}
+                    {unreadRequestNotifications.length + unreadStaffNotifications}
                   </span>
                 )}
               </button>
@@ -2965,45 +3336,44 @@ export default function RegistrarDashboard({
                       ×
                     </button>
                   </div>
+                  {notifications.length === 0 && lowSlotNotifications.length === 0 && unclaimedRequestNotifications.length === 0 && headReviewNotifications.length === 0 ? (
+                    <div className="registrar-notifications-empty">No new notifications.</div>
+                  ) : (
+                    <>
+                  {lowSlotNotifications.slice(0, 4).map((item) => (
+                    <button key={item.id} className={`registrar-notification-item${item.readBy.includes(registrarId) ? "" : " is-unread"}`} onClick={() => void openScheduleAlert(item.id, item.relatedId)}>
+                      <strong>{item.title}</strong><span>{item.message}</span>
+                    </button>
+                  ))}
+                  {unclaimedRequestNotifications.slice(0, 4).map((item) => (
+                    <button key={item.id} className={`registrar-notification-item${item.readBy.includes(registrarId) ? "" : " is-unread"}`} onClick={() => void openUnclaimedRequestNotification(item.id, item.relatedId)}>
+                      <strong>{item.title}</strong><span>{item.message}</span>
+                    </button>
+                  ))}
+                  {headReviewNotifications.slice(0, 4).map((item) => (
+                    <button key={item.id} className={`registrar-notification-item${item.readBy.includes(registrarId) ? "" : " is-unread"}`} onClick={() => void openDeclineReviewNotification(item.id, item.relatedId)}>
+                      <strong>{item.title}</strong><span>{item.message}</span>
+                    </button>
+                  ))}
                   {notifications.length ===
                   0 ? (
-                    <div className="registrar-notifications-empty">
-                      No new notifications.
-                    </div>
+                    null
                   ) : (
-                    notifications.map(
+                    notifications.slice(0, 8).map(
                       (request) => (
                         <button
-                          className="registrar-notification-item"
+                          className={`registrar-notification-item${readNotificationIds.includes(request.id) ? "" : " is-unread"}`}
                           key={request.id}
-                          onClick={() => {
-                            setSelected(
-                              request,
-                            );
-                            setActivePage(
-                              "requests",
-                            );
-                            setStatusFilter("ALL");
-                            setSearch("");
-                            setNotificationsOpen(
-                              false,
-                            );
-                          }}
+                          onClick={() => openNotification(request)}
                         >
-                          <strong>
-                            {
-                              request.request_id
-                            }
-                          </strong>
-                          <span>
-                            {request.status ===
-                            "PENDING"
-                              ? "New document request awaiting review."
-                              : "Document is ready for claiming."}
-                          </span>
+                          <strong>{notificationCopy(request)}</strong>
+                          <span>{notificationTime(request)}</span>
                         </button>
                       ),
                     )
+                  )}
+                  {(notifications.length > 8 || lowSlotNotifications.length > 4 || unclaimedRequestNotifications.length > 4 || headReviewNotifications.length > 4) && <button type="button" className="registrar-notifications-view-all" onClick={() => { setNotificationsOpen(false); setActivePage("notifications"); setSelectedNotificationId(""); }}>View all notifications</button>}
+                    </>
                   )}
                 </div>
               )}
@@ -3025,7 +3395,6 @@ export default function RegistrarDashboard({
                         setSelected(null);
                         setNotificationsOpen(false);
                         setNewRequestToast(null);
-                        if (requestToastTimerRef.current) clearTimeout(requestToastTimerRef.current);
                         if (window.matchMedia("(max-width: 900px)").matches) setMenuOpen(false);
                       }}
                     >
@@ -3037,7 +3406,6 @@ export default function RegistrarDashboard({
                     className="registrar-request-toast-close"
                     onClick={() => {
                       setNewRequestToast(null);
-                      if (requestToastTimerRef.current) clearTimeout(requestToastTimerRef.current);
                     }}
                     aria-label="Dismiss new request notification"
                   >×</button>
@@ -3072,6 +3440,14 @@ export default function RegistrarDashboard({
         )}
         {renderPage()}
       </main>
+      {registrarGuideSteps && (
+        <StudentGuide
+          steps={registrarGuideSteps}
+          onClose={() => setRegistrarGuideSteps(null)}
+          onNavigate={() => undefined}
+          onMenu={setMenuOpen}
+        />
+      )}
       {approveTarget && (
         <div className="rd-modal-layer">
           <div className="rd-modal">
@@ -3086,13 +3462,12 @@ export default function RegistrarDashboard({
               </div>
               <button
                 className="rd-modal-close"
-                onClick={() =>
-                  setApproveTarget(null)
-                }
+                onClick={cancelBulkReview}
               >
                 ×
               </button>
             </div>
+            {bulkReviewAction === "approve" && <p className="rd-bulk-modal-progress">Approving selected requests · {bulkReviewTotal - bulkReviewQueue.length + 1} of {bulkReviewTotal}</p>}
             <div className="rd-approval-summary">
               <div>
                 <span>Student ID</span>
@@ -3103,11 +3478,17 @@ export default function RegistrarDashboard({
               </div>
               <div>
                 <span>Requested Document/s</span>
-                <strong>
-                  {getDocumentNames(
-                    approveTarget,
-                  )}
-                </strong>
+                <div className="rd-approval-document-prices">
+                  {getRequestDocuments(approveTarget).map((detail) => {
+                    const needsPrice = needsRegistrarPrice(detail);
+                    const quantity = Math.max(1, Number(detail.quantity || 1));
+                    const price = approvalPrices[detail.id];
+                    return <label key={detail.id}>
+                      <span>{documentName(detail)} · Qty {quantity}{needsPrice ? " · price required" : ""}</span>
+                      {needsPrice ? <span className="rd-approval-price-input"><span>₱</span><input type="number" min="0.01" step="0.01" value={price || ""} onChange={(event) => setApprovalPrices((current) => ({ ...current, [detail.id]: event.target.value }))} placeholder="Set unit price" /></span> : <strong>{price ? money(Number(price)) : detail.subtotal != null ? money(detail.subtotal) : "Price unavailable"}</strong>}
+                    </label>;
+                  })}
+                </div>
               </div>
               <div>
                 <span>Date Submitted</span>
@@ -3117,13 +3498,14 @@ export default function RegistrarDashboard({
               </div>
               <div>
                 <span>Total Amount</span>
-                <strong>
-                  {money(
-                    approveTarget.total_amount,
-                  )}
-                </strong>
+                <strong>{money(Number(approveTarget.total_amount || 0) + getRequestDocuments(approveTarget).filter(needsRegistrarPrice).reduce((sum, detail) => {
+                  const quantity = Math.max(1, Number(detail.quantity || 1));
+                  const price = approvalPrices[detail.id] !== undefined && approvalPrices[detail.id] !== "" ? Number(approvalPrices[detail.id]) : Number(detail.unit_price ?? (detail.subtotal != null ? Number(detail.subtotal) / quantity : 0));
+                  return sum + (price * quantity) - Number(detail.subtotal || 0);
+                }, 0))}</strong>
               </div>
             </div>
+            {error && <div className="rd-alert error rd-modal-inline-error" role="alert">{error}</div>}
             <p>
               Review the request information
               before approving it. After approval, the student pays the Cashier. Registrar Staff can start processing after payment is confirmed.
@@ -3131,9 +3513,7 @@ export default function RegistrarDashboard({
             <div className="rd-modal-actions">
               <button
                 className="secondary-button"
-                onClick={() =>
-                  setApproveTarget(null)
-                }
+                onClick={cancelBulkReview}
               >
                 Back
               </button>
@@ -3167,13 +3547,12 @@ export default function RegistrarDashboard({
               </div>
               <button
                 className="rd-modal-close"
-                onClick={() =>
-                  setDeclineTarget(null)
-                }
+                onClick={cancelBulkReview}
               >
                 ×
               </button>
             </div>
+            {bulkReviewAction === "decline" && <p className="rd-bulk-modal-progress">Declining selected requests · {bulkReviewTotal - bulkReviewQueue.length + 1} of {bulkReviewTotal}</p>}
             <p>
               Review the request and enter
               the reason for declining it.
@@ -3210,10 +3589,7 @@ export default function RegistrarDashboard({
             <div className="rd-modal-actions">
               <button
                 className="secondary-button"
-                onClick={() => {
-                  setDeclineTarget(null);
-                  setDeclineReason("");
-                }}
+                onClick={cancelBulkReview}
               >
                 Back
               </button>
@@ -3321,18 +3697,26 @@ export default function RegistrarDashboard({
             <div className="modal-form-grid">
               <label className="rd-schedule-choice-label">
                 <span>Student pickup date and period</span>
-                <select value={rescheduleScheduleId} onChange={(event) => setRescheduleScheduleId(event.target.value)}>
-                  <option value="">Choose a schedule</option>
+                <select value={rescheduleScheduleId} onChange={(event) => { setRescheduleScheduleId(event.target.value); clearFeedback(); }}>
+                  <option value="">{schedules.some((schedule) => {
+                    const date = String(schedule.claimDate || "");
+                    return date >= today() && date <= claimingScheduleWindow().end && (Number(schedule.availableSlot ?? schedule.availableSlots ?? schedule.slotCapacity ?? 0) > 0 || schedule.id === rescheduleTarget.claiming_schedule_id);
+                  }) ? "Choose a schedule" : "No available schedules in the current date window"}</option>
                   {schedules
-                    .filter((schedule) => Number(schedule.availableSlots ?? schedule.availableSlot ?? schedule.slotCapacity ?? 0) > 0 || schedule.id === rescheduleTarget.claiming_schedule_id)
+                    .filter((schedule) => {
+                      const date = String(schedule.claimDate || "");
+                      const windowEnd = claimingScheduleWindow().end;
+                      return date >= today() && date <= windowEnd && (Number(schedule.availableSlot ?? schedule.availableSlots ?? schedule.slotCapacity ?? 0) > 0 || schedule.id === rescheduleTarget.claiming_schedule_id);
+                    })
                     .map((schedule) => (
                       <option key={schedule.id} value={schedule.id}>
-                        {schedule.claimDate} · {schedule.period || schedule.timeSlot} · {Number(schedule.availableSlots ?? schedule.availableSlot ?? schedule.slotCapacity ?? 0)} available
+                        {claimDateText(schedule.claimDate)} · {schedule.period || schedule.timeSlot} · {Number(schedule.availableSlot ?? schedule.availableSlots ?? schedule.slotCapacity ?? 0)} available
                       </option>
                     ))}
                 </select>
               </label>
             </div>
+            {error && <div className="rd-alert error rd-modal-inline-error" role="alert">{error}</div>}
             <div className="rd-modal-actions">
               <button
                 className="secondary-button"

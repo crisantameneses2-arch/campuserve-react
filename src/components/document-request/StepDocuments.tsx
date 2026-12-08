@@ -1,5 +1,5 @@
 import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
-import { DOCUMENTS } from "../../constants/documents";
+import { DOCUMENTS, type DocumentDefinition } from "../../constants/documents";
 import { formatPeso } from "./formatPeso";
 import { useIconPaint } from "./iconPaint";
 import CheckMark from "../CheckMark";
@@ -25,6 +25,7 @@ interface StepDocumentsProps {
     documentId: string,
     customName: string
   ) => void;
+  documents?: DocumentDefinition[];
 }
 
 export default function StepDocuments({
@@ -33,6 +34,7 @@ export default function StepDocuments({
   onToggleDocument,
   onQuantityChange,
   onCustomNameChange,
+  documents = DOCUMENTS,
 }: StepDocumentsProps) {
   const { t } = useStudentTranslation();
   return (
@@ -47,8 +49,8 @@ export default function StepDocuments({
 
           <p>
             {t(copiesPerMember
-              ? "Select one or more documents. Choose 1 to 5 copies of each document per group member."
-              : "Select one or more documents. Each document can have 1 to 5 copies.")}
+              ? "Select the documents you need. Limits apply separately to each group member and may differ by document."
+              : "Select the documents you need. Limits may differ by document and apply per student.")}
           </p>
         </div>
 
@@ -60,7 +62,7 @@ export default function StepDocuments({
       </div>
 
       <div className="rwx-doc-grid">
-        {DOCUMENTS.map((document) => {
+        {documents.map((document) => {
           const selected = selectedDocuments.find(
             (item) => item.id === document.id
           );
@@ -94,6 +96,9 @@ export default function StepDocuments({
                     {document.price !== null
                       ? `${formatPeso(document.price)} per copy`
                       : t("Specify a document not listed here")}
+                  </small>
+                  <small className="rwx-doc__limits">
+                    {`Max ${document.maxPerTransaction} per request${document.maxPer7Days ? ` · ${document.maxPer7Days} per 7 days` : ""}${document.maxPer30Days ? ` · ${document.maxPer30Days} per 30 days` : ""}`}
                   </small>
                 </span>
 
@@ -164,12 +169,12 @@ export default function StepDocuments({
                           onQuantityChange(
                             document.id,
                             Math.min(
-                              5,
+                              document.maxPerTransaction,
                               selected.quantity + 1
                             )
                           )
                         }
-                        disabled={selected.quantity >= 5}
+                        disabled={selected.quantity >= document.maxPerTransaction}
                         aria-label={t("More copies")}
                       >
                         +

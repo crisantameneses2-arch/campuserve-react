@@ -64,6 +64,8 @@ export async function getAvailableSlots(current?: {
 
   const last = new Date(today);
   last.setDate(last.getDate() + rescheduleWindowDays);
+  const scheduleWindowEnd = new Date(today.getFullYear(), today.getMonth() + 1, 7);
+  if (scheduleWindowEnd < last) last.setTime(scheduleWindowEnd.getTime());
 
   const minutesNow = now.getHours() * 60 + now.getMinutes();
 
@@ -94,7 +96,9 @@ export async function getAvailableSlots(current?: {
       if (
         Number.isNaN(date.getTime()) ||
         date < today ||
-        date > last
+        date > last ||
+        date.getDay() === 0 ||
+        date.getDay() === 6
       ) {
         return false;
       }
@@ -230,15 +234,14 @@ export async function rescheduleWithSlot(args: {
     const oldSnap = oldRef ? await tx.get(oldRef) : null;
 
     // ---- all reads done, now write ----
-    const slotField = "availableSlot" in newData || !("availableSlots" in newData) ? "availableSlot" : "availableSlots";
-    tx.update(newRef, { [slotField]: free - 1 });
+    tx.update(newRef, { availableSlot: free - 1, availableSlots: free - 1 });
 
     if (oldRef && oldSnap?.exists()) {
       const oldData = oldSnap.data();
-      const oldField = "availableSlots" in oldData && !("availableSlot" in oldData) ? "availableSlots" : "availableSlot";
-      const oldFree = Number(oldData[oldField] ?? 0);
+      const oldFree = Number(oldData.availableSlot ?? oldData.availableSlots ?? 0);
       const capacity = Number(oldData.slotCapacity ?? Number.POSITIVE_INFINITY);
-      tx.update(oldRef, { [oldField]: Math.min(capacity, oldFree + 1) });
+      const restored = Math.min(capacity, oldFree + 1);
+      tx.update(oldRef, { availableSlot: restored, availableSlots: restored });
     }
 
     const entry: ScheduleHistoryEntry = {
