@@ -1,0 +1,97 @@
+/* Participants of a group document request (staff screens + receipt). */
+
+.gp-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e8eef9;
+  color: #1e3a8a;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.gp-badge__more {
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.gp-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gp-person {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 10px;
+  row-gap: 2px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+  text-align: left;
+}
+
+.gp-person__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.gp-person__main strong {
+  color: #0f172a;
+  font-size: 0.9rem;
+}
+
+.gp-person__main small,
+.gp-person__extra {
+  color: #64748b;
+  font-size: 0.78rem;
+}
+
+.gp-person__extra {
+  grid-column: 2;
+}
+
+.gp-role {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.gp-role--host {
+  background: #1e3a8a;
+  color: #ffffff;
+}
+
+.gp-role--member {
+  background: #fef3c7;
+  color: #854d0e;
+}
+
+.gp-list--compact {
+  gap: 4px;
+}
+
+.gp-list--compact .gp-person {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+}
+
+.gp-muted {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.8rem;
+}

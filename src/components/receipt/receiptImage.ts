@@ -1,4 +1,5 @@
 import type { ReceiptData, ReceiptLine } from "./DigitalReceipt";
+import type { GroupParticipant } from "../group/GroupParticipants";
 import { studentText, studentLocale, type StudentLanguage } from "../../dashboards/StudentDashboard/studentLanguage";
 
 /*
@@ -55,7 +56,8 @@ export function drawReceipt(
   receipt: ReceiptData,
   lines: ReceiptLine[],
   paidAt: Date | null,
-  language: StudentLanguage = "en"
+  language: StudentLanguage = "en",
+  participants?: GroupParticipant[]
 ): HTMLCanvasElement {
   const t = (text: string) => studentText(language, text);
   // Draw on a tall scratch canvas, then crop to the used height.
@@ -142,6 +144,21 @@ export function drawReceipt(
   row(isDocument ? "Request" : "Reservation", receipt.referenceId || "—");
   y += 6;
   rule();
+
+  // ---- group participants ----
+  if (participants && participants.length > 1) {
+    ctx.font = `bold 24px ${MONO}`;
+    ctx.fillStyle = INK;
+    ctx.textAlign = "left";
+    ctx.fillText(`${t("Group request")} · ${participants.length} ${t("students")}`, PAD, y);
+    y += 40;
+    for (const person of participants) {
+      const name = person.name === "Name not loaded" ? person.studentId : person.name;
+      row(person.role === "Host" ? "Host" : "Member", `${name} (${person.studentId})`);
+    }
+    y += 6;
+    rule();
+  }
 
   // ---- lines ----
   const items: ReceiptLine[] = lines.length
@@ -249,9 +266,10 @@ export async function downloadReceiptImage(
   receipt: ReceiptData,
   lines: ReceiptLine[],
   paidAt: Date | null,
-  language: StudentLanguage = "en"
+  language: StudentLanguage = "en",
+  participants?: GroupParticipant[]
 ) {
-  const canvas = drawReceipt(receipt, lines, paidAt, language);
+  const canvas = drawReceipt(receipt, lines, paidAt, language, participants);
 
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, "image/png")

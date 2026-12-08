@@ -13,6 +13,21 @@ import {
 
 import { db } from "../../../firebase";
 import { DOCUMENTS } from "../../constants/documents";
+import {
+  accountDisplayName,
+  getCachedAccount,
+  loadStudentAccounts,
+  useStudentAccounts,
+} from "../../services/accountLookup";
+import { useDetailsFor } from "../../services/detailLookup";
+import { GroupBadge, useGroupParticipants } from "../../components/group/GroupParticipants";
+import {
+  DEFAULT_LIST_PERIOD,
+  LIST_PERIOD_OPTIONS,
+  periodLabel,
+  periodStart,
+  type ListPeriod,
+} from "./listPeriod";
 
 import "./DocumentRequests.css";
 
@@ -180,15 +195,6 @@ function documentName(detail: DetailDoc): string {
   );
 }
 
-function accountName(data: Record<string, unknown>): string {
-  const full = [data.firstName, data.lastName]
-    .filter((part) => typeof part === "string" && part)
-    .join(" ")
-    .trim();
-
-  return full || String(data.name || "").trim();
-}
-
 const compact = (value: string) => value.replace(/[^a-z0-9]/g, "");
 
 /**
@@ -279,16 +285,10 @@ function downloadCsv(rows: Row[]) {
 
 function DocumentRequests() {
   const [requests, setRequests] = useState<RequestDoc[]>([]);
-  const [details, setDetails] = useState<
-    Record<string, DetailDoc[]>
-  >({});
-  const [studentNames, setStudentNames] = useState<
-    Record<string, string>
-  >({});
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [accountsError, setAccountsError] = useState(false);
+  const [period, setPeriod] = useState<ListPeriod>(DEFAULT_LIST_PERIOD);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -299,9 +299,16 @@ function DocumentRequests() {
 
   /* ---------- live data ---------- */
 
+  // Only requests from the chosen period are loaded and kept live.
   useEffect(() => {
+    setLoading(true);
+    const since = periodStart(period);
+    const source = since
+      ? query(collection(db, "document_requests"), where("created_at", ">=", since))
+      : collection(db, "document_requests");
+
     const unsubscribe = onSnapshot(
-      collection(db, "document_requests"),
+      source,
       (snapshot) => {
         setRequests(
           snapshot.docs.map(
@@ -321,61 +328,39 @@ function DocumentRequests() {
     );
 
     return unsubscribe;
-  }, []);
+  }, [period]);
 
-  useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "document_request_details"),
-      (snapshot) => {
-        const grouped: Record<string, DetailDoc[]> = {};
+  // Documents of the listed requests only. Drafts have none yet.
+  const details = useDetailsFor(
+    "document_request_details",
+    "request_id",
+    requests
+      .filter((request) => String(request.status || "").toUpperCase() !== "DRAFT")
+      .map((request) => request.request_id || request.id)
+  ) as Record<string, DetailDoc[]>;
 
-        snapshot.docs.forEach((item) => {
-          const data = item.data();
-          const requestId = String(data.request_id || "");
+  /* Host + accepted classmates of each group request (also searchable). */
+  const groupParticipants = useGroupParticipants(
+    requests.map((request) => ({
+      requestId: request.request_id || request.id,
+      hostId: String(request.student_id || ""),
+      method: request.request_method,
+    }))
+  );
 
-          if (!requestId) return;
+  // Accounts of the listed students only.
+  const { accounts, error: accountsError } = useStudentAccounts(
+    requests.map((request) => request.student_id)
+  );
 
-          (grouped[requestId] ||= []).push({
-            id: item.id,
-            ...data,
-          } as DetailDoc);
-        });
-
-        setDetails(grouped);
-      },
-      (snapshotError) => {
-        console.error("Could not load request details:", snapshotError);
-      }
-    );
-
-    return unsubscribe;
-  }, []);
-
-  useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "accounts"),
-      (snapshot) => {
-        const names: Record<string, string> = {};
-
-        snapshot.docs.forEach((item) => {
-          const data = item.data();
-          const studentId = normalizeId(data.student_id);
-          const name = accountName(data);
-
-          if (studentId && name) names[studentId] = name;
-        });
-
-        setStudentNames(names);
-        setAccountsError(false);
-      },
-      (snapshotError) => {
-        console.error("Could not load accounts:", snapshotError);
-        setAccountsError(true);
-      }
-    );
-
-    return unsubscribe;
-  }, []);
+  const studentNames = useMemo(() => {
+    const names: Record<string, string> = {};
+    accounts.forEach((data, key) => {
+      const name = accountDisplayName(data);
+      if (name) names[key] = name;
+    });
+    return names;
+  }, [accounts]);
 
   /* ---------- derived rows ---------- */
 
@@ -410,6 +395,10 @@ function DocumentRequests() {
             documents.join(" "),
             statusLabel(status),
             request.claim_code || "",
+            ...(groupParticipants[displayId] ?? []).flatMap((person) => [
+              person.name,
+              person.studentId,
+            ]),
           ]
             .join(" ")
             .toLowerCase(),
@@ -417,7 +406,7 @@ function DocumentRequests() {
       })
       .map((row) => ({ ...row, searchCompact: compact(row.searchText) }))
       .sort((a, b) => b.createdMs - a.createdMs);
-  }, [requests, details, studentNames]);
+  }, [requests, details, studentNames, groupParticipants]);
 
   const filteredRows = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -504,6 +493,11 @@ function DocumentRequests() {
               : Promise.resolve(null),
           ]);
 
+        // Group members may not be in the list; look up their names.
+        await loadStudentAccounts(
+          memberSnap.docs.map((item) => item.data().student_id)
+        ).catch(() => undefined);
+
         if (cancelled) return;
 
         const logs: LogEntry[] = logSnap.docs
@@ -529,7 +523,7 @@ function DocumentRequests() {
               id: item.id,
               studentId,
               name:
-                studentNames[normalizeId(studentId)] || "Unknown",
+                accountDisplayName(getCachedAccount(studentId)) || "Unknown",
               invitation: String(data.invitation_status || ""),
             };
           }
@@ -576,7 +570,7 @@ function DocumentRequests() {
     return () => {
       cancelled = true;
     };
-  }, [selectedRequestId, selectedScheduleId, studentNames]);
+  }, [selectedRequestId, selectedScheduleId]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -642,7 +636,7 @@ function DocumentRequests() {
 
       <div className="requests-summary">
         <div className="request-stat">
-          <span>All Requests</span>
+          <span>All Requests ({periodLabel(period).toLowerCase()})</span>
           <strong>{stats.all}</strong>
         </div>
 
@@ -697,6 +691,21 @@ function DocumentRequests() {
               </option>
             ))}
           </select>
+
+          <select
+            value={period}
+            aria-label="Time period"
+            onChange={(event) => {
+              setPeriod(event.target.value as ListPeriod);
+              setPage(1);
+            }}
+          >
+            {LIST_PERIOD_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="requests-table-wrapper">
@@ -739,6 +748,7 @@ function DocumentRequests() {
                       <small className="request-subtext">
                         {row.studentId}
                       </small>
+                      <GroupBadge participants={groupParticipants[row.displayId]} />
                     </td>
 
                     <td>

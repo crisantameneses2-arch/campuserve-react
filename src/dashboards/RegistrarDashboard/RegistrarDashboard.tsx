@@ -1,18 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
- // addDoc,
   collection,
   deleteDoc,
   doc,
   onSnapshot,
- // query,
+  query,
   runTransaction,
   serverTimestamp,
+  Timestamp,
   updateDoc,
+  where,
+  type DocumentData,
+  type QuerySnapshot,
 } from "firebase/firestore";
 import { signOut } from "firebase/auth";
 import { auth, db } from "../../../firebase";
 import { notify, studentAudience } from "../../services/notifications";
+import { useStudentAccounts } from "../../services/accountLookup";
+import { useDetailsFor } from "../../services/detailLookup";
+import {
+  GroupBadge,
+  GroupParticipantList,
+  isGroupRequest,
+  useGroupParticipants,
+} from "../../components/group/GroupParticipants";
 import {
   approveDocumentRequest,
   markDocumentReadyForPickup,
@@ -141,6 +152,18 @@ const STATUSES: Status[] = [
   "RESCHEDULED",
 ];
 
+/** Requests still being worked on; always loaded, whatever their age. */
+const OPEN_STATUSES: Status[] = [
+  "PENDING",
+  "APPROVED",
+  "PROCESSING",
+  "READY_FOR_PICKUP",
+  "RESCHEDULED",
+];
+
+/** Closed requests are loaded for this many days (History, Reports). */
+const RECENT_DAYS = 365;
+
 const TERMINAL_STATUSES: Status[] = [
   "COMPLETED",
   "DECLINED",
@@ -181,13 +204,6 @@ const dateOnly = (value: any) => {
     month: "short",
     day: "numeric",
   });
-};
-
-const today = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(
-    now.getMonth() + 1,
-  ).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 };
 
 const statusLabel = (status?: Status) =>
@@ -269,11 +285,6 @@ export default function RegistrarDashboard({
   const [activePage, setActivePage] = useState("overview");
   const [menuOpen, setMenuOpen] = useState(true);
   const [allRequests, setAllRequests] = useState<RequestRecord[]>([]);
-  const [studentCollegesById, setStudentCollegesById] = useState<Record<string, string>>({});
-  const [collegeAssignmentsLoaded, setCollegeAssignmentsLoaded] = useState(false);
-  const [requestDetails, setRequestDetails] = useState<
-    Record<string, DetailRecord[]>
-  >({});
   const [schedules, setSchedules] = useState<ScheduleRecord[]>([]);
   const [selected, setSelected] =
     useState<RequestRecord | null>(null);
@@ -336,50 +347,87 @@ export default function RegistrarDashboard({
     isAllCollegesDepartment(account.department)
       ? "All Colleges"
       : collegesFromDepartment(account.department).join(" • ") || "Assignment not set";
+  /*
+   * Requests the Registrar works with, instead of every request ever:
+   *   - every open request (any age), so nothing waiting is missed;
+   *   - everything from the last 12 months, for History and Reports
+   *     (the longest report period is this year).
+   * The two lists are merged by ID.
+   */
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "document_requests"),
-      (snapshot) => {
-        const rows = snapshot.docs.map(
-          (item) =>
-            ({
-              id: item.id,
-              ...item.data(),
-            }) as RequestRecord,
-        );
-        setAllRequests(rows);
-        setLoading(false);
-      },
-      (snapshotError) => {
-        setError(
-          `Could not load document requests: ${snapshotError.message}`,
-        );
-        setLoading(false);
-      },
-    );
-    return unsubscribe;
+    let openSnapshot: QuerySnapshot<DocumentData> | null = null;
+    let recentSnapshot: QuerySnapshot<DocumentData> | null = null;
+
+    const update = () => {
+      if (!openSnapshot || !recentSnapshot) return;
+      const byId = new Map<string, RequestRecord>();
+      [openSnapshot, recentSnapshot].forEach((snapshot) =>
+        snapshot.docs.forEach((item) =>
+          byId.set(item.id, { id: item.id, ...item.data() } as RequestRecord),
+        ),
+      );
+      setAllRequests([...byId.values()]);
+      setLoading(false);
+    };
+
+    const handleError = (snapshotError: Error) => {
+      setError(
+        `Could not load document requests: ${snapshotError.message}`,
+      );
+      setLoading(false);
+    };
+
+    const unsubscribers = [
+      onSnapshot(
+        query(
+          collection(db, "document_requests"),
+          where("status", "in", OPEN_STATUSES),
+        ),
+        (snapshot) => {
+          openSnapshot = snapshot;
+          update();
+        },
+        handleError,
+      ),
+      onSnapshot(
+        query(
+          collection(db, "document_requests"),
+          where(
+            "created_at",
+            ">=",
+            Timestamp.fromMillis(Date.now() - RECENT_DAYS * 24 * 60 * 60 * 1000),
+          ),
+        ),
+        (snapshot) => {
+          recentSnapshot = snapshot;
+          update();
+        },
+        handleError,
+      ),
+    ];
+    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, []);
+  /* Colleges of the listed students only (looked up once each), used to
+     show each registrar the requests of their assigned colleges. */
+  const {
+    accounts: studentAccounts,
+    error: accountsError,
+    ready: collegeAssignmentsLoaded,
+  } = useStudentAccounts(allRequests.map((request) => request.student_id));
+
+  const studentCollegesById = useMemo(() => {
+    const colleges: Record<string, string> = {};
+    studentAccounts.forEach((data, studentId) => {
+      if (!["student", "alumni"].includes(String(data.role || ""))) return;
+      const college = normalizeCollege(data.college as string | undefined);
+      if (studentId && college) colleges[studentId] = college;
+    });
+    return colleges;
+  }, [studentAccounts]);
+
   useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "accounts"),
-      (snapshot) => {
-        const colleges: Record<string, string> = {};
-        snapshot.docs.forEach((item) => {
-          const data = item.data();
-          if (!["student", "alumni"].includes(String(data.role || ""))) return;
-          const studentId = normalizeStudentId(data.student_id);
-          const college = normalizeCollege(data.college);
-          if (studentId && college) colleges[studentId] = college;
-        });
-        setStudentCollegesById(colleges);
-        setCollegeAssignmentsLoaded(true);
-      },
-      (snapshotError) => {
-        setError("Could not load student college assignments: " + snapshotError.message);
-      },
-    );
-    return unsubscribe;
-  }, []);
+    if (accountsError) setError("Could not load student college assignments.");
+  }, [accountsError]);
   const requests = useMemo(() => {
     const assignedColleges = collegesFromDepartment(account.department);
     if (isAllCollegesDepartment(account.department)) {
@@ -423,39 +471,22 @@ export default function RegistrarDashboard({
     }
     if (latestRequest !== selected) setSelected(latestRequest);
   }, [requests, selected]);
-  useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "document_request_details"),
-      (snapshot) => {
-        const grouped: Record<
-          string,
-          DetailRecord[]
-        > = {};
-        snapshot.docs.forEach((item) => {
-          const data = item.data();
-          const detail = {
-            id: item.id,
-            ...data,
-          } as DetailRecord;
-          const requestId = String(
-            data.request_id || "",
-          );
-          if (!requestId) return;
-          if (!grouped[requestId]) {
-            grouped[requestId] = [];
-          }
-          grouped[requestId].push(detail);
-        });
-        setRequestDetails(grouped);
-      },
-      (snapshotError) => {
-        setError(
-          `Could not load requested documents: ${snapshotError.message}`,
-        );
-      },
-    );
-    return unsubscribe;
-  }, []);
+  /* Requested documents of the listed requests only (drafts have none). */
+  const requestDetails = useDetailsFor(
+    "document_request_details",
+    "request_id",
+    allRequests
+      .filter((request) => String(request.status || "").toUpperCase() !== "DRAFT")
+      .map((request) => request.request_id || request.id),
+  ) as Record<string, DetailRecord[]>;
+  /* Host + accepted classmates of each group request. */
+  const groupParticipants = useGroupParticipants(
+    allRequests.map((request) => ({
+      requestId: request.request_id || request.id,
+      hostId: request.student_id || "",
+      method: request.request_method,
+    })),
+  );
   useEffect(() => {
     const unsubscribe = onSnapshot(
       collection(db, "claimingSchedules"),
@@ -641,7 +672,9 @@ export default function RegistrarDashboard({
       const date =
         getDateValue(request.updated_at);
       if (!date) return false;
-      return date.toISOString().slice(0, 10) === today();
+      // Compare local dates: toISOString() is UTC, which in the Philippines
+      // (UTC+8) still shows yesterday's date before 8 AM.
+      return date.toDateString() === new Date().toDateString();
     },
   ).length;
   const notifications = requests
@@ -838,7 +871,8 @@ export default function RegistrarDashboard({
         rescheduleScheduleId,
         { id: registrarId, name: registrarName },
       );
-      await notify({
+      // Sent in the background; the registrar doesn't wait for it.
+      void notify({
         audience: studentAudience(rescheduleTarget.student_id),
         type: "RESCHEDULED",
         title: isReschedule ? "Document request rescheduled" : "Claiming schedule assigned",
@@ -1407,6 +1441,12 @@ export default function RegistrarDashboard({
               <td>
                 {request.student_id ||
                   "—"}
+                {isGroupRequest(request.request_method) && (
+                  <>
+                    <br />
+                    <GroupBadge participants={groupParticipants[request.request_id || request.id]} />
+                  </>
+                )}
               </td>
               <td>
                 <div className="document-cell">
@@ -1830,7 +1870,7 @@ export default function RegistrarDashboard({
                 <section className="rd-detail-section rd-detail-card rd-request-info-card">
                   <h3>Request Information</h3>
                   <div className="rd-detail-grid">
-                    <div><span>Student ID</span><strong>{selected.student_id || "—"}</strong></div>
+                    <div><span>{isGroupRequest(selected.request_method) ? "Host Student ID" : "Student ID"}</span><strong>{selected.student_id || "—"}</strong></div>
                     <div><span>Request Method</span><strong>{selected.request_method === "WITH_OTHERS" ? "Group request" : selected.request_method ? "Individual" : "—"}</strong></div>
                     <div><span>Date Submitted</span><strong>{dateOnly(selected.submitted_at || selected.created_at)}</strong></div>
                     {selected.claiming_schedule_id && <div><span>Pickup Schedule</span><strong>{selected.requested_date || "—"} · {selected.requested_time || "—"}</strong></div>}
@@ -1843,6 +1883,17 @@ export default function RegistrarDashboard({
                     </div>
                   )}
                 </section>
+
+                {isGroupRequest(selected.request_method) && (
+                  <section className="rd-detail-section rd-detail-card rd-documents-card">
+                    <h3>
+                      Group Participants
+                      {groupParticipants[selected.request_id || selected.id] &&
+                        ` (${groupParticipants[selected.request_id || selected.id].length})`}
+                    </h3>
+                    <GroupParticipantList participants={groupParticipants[selected.request_id || selected.id]} />
+                  </section>
+                )}
 
                 <section className="rd-detail-section rd-detail-card rd-documents-card">
                   <h3>Requested Documents</h3>
@@ -2083,6 +2134,15 @@ export default function RegistrarDashboard({
                   )}
                 </p>
               </div>
+              {isGroupRequest(claimResult.request_method) && (
+                <div className="rd-detail-section">
+                  <h4>Group Participants</h4>
+                  <GroupParticipantList
+                    compact
+                    participants={groupParticipants[claimResult.request_id || claimResult.id]}
+                  />
+                </div>
+              )}
               <button
                 className="primary-button wide-button"
                 disabled={

@@ -10,6 +10,10 @@ import {
 } from "firebase/firestore";
 
 import { db } from "../../../firebase";
+import {
+  accountDisplayName,
+  useStudentAccounts,
+} from "../../services/accountLookup";
 
 import "./ActivityLogs.css";
 
@@ -177,9 +181,6 @@ function downloadCsv(rows: LogRow[]) {
 
 function ActivityLogs() {
   const [rawLogs, setLogs] = useState<LogRow[]>([]);
-  const [studentNames, setStudentNames] = useState<
-    Record<string, string>
-  >({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -260,36 +261,20 @@ function ActivityLogs() {
     return unsubscribe;
   }, []);
 
-  // Student actions are logged with the student ID, so look up names.
-  useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "accounts"),
-      (snapshot) => {
-        const names: Record<string, string> = {};
+  // Student actions are logged with the student ID, so look up names
+  // for the students in the loaded logs only.
+  const { accounts } = useStudentAccounts(
+    rawLogs.filter((log) => log.role === "student").map((log) => log.actorId)
+  );
 
-        snapshot.docs.forEach((item) => {
-          const data = item.data();
-          const studentId = String(data.student_id || "")
-            .trim()
-            .toUpperCase();
-          const name =
-            [data.firstName, data.lastName]
-              .filter((part) => typeof part === "string" && part)
-              .join(" ")
-              .trim() || String(data.name || "").trim();
-
-          if (studentId && name) names[studentId] = name;
-        });
-
-        setStudentNames(names);
-      },
-      (snapshotError) => {
-        console.error("Could not load accounts:", snapshotError);
-      }
-    );
-
-    return unsubscribe;
-  }, []);
+  const studentNames = useMemo(() => {
+    const names: Record<string, string> = {};
+    accounts.forEach((data, key) => {
+      const name = accountDisplayName(data);
+      if (name) names[key] = name;
+    });
+    return names;
+  }, [accounts]);
 
   const logs = useMemo(
     () =>

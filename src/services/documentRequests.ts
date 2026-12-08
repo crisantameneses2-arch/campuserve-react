@@ -2,6 +2,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocsFromServer,
   onSnapshot,
   query,
@@ -10,6 +11,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type Transaction,
 } from "firebase/firestore";
 
@@ -21,6 +23,8 @@ import {
 } from "./settings";
 import { logActivity } from "./activityLog";
 import { canPickUpDocument } from "../utils/documentPickup";
+import { assertDocumentLimits, forgetDocumentHistory } from "./documentLimits";
+import { assertSameCollege } from "./groupRequests";
 
 /* =========================================================
    TYPES
@@ -206,6 +210,11 @@ export async function finalizeDraftGroupDocumentRequest(
 
   const copiesPerMember = input.details.reduce((total, detail) => total + detail.quantity, 0);
   await assertCopiesAllowed(copiesPerMember);
+  // Each member gets their own copies, so check everyone's limits.
+  await assertDocumentLimits(
+    [input.student_id, ...input.acceptedStudentIds],
+    input.details
+  );
   const requestRef = doc(db, "document_requests", request_id);
   const detailRefs = input.details.map(() => doc(collection(db, "document_request_details")));
 
@@ -258,7 +267,10 @@ export async function finalizeDraftGroupDocumentRequest(
     return totals;
   });
 
-  await logActivity(
+  forgetDocumentHistory(input.student_id, ...input.acceptedStudentIds);
+
+  // The student doesn't wait for the log; it never throws.
+  void logActivity(
     { id: input.student_id, name: input.student_id, role: "student" },
     "REQUEST_SUBMITTED",
     `Submitted group document request ${request_id}.`,
@@ -285,7 +297,8 @@ export async function finalizeDraftGroupDocumentRequest(
  * finalizeDraftGroupDocumentRequest()
  */
 export async function createDocumentRequest(
-  input: CreateDocumentRequestInput
+  input: CreateDocumentRequestInput,
+  details: DocumentDetailInput[] = []
 ): Promise<string> {
     await assertFeatureEnabled("documentRequests");
   await assertCopiesAllowed(input.number_of_copies);
@@ -335,15 +348,22 @@ export async function createDocumentRequest(
     claim_code: null,
   };
 
-  await setDoc(
-    doc(
-      db,
-      "document_requests",
-      request_id
-    ),
-    requestData
-  );
-  await logActivity(
+  /*
+   * The request and all its documents are saved in one batch: one trip
+   * to the database instead of one per document, and the request never
+   * exists without its documents.
+   */
+  const batch = writeBatch(db);
+  batch.set(doc(db, "document_requests", request_id), requestData);
+  details.forEach((detail) => {
+    const detailRef = doc(collection(db, "document_request_details"));
+    batch.set(detailRef, { ...detail, detail_id: detailRef.id, request_id });
+  });
+  await batch.commit();
+  forgetDocumentHistory(input.student_id);
+
+  // The student doesn't wait for the log; it never throws.
+  void logActivity(
     { id: input.student_id, name: input.student_id, role: "student" },
     "REQUEST_SUBMITTED",
     `Submitted document request ${request_id}.`,
@@ -446,6 +466,11 @@ export async function createGroupMember(
 ): Promise<string> {
   const member_id = crypto.randomUUID();
   const invitation_token = crypto.randomUUID();
+
+  // Only classmates from the host's own college can join.
+  const draftSnapshot = await getDoc(doc(db, "document_requests", request_id));
+  const hostId = String(draftSnapshot.data()?.student_id ?? "");
+  if (hostId) await assertSameCollege(hostId, student_id);
 
   await runTransaction(db, async (transaction) => {
     const draft = await readGroupDraft(transaction, request_id);

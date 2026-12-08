@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { subscribeToDocumentRequestDetails } from "../../services/documentRequests";
 import { toDate } from "../../utils/format";
 import { downloadReceiptImage } from "./receiptImage";
+import { useGroupParticipants } from "../group/GroupParticipants";
 
 import "./DigitalReceipt.css";
 
@@ -33,6 +34,10 @@ export type ReceiptData = {
   claimCode?: string;
   studentName: string;
   studentId: string;
+  /** Who made the request; differs from studentId for a group member. */
+  hostId?: string;
+  /** request_method of a document request ("WITH_OTHERS" = group). */
+  requestMethod?: string;
   /** Lines known up front (item reservations). */
   lines?: ReceiptLine[];
 };
@@ -53,11 +58,38 @@ export default function DigitalReceipt({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
 
+  /* A group request's receipt names the host who paid and lists
+     everyone the payment covers. */
+  const groups = useGroupParticipants(
+    receipt.kind === "DOCUMENT" && receipt.requestId
+      ? [{
+          requestId: receipt.requestId,
+          hostId: receipt.hostId || receipt.studentId,
+          method: receipt.requestMethod,
+        }]
+      : []
+  );
+  const participants = receipt.requestId ? groups[receipt.requestId] : undefined;
+  const host = participants?.[0];
+  const payerName =
+    host && host.name !== "Name not loaded"
+      ? host.name
+      : receipt.hostId && receipt.hostId !== receipt.studentId
+        ? receipt.hostId
+        : receipt.studentName;
+  const payerId = host?.studentId || receipt.hostId || receipt.studentId;
+
   async function handleDownload() {
     setSaving(true);
     setSaveError("");
     try {
-      await downloadReceiptImage(receipt, lines, toDate(receipt.paidAt), language);
+      await downloadReceiptImage(
+        { ...receipt, studentName: payerName, studentId: payerId },
+        lines,
+        toDate(receipt.paidAt),
+        language,
+        participants
+      );
     } catch (error) {
       setSaveError(
         error instanceof Error ? error.message : "Couldn't download the receipt."
@@ -176,17 +208,37 @@ export default function DigitalReceipt({
               </div>
               <div>
                 <dt>{t("Received from")}</dt>
-                <dd>{receipt.studentName}</dd>
+                <dd>{payerName}</dd>
               </div>
               <div>
                 <dt>{t("Student ID")}</dt>
-                <dd>{receipt.studentId || "—"}</dd>
+                <dd>{payerId || "—"}</dd>
               </div>
               <div>
                 <dt>{isDocument ? t("Request") : t("Reservation")}</dt>
                 <dd>{receipt.referenceId}</dd>
               </div>
             </dl>
+
+            {participants && participants.length > 1 && (
+              <>
+                <div className="rcp-rule" />
+                <p className="rcp-group-title">
+                  {t("Group request")} · {participants.length} {t("students")}
+                </p>
+                <ul className="rcp-lines rcp-group">
+                  {participants.map((person) => (
+                    <li key={`${person.role}-${person.studentId}`}>
+                      <span>
+                        {person.name === "Name not loaded" ? person.studentId : person.name}
+                        <small>{person.studentId}</small>
+                      </span>
+                      <b>{t(person.role === "Host" ? "Host" : "Member")}</b>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
 
             <div className="rcp-rule" />
 

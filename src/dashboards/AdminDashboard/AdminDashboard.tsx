@@ -5,7 +5,11 @@ import { useEffect, useState } from "react";
 
 import {
   collection,
+  getCountFromServer,
   getDocs,
+  or,
+  query,
+  where,
 } from "firebase/firestore";
 
 import { signOut } from "firebase/auth";
@@ -151,82 +155,57 @@ function AdminDashboard({
     setStatsLoading(true);
 
     try {
-      // ==============================
-      // TOTAL STUDENTS
-      // ==============================
+      /*
+       * Firestore counts these on the server, so only four numbers are
+       * downloaded instead of every account, request, reservation and
+       * notification. All counts run at the same time.
+       */
+      const count = async (source: Parameters<typeof getCountFromServer>[0]) =>
+        (await getCountFromServer(source)).data().count;
 
-      const accountsSnapshot = await getDocs(
-        collection(db, "accounts")
-      );
+      const [
+        studentCount,
+        deletedStudentCount,
+        pendingRequests,
+        activeReservations,
+        systemAlerts,
+      ] = await Promise.all([
+        count(query(collection(db, "accounts"), where("role", "==", "student"))),
+        count(
+          query(
+            collection(db, "accounts"),
+            where("role", "==", "student"),
+            where("status", "==", "deleted")
+          )
+        ),
+        count(
+          query(
+            collection(db, "document_requests"),
+            where("status", "in", ["PENDING", "Pending", "pending"])
+          )
+        ),
+        count(
+          query(
+            collection(db, "itemReservations"),
+            where("status", "in", [
+              "active",
+              "Active",
+              "ACTIVE",
+              "approved",
+              "Approved",
+              "APPROVED",
+            ])
+          )
+        ),
+        count(
+          query(
+            collection(db, "notifications"),
+            or(where("Is_Read", "==", false), where("isRead", "==", false))
+          )
+        ),
+      ]);
 
-      const totalStudents =
-        accountsSnapshot.docs.filter((document) => {
-          const data = document.data();
-
-          return (
-            data.role === "student" &&
-            data.status !== "deleted"
-          );
-        }).length;
-
-      // ==============================
-      // PENDING DOCUMENT REQUESTS
-      // ==============================
-
-      const requestsSnapshot = await getDocs(
-        collection(db, "documentRequests")
-      );
-
-      const pendingRequests =
-        requestsSnapshot.docs.filter((document) => {
-          const data = document.data();
-
-          const status = String(
-            data.status ?? data.Status ?? ""
-          ).toLowerCase();
-
-          return status === "pending";
-        }).length;
-
-      // ==============================
-      // ACTIVE ITEM RESERVATIONS
-      // ==============================
-
-      const reservationsSnapshot = await getDocs(
-        collection(db, "itemReservations")
-      );
-
-      const activeReservations =
-        reservationsSnapshot.docs.filter((document) => {
-          const data = document.data();
-
-          const status = String(
-            data.status ?? data.Status ?? ""
-          ).toLowerCase();
-
-          return (
-            status === "active" ||
-            status === "approved"
-          );
-        }).length;
-
-      // ==============================
-      // SYSTEM ALERTS
-      // ==============================
-
-      const notificationsSnapshot = await getDocs(
-        collection(db, "notifications")
-      );
-
-      const systemAlerts =
-        notificationsSnapshot.docs.filter((document) => {
-          const data = document.data();
-
-          return (
-            data.Is_Read === false ||
-            data.isRead === false
-          );
-        }).length;
+      const totalStudents = studentCount - deletedStudentCount;
 
       // ==============================
       // UPDATE DASHBOARD

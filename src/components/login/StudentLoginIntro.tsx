@@ -137,6 +137,12 @@ export default function StudentLoginIntro({ onFinish }: {
         "--intro-duration": `${INTRO_DURATION_MS}ms`,
         "--intro-exit": `${INTRO_EXIT_MS}ms`,
       } as CSSProperties}
+      // A tap or click anywhere skips the intro. The Sound button keeps
+      // its own job; the Skip button already calls finish.
+      onClick={(event) => {
+        if ((event.target as Element).closest("button")) return;
+        finish();
+      }}
     >
       <header className="student-login-intro__header">
         <LoginBrandLockup name="CampuServe" />
@@ -158,7 +164,10 @@ export default function StudentLoginIntro({ onFinish }: {
         aria-hidden="true" />
 
       <footer className="student-login-intro__footer">
-        <span className="student-login-intro__status">{t("Signed in")}</span>
+        <div className="student-login-intro__statusline">
+          <span className="student-login-intro__status">{t("Signed in")}</span>
+          <span className="student-login-intro__hint">{t("Tap anywhere to skip")}</span>
+        </div>
         <span className="student-login-intro__opening" role="status">{t("Opening your dashboard…")}</span>
         <div
           className={`student-login-intro__progress${playing ? " is-playing" : ""}`}

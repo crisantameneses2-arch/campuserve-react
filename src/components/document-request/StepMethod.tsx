@@ -5,6 +5,7 @@ import {
 } from "react";
 
 import {
+  groupCollegeProblem,
   lookupGroupStudent,
   type GroupStudent,
 } from "../../services/groupRequests";
@@ -192,16 +193,23 @@ export default function StepMethod({
     try {
       setIsSearching(true);
 
-      const student =
-        await lookupGroupStudent(
-          cleanedStudentId
-        );
+      const [student, host] = await Promise.all([
+        lookupGroupStudent(cleanedStudentId),
+        lookupGroupStudent(currentStudentId),
+      ]);
 
       if (!student) {
         setSearchError(
           "Student ID not found."
         );
 
+        return;
+      }
+
+      // Only classmates from the same college can join.
+      const collegeProblem = groupCollegeProblem(host, student);
+      if (collegeProblem) {
+        setSearchError(collegeProblem);
         return;
       }
 
@@ -499,7 +507,7 @@ export default function StepMethod({
 
           <span className="rwx-choice__copy">
             <strong>{t("Group request")}</strong>
-            <small>{t("Invite other students to join this request.")}</small>
+            <small>{t("Invite classmates from your college to join this request.")}</small>
           </span>
 
           <span className="rwx-radio" aria-hidden="true" />

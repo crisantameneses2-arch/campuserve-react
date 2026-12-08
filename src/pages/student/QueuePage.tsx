@@ -15,6 +15,7 @@ import {
   subscribeToStudentDocumentRequests,
 } from "../../services/documentRequests";
 import {
+  bestCheckInBlocker,
   checkInBlocker,
   checkInToQueue,
   leaveQueue,
@@ -428,7 +429,7 @@ export default function QueuePage({
                   id: String(row.request_id),
                   name: names[String(row.request_id)] || t("Document request"),
                 }))}
-                firstBlocker={ready.length > 0 ? checkInBlocker(ready[0]) : null}
+                firstBlocker={bestCheckInBlocker(ready)}
                 onOpenClaimStub={onOpenClaimStub}
                 compact={compact}
                 selectedBlocker={(() => {

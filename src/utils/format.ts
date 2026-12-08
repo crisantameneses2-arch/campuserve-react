@@ -18,6 +18,7 @@ export const STATUS_LABELS: Record<string, string> = {
   COMPLETED: "Completed",
   DECLINED: "Declined",
   CANCELLED: "Cancelled",
+  SHREDDED: "Shredded",
   RESCHEDULED: "Rescheduled",
 };
 

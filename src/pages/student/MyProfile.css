@@ -41,6 +41,27 @@
     radial-gradient(circle at 70% 120%, rgba(245, 222, 87, 0.22), transparent 42%);
 }
 
+/* The student's college logo, faint and partly off the right edge. */
+.mpx-hero__logo {
+  position: absolute;
+  top: 50%;
+  right: -34px;
+  width: 210px;
+  height: 210px;
+  object-fit: contain;
+  opacity: 0.22;
+  transform: translateY(-50%) rotate(-8deg);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Round seals are cut to their circle so the square photo's corners
+   don't show. */
+.mpx-hero__logo.is-round {
+  border-radius: 50%;
+  clip-path: circle(49%);
+}
+
 .mpx-avatar {
   position: relative;
   flex: none;
@@ -383,6 +404,14 @@
 
   .mpx-hero h2 {
     font-size: calc(22px * var(--student-text-scale, 1));
+  }
+
+  .mpx-hero__logo {
+    top: 18px;
+    right: -40px;
+    width: 150px;
+    height: 150px;
+    transform: rotate(-8deg);
   }
 
   .mpx-stats {

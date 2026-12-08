@@ -18,6 +18,8 @@ import {
     updateDoc,
     addDoc,
     serverTimestamp,
+    type DocumentData,
+    type QueryDocumentSnapshot,
 } from "firebase/firestore";
 
 import { db } from "../../../firebase";
@@ -114,6 +116,128 @@ type GeneralOfficeDashboardProps = {
         status?: string;
     };
 };
+
+
+/* Firestore document -> inventory row (shared by the live listener and
+   the manual Refresh button). */
+function toInventoryItem(
+    document: QueryDocumentSnapshot<DocumentData>
+): InventoryItem {
+
+    const data = document.data() as any;
+
+    return {
+        id: document.id,
+        itemName: data.itemName || "",
+        size: data.size || "",
+        price: Number(data.price) || 0,
+
+        totalStock: Number(data.totalStock) || 0,
+        onlineStock: Number(data.onlineStock) || 0,
+        walkInStock: Number(data.walkInStock) || 0,
+
+        availableOnline: Number(data.availableOnline) || 0,
+        availableWalkIn: Number(data.availableWalkIn) || 0,
+
+        reservedQuantity: Number(data.reservedQuantity) || 0,
+        soldOnline: Number(data.soldOnline) || 0,
+        soldWalkIn: Number(data.soldWalkIn) || 0,
+
+        status: data.status || "In Stock",
+    };
+}
+
+/* Firestore document -> reservation row. */
+function toReservation(
+    document: QueryDocumentSnapshot<DocumentData>
+): ItemReservation {
+
+    const data = document.data();
+
+    const items: ReservationItem[] =
+        Array.isArray(data.items)
+            ? data.items.map((item: any) => ({
+
+                inventoryId:
+                    item.inventoryId || "",
+
+                itemName:
+                    item.itemName || "",
+
+                price:
+                    Number(item.price) || 0,
+
+                quantity:
+                    Number(item.quantity) || 0,
+
+                size:
+                    item.size || "",
+
+                subtotal:
+                    Number(item.subtotal) || 0,
+
+                purchaseType:
+                    item.purchaseType === "Walk-in"
+                        ? "Walk-in"
+                        : "Online",
+            }))
+            : [];
+
+    return {
+        id: document.id,
+
+        reservationId:
+            data.reservationId || document.id,
+
+        claimStubId:
+            data.claimStubId || "",
+
+        paymentCode:
+            data.paymentCode || "",
+
+        payment_status:
+            data.payment_status || "UNPAID",
+
+        fullName:
+            data.fullName || "",
+
+        studentId:
+            data.studentId || "",
+
+        mobileNumber:
+            data.mobileNumber || "",
+
+        program:
+            data.program || "",
+
+        pickupDate:
+            data.pickupDate || "",
+
+        claimedAt:
+            data.claimedAt || "",
+
+
+        status:
+            data.status || "Pending",
+
+        totalAmount:
+            Number(data.totalAmount) || 0,
+
+        createdAt:
+            data.createdAt || null,
+
+        cancellationReason:
+            data.cancellationReason || "",
+
+        items: items,
+    };
+}
+
+/* Newest reservation first. */
+function sortNewestFirst(list: ItemReservation[]): ItemReservation[] {
+    const millis = (value: any) => (value?.toMillis ? value.toMillis() : 0);
+    return [...list].sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
+}
 
 function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
@@ -325,7 +449,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 }
             );
 
-            await logActivity(
+            void logActivity(
                 logActor,
                 "INVENTORY_UPDATED",
                 `Updated stock for ${selectedInventoryItem.itemName} (${selectedInventoryItem.size}).`,
@@ -339,7 +463,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             setShowEditStockModal(false);
             setSelectedInventoryItem(null);
 
-            await loadInventory();
 
         } catch (error) {
 
@@ -352,17 +475,29 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
     // LOAD INVENTORY
     // =========================
 
+    /*
+     * Inventory stays live: changes (approvals, claims, stock edits)
+     * arrive on their own, so actions don't reload the whole list.
+     */
     useEffect(() => {
+        setLoadingInventory(true);
 
-        if (
-            activePage === "Inventory" ||
-            activePage === "Requests" ||
-            activePage === "Reports"
-        ) {
-            loadInventory();
-        }
+        const unsubscribe = onSnapshot(
+            collection(db, "inventory"),
+            (snapshot) => {
+                setInventory(snapshot.docs.map(toInventoryItem));
+                setLoadingInventory(false);
+            },
+            (error) => {
+                console.error("Error loading inventory:", error);
+                setLoadingInventory(false);
+            }
+        );
 
-    }, [activePage]);
+        return () => unsubscribe();
+    }, []);
+
+    /* Manual refresh (Refresh button); normally the live listener is enough. */
 
     const loadInventory = async () => {
 
@@ -375,30 +510,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             );
 
             const inventoryData: InventoryItem[] =
-                inventorySnapshot.docs.map((document) => {
-
-                    const data = document.data() as any;
-
-                    return {
-                        id: document.id,
-                        itemName: data.itemName || "",
-                        size: data.size || "",
-                        price: Number(data.price) || 0,
-
-                        totalStock: Number(data.totalStock) || 0,
-                        onlineStock: Number(data.onlineStock) || 0,
-                        walkInStock: Number(data.walkInStock) || 0,
-
-                        availableOnline: Number(data.availableOnline) || 0,
-                        availableWalkIn: Number(data.availableWalkIn) || 0,
-
-                        reservedQuantity: Number(data.reservedQuantity) || 0,
-                        soldOnline: Number(data.soldOnline) || 0,
-                        soldWalkIn: Number(data.soldWalkIn) || 0,
-
-                        status: data.status || "In Stock",
-                    };
-                });
+                inventorySnapshot.docs.map(toInventoryItem);
 
             setInventory(inventoryData);
 
@@ -416,20 +528,8 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
     // LOAD RESERVATIONS
     // =========================
 
-    useEffect(() => {
-
-        if (
-            activePage === "Reservations" ||
-            activePage === "Requests" ||
-            activePage === "Claiming" ||
-            activePage === "Dashboard" ||
-            activePage === "Transactions" ||
-            activePage === "Reports"
-        ) {
-            loadReservations();
-        }
-
-    }, [activePage]);
+    /* Manual refresh (Refresh button); the live listener below keeps the
+       list up to date on its own. */
 
     const loadReservations = async () => {
 
@@ -442,105 +542,9 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             );
 
             const reservationData: ItemReservation[] =
-                reservationSnapshot.docs.map((document) => {
+                reservationSnapshot.docs.map(toReservation);
 
-                    const data = document.data();
-
-                    const items: ReservationItem[] =
-                        Array.isArray(data.items)
-                            ? data.items.map((item: any) => ({
-
-                                inventoryId:
-                                    item.inventoryId || "",
-
-                                itemName:
-                                    item.itemName || "",
-
-                                price:
-                                    Number(item.price) || 0,
-
-                                quantity:
-                                    Number(item.quantity) || 0,
-
-                                size:
-                                    item.size || "",
-
-                                subtotal:
-                                    Number(item.subtotal) || 0,
-
-                                purchaseType:
-                                    item.purchaseType === "Walk-in"
-                                        ? "Walk-in"
-                                        : "Online",
-                            }))
-                            : [];
-
-                    return {
-                        id: document.id,
-
-                        reservationId:
-                            data.reservationId || document.id,
-
-                        claimStubId:
-                            data.claimStubId || "",
-
-                        paymentCode:
-                            data.paymentCode || "",
-
-                        payment_status:
-                            data.payment_status || "UNPAID",
-
-                        fullName:
-                            data.fullName || "",
-
-                        studentId:
-                            data.studentId || "",
-
-                        mobileNumber:
-                            data.mobileNumber || "",
-
-                        program:
-                            data.program || "",
-
-                        pickupDate:
-                            data.pickupDate || "",
-
-                        claimedAt:
-                            data.claimedAt || "",
-
-
-                        status:
-                            data.status || "Pending",
-
-                        totalAmount:
-                            Number(data.totalAmount) || 0,
-
-                        createdAt:
-                            data.createdAt || null,
-
-                        cancellationReason:
-                            data.cancellationReason || "",
-
-                        items: items,
-                    };
-                });
-
-            reservationData.sort((a, b) => {
-
-                const dateA =
-                    a.createdAt?.toMillis
-                        ? a.createdAt.toMillis()
-                        : 0;
-
-                const dateB =
-                    b.createdAt?.toMillis
-                        ? b.createdAt.toMillis()
-                        : 0;
-
-                return dateB - dateA;
-            });
-
-            setReservations(reservationData);
+            setReservations(sortNewestFirst(reservationData));
 
         } catch (error) {
 
@@ -556,9 +560,19 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
     // =========================
 
     useEffect(() => {
+        setLoadingReservations(true);
+
         const unsubscribe = onSnapshot(
             collection(db, "itemReservations"),
             (snapshot) => {
+                /*
+                 * One live listener feeds both the reservation lists and
+                 * the notifications. After the first load only changes
+                 * are sent, so actions no longer reload every reservation.
+                 */
+                setReservations(sortNewestFirst(snapshot.docs.map(toReservation)));
+                setLoadingReservations(false);
+
                 // First snapshot: remember existing reservations.
                 // Do not notify the user about old records.
                 if (!hasInitialReservationSnapshot.current) {
@@ -664,6 +678,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                     "Real-time reservation listener error:",
                     error
                 );
+                setLoadingReservations(false);
             }
         );
 
@@ -688,14 +703,13 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 }
             );
 
-            await logActivity(
+            void logActivity(
                 logActor,
                 "RESERVATION_PICKUP_UPDATED",
                 `Changed the pickup date of reservation ${reservationId}.`,
                 { pickupDate: newPickupDate }
             );
 
-            await loadReservations();
 
         } catch (error) {
 
@@ -792,7 +806,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 }
             );
 
-            await logActivity(
+            void logActivity(
                 logActor,
                 "RESERVATION_CANCELLED",
                 `Cancelled reservation ${selectedReservationForCancel.id}.`,
@@ -812,8 +826,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             setSelectedReservationForCancel(null);
             setCancellationReason("");
 
-            await loadReservations();
-            await loadInventory();
 
         } catch (error) {
 
@@ -839,7 +851,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 }
             );
 
-            await loadReservations();
 
         } catch (error) {
 
@@ -1028,14 +1039,12 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 }
             );
 
-            await logActivity(
+            void logActivity(
                 logActor,
                 "RESERVATION_APPROVED",
                 `Approved reservation ${reservationId}.`
             );
 
-            await loadReservations();
-            await loadInventory();
             alert(
                 "Reservation approved. Stock has been reserved successfully."
             );
@@ -1239,14 +1248,12 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 }
             );
 
-            await logActivity(
+            void logActivity(
                 logActor,
                 "RESERVATION_CLAIMED",
                 `Marked reservation ${reservationId} as claimed.`
             );
 
-            await loadReservations();
-            await loadInventory();
 
             alert(
                 "Reservation successfully claimed! Reserved quantities have been updated."
@@ -1333,7 +1340,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 }
             );
 
-            await logActivity(
+            void logActivity(
                 logActor,
                 "RESERVATION_CREATED",
                 `Entered a new reservation ${reservationId}.`,
@@ -1370,7 +1377,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 purchaseType: "Walk-in"
             });
 
-            await loadReservations();
 
         } catch (error) {
 
