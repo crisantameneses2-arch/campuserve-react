@@ -160,7 +160,7 @@ function catalogEntry(snapshot: { exists: () => boolean; data: () => any }, cata
   };
 }
 
-function validateAndBuildDetails(details: DocumentDetailInput[], catalog: Map<string, ReturnType<typeof catalogEntry>>, memberCount: number) {
+function validateAndBuildDetails(details: Omit<DocumentDetailInput, "subtotal">[], catalog: Map<string, ReturnType<typeof catalogEntry>>, memberCount: number) {
   if (!details.length) throw new Error("Select at least one document before submitting.");
   return details.map((detail) => {
     if (!Number.isInteger(detail.quantity) || detail.quantity < 1) throw new Error("Each document must have at least one copy.");
@@ -184,7 +184,7 @@ function validateAndBuildDetails(details: DocumentDetailInput[], catalog: Map<st
 function validateUsageAndAdd(
   usageByStudent: Map<string, DailyUsage>,
   memberIds: string[],
-  details: DocumentDetailInput[],
+    details: Omit<DocumentDetailInput, "subtotal">[],
   catalog: Map<string, ReturnType<typeof catalogEntry>>,
   now: Date,
 ) {
