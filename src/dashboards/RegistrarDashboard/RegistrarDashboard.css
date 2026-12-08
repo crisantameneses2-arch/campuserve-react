@@ -532,8 +532,11 @@ body {
 
 .rd-approval-document-prices { display: grid; gap: 9px; margin-top: 8px; }
 .rd-approval-document-prices > label { display: grid; gap: 6px; color: #526b84; font-size: 12px; font-weight: 600; }
-.rd-approval-price-input { display: flex; align-items: center; gap: 7px; max-width: 180px; padding: 0 10px; border: 1px solid #cbd8e6; border-radius: 8px; background: white; }
-.rd-approval-price-input input { width: 100%; padding: 8px 0; border: 0; outline: 0; color: #163c67; }
+.rd-approval-price-input { display: flex; align-items: center; gap: 7px; max-width: 180px; padding: 0 10px; border: 1px solid #cbd8e6; border-radius: 8px; background: #fff; color: #163c67; }
+.registrar-layout .rd-approval-price-input input { width: 100%; padding: 8px 0; border: 0; outline: 0; background: transparent; color: #163c67; -webkit-text-fill-color: #163c67; caret-color: #163c67; color-scheme: light; }
+.rd-approval-price-input:focus-within { border-color: #163c67; box-shadow: 0 0 0 3px rgba(22, 60, 103, 0.12); }
+.registrar-layout.is-dark .rd-approval-price-input { border-color: #40536a; background: #172231; color: #e7edf5; }
+.registrar-layout.is-dark .rd-approval-price-input input { color: #e7edf5; -webkit-text-fill-color: #e7edf5; caret-color: #e7edf5; color-scheme: dark; }
 
 .registrar-calendar { max-width: 380px; margin: 18px auto; padding: 14px; border: 1px solid #e0e8f0; border-radius: 12px; }
 .registrar-calendar-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
@@ -5041,4 +5044,31 @@ body {
   .rd-bulk-selection-bar > span { flex-basis: 100%; order: 3; }
   .rd-request-progress-step { font-size: 9px; }
   .rd-request-workspace > .rd-detail-panel { min-width: 0; }
+}
+
+/* Request table checkboxes */
+.registrar-layout .rd-unified-request-table input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 2px solid #163c67;
+  border-radius: 4px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.registrar-layout .rd-unified-request-table input[type="checkbox"]:checked::after {
+  content: "";
+  width: 4px;
+  height: 8px;
+  margin-top: -2px;
+  border: solid #163c67;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
 }
