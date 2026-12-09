@@ -527,6 +527,7 @@ function CashierDashboard({ account }: CashierDashboardProps) {
   const getName = (payment: PaymentRecord) =>
     payment.fullName ||
     payment.name ||
+    [payment.studentInfo?.firstName, payment.studentInfo?.lastName].filter(Boolean).join(" ") ||
     payment.student_id ||
     payment.studentId ||
     "Unknown";
