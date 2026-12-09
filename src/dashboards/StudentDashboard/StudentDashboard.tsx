@@ -1209,6 +1209,7 @@ export default function StudentDashboard({
               {activePage === "itemReservation" && (
                 <ItemReservation
                   studentId={studentId}
+                  account={account}
                   onBack={() => go("dashboard")}
                 />
               )}

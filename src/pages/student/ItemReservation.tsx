@@ -60,10 +60,42 @@ type CartItem = {
   price: number;
 };
 
+/** The logged-in account. Its details go on the reservation, so the student never types them. */
+type ReservationAccount = {
+  name?: string;
+  firstName?: string;
+  middleName?: string;
+  lastName?: string;
+  suffix?: string;
+  contactNumber?: string;
+  mobileNumber?: string;
+  program?: string;
+};
+
 type ItemReservationProps = {
   studentId: string;
+  account?: ReservationAccount;
   onBack: () => void;
 };
+
+type StudentDetails = {
+  fullName: string;
+  mobileNumber: string;
+  program: string;
+};
+
+function detailsFromAccount(account?: ReservationAccount | null): StudentDetails {
+  const builtName = [account?.firstName, account?.middleName, account?.lastName, account?.suffix]
+    .map((part) => String(part || "").trim())
+    .filter(Boolean)
+    .join(" ");
+
+  return {
+    fullName: String(account?.name || "").trim() || builtName,
+    mobileNumber: String(account?.contactNumber || account?.mobileNumber || "").trim(),
+    program: String(account?.program || "").trim(),
+  };
+}
 
 const categories = [
   "All",
@@ -93,6 +125,7 @@ function getCategory(itemName: string) {
 
 export default function ItemReservation({
   studentId,
+  account,
   onBack,
 }: ItemReservationProps) {
   const { t } = useStudentTranslation();
@@ -171,27 +204,42 @@ export default function ItemReservation({
     });
   }
 
-  // Student information
-  const [fullName, setFullName] = useState("");
-  const [mobileNumber, setMobileNumber] = useState("");
-  const [program, setProgram] = useState("");
-  // Whether the account already had a mobile number (then it is not editable here)
-  const [accountHasMobile, setAccountHasMobile] = useState(false);
-  const [detailsLoaded, setDetailsLoaded] = useState(false);
+  // Student information: taken from the logged-in account, then refreshed
+  // from the accounts collection in case the profile changed since login.
+  const [studentDetails, setStudentDetails] = useState<StudentDetails>(() =>
+    detailsFromAccount(account)
+  );
+
+  useEffect(() => {
+    setStudentDetails((current) => {
+      const fromAccount = detailsFromAccount(account);
+      const next = {
+        fullName: current.fullName || fromAccount.fullName,
+        mobileNumber: current.mobileNumber || fromAccount.mobileNumber,
+        program: current.program || fromAccount.program,
+      };
+      const unchanged =
+        next.fullName === current.fullName &&
+        next.mobileNumber === current.mobileNumber &&
+        next.program === current.program;
+      return unchanged ? current : next;
+    });
+  }, [account]);
 
   // =========================
   // LOAD STUDENT INFORMATION
   // =========================
 
   useEffect(() => {
+    if (!studentId) return;
+
+    let cancelled = false;
+
     const fetchStudentDetails = async () => {
       try {
-        const studentQuery = query(
-          collection(db, "accounts"),
-          where("student_id", "==", studentId)
+        const snapshot = await getDocs(
+          query(collection(db, "accounts"), where("student_id", "==", studentId))
         );
-
-        const snapshot = await getDocs(studentQuery);
 
         // Students and alumni both reserve items; prefer those roles if the ID matches several accounts
         const accountDoc =
@@ -199,40 +247,26 @@ export default function ItemReservation({
             ["student", "alumni"].includes(String(d.data().role || ""))
           ) || snapshot.docs[0];
 
-        if (accountDoc) {
-          const studentData = accountDoc.data();
+        if (!accountDoc || cancelled) return;
 
-          const builtName = [
-            studentData.firstName,
-            studentData.middleName,
-            studentData.lastName,
-            studentData.suffix,
-          ]
-            .map((part) => String(part || "").trim())
-            .filter(Boolean)
-            .join(" ");
+        const fresh = detailsFromAccount(accountDoc.data() as ReservationAccount);
 
-          const mobile = String(
-            studentData.contactNumber || studentData.mobileNumber || ""
-          ).trim();
-
-          setFullName(String(studentData.name || "").trim() || builtName);
-          setMobileNumber(mobile);
-          setAccountHasMobile(Boolean(mobile));
-          setProgram(String(studentData.program || "").trim());
-        } else {
-          console.error("Student account not found:", studentId);
-        }
+        // Keep what the session already had for any field the stored account lacks
+        setStudentDetails((current) => ({
+          fullName: fresh.fullName || current.fullName,
+          mobileNumber: fresh.mobileNumber || current.mobileNumber,
+          program: fresh.program || current.program,
+        }));
       } catch (error) {
         console.error("Error fetching student information:", error);
-      } finally {
-        setDetailsLoaded(true);
       }
     };
 
-    if (studentId) {
-      fetchStudentDetails();
-    }
+    fetchStudentDetails();
+
+    return () => {
+      cancelled = true;
+    };
   }, [studentId]);
 
   // =========================
@@ -508,17 +542,6 @@ export default function ItemReservation({
     }
 
     // Validate student information
-    if (!fullName.trim() || !program.trim()) {
-      window.alert(
-        t("Your name or program is missing from your account. Please ask the Registrar to update your records.")
-      );
-      return;
-    }
-
-    if (!mobileNumber.trim()) {
-      window.alert(t("Please enter your mobile number."));
-      return;
-    }
 
     // Validate cart
     if (cart.length === 0) {
@@ -676,11 +699,12 @@ export default function ItemReservation({
 
             studentId,
 
-            fullName: fullName.trim(),
+            // Sent automatically from the student's account for the General Office
+            fullName: studentDetails.fullName || studentId,
 
-            mobileNumber: mobileNumber.trim(),
+            mobileNumber: studentDetails.mobileNumber,
 
-            program: program.trim(),
+            program: studentDetails.program,
 
             items: verifiedItems,
 
@@ -717,7 +741,7 @@ export default function ItemReservation({
         await logActivity(
           {
             id: studentId,
-            name: fullName.trim() || studentId,
+            name: studentDetails.fullName || studentId,
             role: "student",
           },
           "RESERVATION_CREATED",
@@ -903,7 +927,7 @@ export default function ItemReservation({
           </button>
         </div>
 
-        <div className="irx-checkout">
+        <div className="irx-checkout irx-checkout--single">
           {/* ITEMS */}
 
           <section className="irx-panel" aria-label={t("Reserved items")}>
@@ -986,74 +1010,10 @@ export default function ItemReservation({
               </span>
               <strong>{formatPrice(cartTotal)}</strong>
             </div>
-          </section>
-
-          {/* STUDENT */}
-
-          <section className="irx-panel" aria-label={t("Student details")}>
-            <div className="irx-panel__head">
-              <h2>{t("Your details")}</h2>
-            </div>
-
-            <div className="irx-form">
-              <div className="irx-field">
-                <label htmlFor="irx-name">{t("Full name")}</label>
-                <input
-                  id="irx-name"
-                  type="text"
-                  value={fullName}
-                  readOnly
-                  placeholder={detailsLoaded ? t("Not on your account") : t("Loading…")}
-                />
-              </div>
-
-              <div className="irx-field">
-                <label htmlFor="irx-student-id">{t("Student ID")}</label>
-                <input
-                  id="irx-student-id"
-                  type="text"
-                  value={studentId}
-                  readOnly
-                />
-              </div>
-
-              <div className="irx-field">
-                <label htmlFor="irx-mobile">{t("Mobile number")}</label>
-                <input
-                  id="irx-mobile"
-                  type="tel"
-                  value={mobileNumber}
-                  readOnly={accountHasMobile}
-                  onChange={(event) =>
-                    setMobileNumber(event.target.value)
-                  }
-                  placeholder={detailsLoaded ? t("Enter mobile number") : t("Loading…")}
-                />
-              </div>
-
-              <div className="irx-field">
-                <label htmlFor="irx-program">{t("Program")}</label>
-                <input
-                  id="irx-program"
-                  type="text"
-                  value={program}
-                  readOnly
-                  placeholder={detailsLoaded ? t("Not on your account") : t("Loading…")}
-                />
-              </div>
-            </div>
-
-            <p className="irx-note">
-              {t("These details come from your account. To change them, contact the Registrar.")}
-            </p>
-
-            <p className="irx-note">
-              {t("Once approved, your items must be claimed within seven (7) days, or the reservation is cancelled and the items go back to stock.")}
-            </p>
 
             <button
               type="button"
-              className="irx-btn irx-btn--primary irx-btn--block"
+              className="irx-btn irx-btn--primary irx-btn--block irx-checkout__reserve"
               onClick={handleReserve}
               disabled={reserving || cart.length === 0}
             >
