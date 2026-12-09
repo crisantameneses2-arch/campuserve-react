@@ -175,6 +175,9 @@ export default function ItemReservation({
   const [fullName, setFullName] = useState("");
   const [mobileNumber, setMobileNumber] = useState("");
   const [program, setProgram] = useState("");
+  // Whether the account already had a mobile number (then it is not editable here)
+  const [accountHasMobile, setAccountHasMobile] = useState(false);
+  const [detailsLoaded, setDetailsLoaded] = useState(false);
 
   // =========================
   // LOAD STUDENT INFORMATION
@@ -185,23 +188,45 @@ export default function ItemReservation({
       try {
         const studentQuery = query(
           collection(db, "accounts"),
-          where("student_id", "==", studentId),
-          where("role", "==", "student")
+          where("student_id", "==", studentId)
         );
 
         const snapshot = await getDocs(studentQuery);
 
-        if (!snapshot.empty) {
-          const studentData = snapshot.docs[0].data();
+        // Students and alumni both reserve items; prefer those roles if the ID matches several accounts
+        const accountDoc =
+          snapshot.docs.find((d) =>
+            ["student", "alumni"].includes(String(d.data().role || ""))
+          ) || snapshot.docs[0];
 
-          setFullName(studentData.name || "");
-          setMobileNumber(studentData.contactNumber || "");
-          setProgram(studentData.program || "");
+        if (accountDoc) {
+          const studentData = accountDoc.data();
+
+          const builtName = [
+            studentData.firstName,
+            studentData.middleName,
+            studentData.lastName,
+            studentData.suffix,
+          ]
+            .map((part) => String(part || "").trim())
+            .filter(Boolean)
+            .join(" ");
+
+          const mobile = String(
+            studentData.contactNumber || studentData.mobileNumber || ""
+          ).trim();
+
+          setFullName(String(studentData.name || "").trim() || builtName);
+          setMobileNumber(mobile);
+          setAccountHasMobile(Boolean(mobile));
+          setProgram(String(studentData.program || "").trim());
         } else {
           console.error("Student account not found:", studentId);
         }
       } catch (error) {
         console.error("Error fetching student information:", error);
+      } finally {
+        setDetailsLoaded(true);
       }
     };
 
@@ -483,18 +508,15 @@ export default function ItemReservation({
     }
 
     // Validate student information
-    if (!fullName.trim()) {
-      window.alert(t("Please enter your full name."));
+    if (!fullName.trim() || !program.trim()) {
+      window.alert(
+        t("Your name or program is missing from your account. Please ask the Registrar to update your records.")
+      );
       return;
     }
 
     if (!mobileNumber.trim()) {
       window.alert(t("Please enter your mobile number."));
-      return;
-    }
-
-    if (!program.trim()) {
-      window.alert(t("Please enter your program."));
       return;
     }
 
@@ -715,10 +737,6 @@ export default function ItemReservation({
 
       // Clear reservation data
       setCart([]);
-
-      setFullName("");
-      setMobileNumber("");
-      setProgram("");
 
       setSelectedItem(null);
       setSelectedSize(null);
@@ -984,10 +1002,8 @@ export default function ItemReservation({
                   id="irx-name"
                   type="text"
                   value={fullName}
-                  onChange={(event) =>
-                    setFullName(event.target.value)
-                  }
-                  placeholder={t("Enter your full name")}
+                  readOnly
+                  placeholder={detailsLoaded ? t("Not on your account") : t("Loading…")}
                 />
               </div>
 
@@ -1007,10 +1023,11 @@ export default function ItemReservation({
                   id="irx-mobile"
                   type="tel"
                   value={mobileNumber}
+                  readOnly={accountHasMobile}
                   onChange={(event) =>
                     setMobileNumber(event.target.value)
                   }
-                  placeholder={t("Enter mobile number")}
+                  placeholder={detailsLoaded ? t("Enter mobile number") : t("Loading…")}
                 />
               </div>
 
@@ -1020,13 +1037,15 @@ export default function ItemReservation({
                   id="irx-program"
                   type="text"
                   value={program}
-                  onChange={(event) =>
-                    setProgram(event.target.value)
-                  }
-                  placeholder={t("e.g. BSIT")}
+                  readOnly
+                  placeholder={detailsLoaded ? t("Not on your account") : t("Loading…")}
                 />
               </div>
             </div>
+
+            <p className="irx-note">
+              {t("These details come from your account. To change them, contact the Registrar.")}
+            </p>
 
             <p className="irx-note">
               {t("Once approved, your items must be claimed within seven (7) days, or the reservation is cancelled and the items go back to stock.")}
