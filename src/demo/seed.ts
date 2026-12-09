@@ -12,6 +12,9 @@ const ts = (msAgo: number) => ({ __ts: Date.now() - msAgo });
 const CTE = "COLLEGE OF TEACHER EDUCATION";
 const CCS = "COLLEGE OF COMPUTING SCIENCES";
 const CBPA = "COLLEGE OF BUSINESS AND PUBLIC ADMINISTRATION";
+const CASL = "COLLEGE OF ARTS, SCIENCES AND LETTERS";
+const CIT = "COLLEGE OF INDUSTRIAL TECHNOLOGY";
+const CTHM = "COLLEGE OF HOSPITALITY AND TOURISM MANAGEMENT";
 
 type Seed = Record<string, Record<string, Record<string, unknown>>>;
 
@@ -44,6 +47,21 @@ function student(
       semester: "1st Semester",
       campus: "Lingayen Campus",
       contactNumber: "09171234567",
+    },
+  };
+}
+
+function alumnus(id: string, firstName: string, lastName: string, college: string, program: string, yearGraduated: string) {
+  const [key, data] = Object.entries(student(id, firstName, lastName, college, program, "", ""))[0];
+  return {
+    [key]: {
+      ...data,
+      role: "alumni",
+      yearGraduated,
+      semester: "",
+      province: "Pangasinan",
+      municipality: "Lingayen",
+      barangay: "Poblacion",
     },
   };
 }
@@ -233,10 +251,47 @@ export function DEMO_SEED(): Seed {
       ...student("22-LN-0104", "Mark", "Villanueva", CTE, "Bachelor of Secondary Education", "4th Year", "B"),
       ...student("22-LN-0204", "Carlo", "Mendoza", CCS, "Bachelor of Science in Information Technology", "3rd Year"),
       ...student("22-LN-0305", "Bea", "Garcia", CBPA, "Bachelor of Public Administration"),
+
+      // Two more students for every college.
+      ...student("22-LN-0401", "Patricia", "Aquino", CASL, "Bachelor of Science in Biology", "3rd Year"),
+      ...student("22-LN-0402", "Joshua", "Bautista", CASL, "Bachelor of Arts in English Language", "4th Year", "B"),
+      ...student("22-LN-0403", "Kimberly", "Torres", CBPA, "Bachelor of Science in Business Administration - Major in Financial Management", "2nd Year"),
+      ...student("22-LN-0404", "Paolo", "Navarro", CBPA, "Bachelor of Public Administration", "4th Year", "B"),
+      ...student("22-LN-0405", "Nicole", "Ramirez", CCS, "Bachelor of Science in Computer Science", "4th Year"),
+      ...student("22-LN-0406", "Kevin", "Flores", CCS, "Bachelor of Science in Information Technology", "2nd Year", "B"),
+      ...student("22-LN-0407", "Camille", "Domingo", CTHM, "Bachelor of Science Hospitality Management", "3rd Year"),
+      ...student("22-LN-0408", "Adrian", "Soriano", CTHM, "Bachelor of Science Hospitality Management", "4th Year", "B"),
+      ...student("22-LN-0409", "Jasmine", "Cruz", CTE, "Bachelor of Technical- Vocational Teacher Education", "3rd Year"),
+      ...student("22-LN-0410", "Miguel", "Pascual", CTE, "Bachelor of Secondary Education", "2nd Year", "B"),
+      ...student("22-LN-0411", "Rachelle", "Manalo", CIT, "Bachelor Industrial Technology - Major in Food Service Management", "4th Year"),
+      ...student("22-LN-0412", "Daniel", "Ocampo", CIT, "Bachelor Industrial Technology - Major in Electrical Technology", "3rd Year", "B"),
+
+      // Alumni.
+      ...alumnus("18-LN-0501", "Kristine", "Lopez", CTE, "Bachelor of Secondary Education", "2022"),
+      ...alumnus("17-LN-0502", "Rafael", "Gonzales", CCS, "Bachelor of Science in Information Technology", "2021"),
+      ...alumnus("19-LN-0503", "Andrea", "Salazar", CBPA, "Bachelor of Public Administration", "2023"),
+      ...alumnus("16-LN-0504", "Victor", "Castro", CIT, "Bachelor Industrial Technology - Major in Automotive Technology", "2020"),
       ...staff("registrar", "registrar", "Rosa", "Fernandez", {
-        department: "All Colleges",
+        department: "All Departments / Offices",
         position: "Head Registrar",
         isRegistrarHead: true,
+      }),
+      // One registrar for each department group, as in the real system.
+      ...staff("registrar.caslccs", "registrar", "Teresa", "Lim", {
+        department: "COLLEGE OF ARTS, SCIENCES AND LETTERS / COLLEGE OF COMPUTING SCIENCES",
+        position: "Registrar",
+      }),
+      ...staff("registrar.citcthm", "registrar", "Eduardo", "Morales", {
+        department: "COLLEGE OF INDUSTRIAL TECHNOLOGY / COLLEGE OF HOSPITALITY AND TOURISM MANAGEMENT",
+        position: "Registrar",
+      }),
+      ...staff("registrar.cbpa", "registrar", "Gloria", "Dizon", {
+        department: "COLLEGE OF BUSINESS AND PUBLIC ADMINISTRATION",
+        position: "Registrar",
+      }),
+      ...staff("registrar.cte", "registrar", "Hernan", "Valdez", {
+        department: "COLLEGE OF TEACHER EDUCATION",
+        position: "Registrar",
       }),
       ...staff("cashier", "cashier", "Liza", "Ramos", { department: "Cashier's Office", position: "Cashier" }),
       ...staff("office", "general_office", "Ramon", "Castillo", { department: "General Office", position: "Staff" }),
