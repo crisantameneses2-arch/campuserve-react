@@ -164,6 +164,12 @@ export default function RegistrarQueue({
     setIdChecked(false);
   }, [currentId]);
 
+  /* A ticket only exists after the student scanned the office QR code while
+     signed in, and it already holds their claim codes. So the scan itself
+     confirms the claim code: the window only has to check the school ID. */
+  const qrConfirmedCodes = (current?.claim_codes || []).map(String).filter(Boolean);
+  const claimCodeConfirmed = Boolean(codeChecked) || qrConfirmedCodes.length > 0;
+
   const requestsById = useMemo(
     () => new Map(requests.map((request) => [request.request_id, request])),
     [requests]
@@ -400,10 +406,14 @@ export default function RegistrarQueue({
               {/* Step 1: claim code */}
               <div className="rq-check">
                 <label htmlFor="rq-claim-code" className="rq-label">
-                  1 · CLAIM CODE THE STUDENT SHOWS
+                  {qrConfirmedCodes.length > 0 ? "1 · CLAIM CODE" : "1 · CLAIM CODE THE STUDENT SHOWS"}
                 </label>
                 {codeChecked ? (
                   <p className="rq-ok">✓ {codeChecked} matches</p>
+                ) : qrConfirmedCodes.length > 0 ? (
+                  <p className="rq-ok">
+                    ✓ Confirmed by QR check-in ({qrConfirmedCodes.join(", ")}). No need to type the claim code.
+                  </p>
                 ) : (
                   <div className="rq-code-row">
                     <input
@@ -439,7 +449,13 @@ export default function RegistrarQueue({
                 <input
                   type="checkbox"
                   checked={idChecked}
-                  onChange={(event) => setIdChecked(event.target.checked)}
+                  onChange={(event) => {
+                    setIdChecked(event.target.checked);
+                    // The student is at the window: mark the number as being served.
+                    if (event.target.checked && current.status === "CALLED") {
+                      void startServingTicket(current, actor);
+                    }
+                  }}
                 />
                 <span>
                   <span className="rq-label">2 · SCHOOL ID</span>
@@ -450,7 +466,7 @@ export default function RegistrarQueue({
               <button
                 type="button"
                 className="primary-button rq-release"
-                disabled={!codeChecked || !idChecked || busy === "release"}
+                disabled={!claimCodeConfirmed || !idChecked || busy === "release"}
                 onClick={() => handleRelease(current)}
               >
                 {busy === "release" ? "Releasing…" : "Release documents"}

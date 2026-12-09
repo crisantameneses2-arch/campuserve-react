@@ -268,7 +268,7 @@ export default function QueuePage({
     if (ticket.status === "CALLED") {
       return {
         title: t("It's your turn!"),
-        text: t("Go to the Registrar's window now and show your claim code."),
+        text: t("Go to the Registrar's window now and show your valid student ID."),
         tone: "now",
       };
     }
@@ -367,7 +367,7 @@ export default function QueuePage({
                   ))}
                 </div>
                 <p className="squ-muted">
-                  {t("Show your claim code and your valid student ID at the window.")}
+                  {t("Your QR check-in already confirms your claim code. Just show your valid student ID at the window.")}
                 </p>
               </div>
               )}
