@@ -152,6 +152,11 @@ function inventory() {
   add("Female - Skirt", ["S", "M", "L"], 320);
   add("Male - Slacks", ["28", "30", "32", "34"], 420);
   add("PE Jogging Pants", ["S", "M", "L", "XL"], 300);
+  add("Female - Ready to Wear Set", ["S", "M", "L", "XL"], 650);
+  add("Male - Ready to Wear Set", ["S", "M", "L", "XL"], 720);
+  add("PE Set", ["S", "M", "L", "XL"], 520);
+  add("Female - Fabric Set", ["N/A"], 450, 30);
+  add("Male - Fabric Set", ["N/A"], 480, 30);
   add("ID Lace", ["N/A"], 60, 100);
   return result;
 }
@@ -242,6 +247,76 @@ function requests() {
   return { document_requests, document_request_details, group_request_members };
 }
 
+/* Notifications, so the bells, lists and "Read All" have something to show. */
+function notifications() {
+  const result: Record<string, Record<string, unknown>> = {};
+  const add = (id: string, audience: string, type: string, title: string, message: string, kind: string | null, relatedId: string | null, hoursAgo: number, readBy: string[] = []) => {
+    result[id] = { audience, type, title, message, kind, relatedId, readBy, createdAt: ts(hoursAgo * 60 * 60 * 1000) };
+  };
+  add("demo-n1", "student:22-LN-0101", "SUBMITTED", "Request submitted", "Your document request DR-DEMO01 was submitted and is waiting for the Registrar's review.", "DOCUMENT", "DR-DEMO01", 24);
+  add("demo-n2", "student:22-LN-0101", "GROUP_REQUEST", "Group request", "Juan Dela Cruz added you to group request DR-DEMOG1.", "DOCUMENT", "DR-DEMOG1", 5, ["22-LN-0101"]);
+  add("demo-n3", "student:22-LN-0101", "INFO", "Welcome to CampuServe", "You can request documents, reserve items and track everything from your dashboard.", null, null, 72);
+  add("demo-n4", "student:22-LN-0204", "STATUS", "Request approved", "Your request DR-DEMO02 was approved. Pay at the Cashier using payment stub PS-DEMO02.", "DOCUMENT", "DR-DEMO02", 48);
+  add("demo-n5", "student:22-LN-0305", "STATUS", "Documents released", "Your request DR-DEMO03 was released. Thank you!", "DOCUMENT", "DR-DEMO03", 15 * 24, ["22-LN-0305"]);
+  add("demo-n6", "student:22-LN-0405", "STATUS", "Reservation approved", "Your reservation IR-DEMO01 was approved. Pay at the Cashier, then claim it at the General Office.", "ITEM", "IR-DEMO01", 20);
+  add("demo-n7", "role:general_office", "SUBMITTED", "New item reservation", "Nicole Ramirez reserved PE Set (M).", "ITEM", "IR-DEMO01", 26);
+  add("demo-n8", "role:registrar", "REMINDER", "Claiming slots running low", "Fewer than 10 claiming slots are left for next week's morning schedule.", "SCHEDULE", null, 3);
+  return result;
+}
+
+/* Item reservations in different stages, for General Office and Cashier. */
+function itemReservations() {
+  const line = (inventoryId: string, itemName: string, size: string, quantity: number, price: number) => ({
+    inventoryId, itemName, size, quantity, price, subtotal: quantity * price, purchaseType: "Online",
+  });
+  return {
+    "IR-DEMO01": {
+      reservationId: "IR-DEMO01",
+      studentId: "22-LN-0405",
+      fullName: "Nicole Ramirez",
+      mobileNumber: "09171234567",
+      program: "Bachelor of Science in Computer Science",
+      items: [line("pe-set-m", "PE Set", "M", 1, 520)],
+      totalAmount: 520,
+      status: "Pending",
+      stockReserved: true,
+      createdAt: ts(26 * 60 * 60 * 1000),
+    },
+    "IR-DEMO02": {
+      reservationId: "IR-DEMO02",
+      studentId: "22-LN-0407",
+      fullName: "Camille Domingo",
+      mobileNumber: "09171234567",
+      program: "Bachelor of Science Hospitality Management",
+      items: [line("female-top-m", "Female - Top", "M", 2, 350), line("female-skirt-m", "Female - Skirt", "M", 1, 320)],
+      totalAmount: 1020,
+      status: "Claimed",
+      paymentStatus: "PAID",
+      payment_confirmed_at: ts(9 * DAY),
+      claimedAt: ts(8 * DAY),
+      stockReserved: true,
+      createdAt: ts(10 * DAY),
+    },
+  };
+}
+
+/* A few activity log entries for the Admin's Activity Logs. */
+function activityLogs() {
+  const result: Record<string, Record<string, unknown>> = {};
+  const add = (id: string, actorId: string, actorName: string, role: string, action: string, description: string, requestId: string | null, msAgo: number) => {
+    result[id] = { actor_id: actorId, actor_name: actorName, actor_role: role, action, description, request_id: requestId, details: {}, timestamp: ts(msAgo) };
+  };
+  add("demo-log1", "22-LN-0305", "22-LN-0305", "student", "REQUEST_SUBMITTED", "Submitted document request DR-DEMO03.", "DR-DEMO03", 20 * DAY);
+  add("demo-log2", "demo-registrar", "Rosa Fernandez", "registrar", "REQUEST_APPROVED", "Approved document request DR-DEMO03.", "DR-DEMO03", 19 * DAY);
+  add("demo-log3", "demo-cashier", "Liza Ramos", "cashier", "PAYMENT_CONFIRMED", "Confirmed payment for DR-DEMO03.", "DR-DEMO03", 18 * DAY);
+  add("demo-log4", "demo-registrar", "Rosa Fernandez", "registrar", "REQUEST_COMPLETED", "Released documents for DR-DEMO03.", "DR-DEMO03", 15 * DAY);
+  add("demo-log5", "22-LN-0204", "22-LN-0204", "student", "REQUEST_SUBMITTED", "Submitted document request DR-DEMO02.", "DR-DEMO02", 3 * DAY);
+  add("demo-log6", "demo-registrar", "Rosa Fernandez", "registrar", "REQUEST_APPROVED", "Approved document request DR-DEMO02.", "DR-DEMO02", 2 * DAY);
+  add("demo-log7", "22-LN-0101", "22-LN-0101", "student", "REQUEST_SUBMITTED", "Submitted document request DR-DEMO01.", "DR-DEMO01", DAY);
+  add("demo-log8", "demo-office", "Ramon Castillo", "general_office", "RESERVATION_CLAIMED", "Marked reservation IR-DEMO02 as claimed.", null, 8 * DAY);
+  return result;
+}
+
 export function DEMO_SEED(): Seed {
   return {
     accounts: {
@@ -294,5 +369,8 @@ export function DEMO_SEED(): Seed {
     claimingSchedules: schedules(),
     inventory: inventory(),
     ...requests(),
+    notifications: notifications(),
+    itemReservations: itemReservations(),
+    activityLogs: activityLogs(),
   };
 }
