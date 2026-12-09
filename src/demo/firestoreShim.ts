@@ -17,7 +17,9 @@ import { DEMO_SEED } from "./seed";
 type Data = Record<string, any>;
 type Store = Record<string, Record<string, Data>>;
 
-const STORAGE_KEY = "campuserve-demo-db-v1";
+// Bump when the sample data in seed.ts changes: browsers holding an older
+// copy then start over with the new sample data automatically.
+const STORAGE_KEY = "campuserve-demo-db-v3";
 
 /* ---------------- Timestamp + special values ---------------- */
 

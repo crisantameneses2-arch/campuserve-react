@@ -225,6 +225,33 @@ function requests() {
     completed_at: ts(15 * DAY),
   });
 
+  // Work for every registrar window: one request to review and one ready
+  // for release, from two different students of that window's colleges.
+  const today = manilaDate(0);
+  const ready = (code: string) => ({
+    status: "READY_FOR_PICKUP",
+    payment_status: "PAID",
+    payment_stub_code: `PS-${code}`,
+    payment_confirmed_at: ts(2 * DAY),
+    approved_at: ts(3 * DAY),
+    claim_code: `CLM-${code}`,
+    claiming_schedule_id: `${today}_AM`,
+    requested_date: today,
+    requested_time: "AM",
+    ready_for_pickup_at: ts(DAY),
+  });
+  // CASL / CCS
+  add("DR-CASL01", "22-LN-0401", "PENDING", 0.5, [["tor", "Official Transcript of Records", 1, 230]], { purpose: "Graduate school application" });
+  add("DR-CCS01", "22-LN-0405", "READY_FOR_PICKUP", 4, [["certified_true_copy", "Certified True Copy", 3, 30]], ready("CCS1"));
+  // CIT / CTHM
+  add("DR-CTHM01", "22-LN-0407", "PENDING", 0.4, [["diploma", "Diploma - 2nd Copy", 1, 280]], { purpose: "Replacement for a damaged diploma" });
+  add("DR-CIT01", "22-LN-0412", "READY_FOR_PICKUP", 4, [["tor", "Official Transcript of Records", 2, 230]], ready("CIT1"));
+  // CBPA
+  add("DR-CBPA01", "22-LN-0403", "PENDING", 0.3, [["certificate_grades", "Certificate of Grades", 1, 60]], { purpose: "Scholarship application" });
+  add("DR-CBPA02", "22-LN-0305", "READY_FOR_PICKUP", 4, [["cav", "Certificate of Authentication & Verification", 1, 60]], ready("CBPA2"));
+  // CTE (Maria's DR-DEMO01 and Juan's group request are waiting for review)
+  add("DR-CTE01", "22-LN-0101", "READY_FOR_PICKUP", 4, [["report_rating", "Report of Rating", 1, 60]], ready("CTE1"));
+
   // A finished group request: Juan (host) + Maria, both from CTE.
   add("DR-DEMOG1", "22-LN-0102", "PENDING", 0.2, [["tor", "Official Transcript of Records", 2, 230]], {
     request_method: "WITH_OTHERS",
