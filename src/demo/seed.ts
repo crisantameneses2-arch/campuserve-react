@@ -220,13 +220,13 @@ function requests() {
     completed_at: ts(15 * DAY),
   });
 
-  // A finished group request: host + two classmates from CTE.
-  add("DR-DEMOG1", "22-LN-0102", "PENDING", 0.2, [["tor", "Official Transcript of Records", 3, 230]], {
+  // A finished group request: Juan (host) + Maria, both from CTE.
+  add("DR-DEMOG1", "22-LN-0102", "PENDING", 0.2, [["tor", "Official Transcript of Records", 2, 230]], {
     request_method: "WITH_OTHERS",
     purpose: "Board exam application",
     finalized_at: ts(0.2 * DAY),
   });
-  ["22-LN-0103", "22-LN-0104"].forEach((memberId, index) => {
+  ["22-LN-0101"].forEach((memberId, index) => {
     const memberDocId = `DR-DEMOG1-M${index + 1}`;
     group_request_members[memberDocId] = {
       member_id: memberDocId,
@@ -247,8 +247,6 @@ export function DEMO_SEED(): Seed {
     accounts: {
       ...student("22-LN-0101", "Maria", "Santos", CTE, "Bachelor of Secondary Education"),
       ...student("22-LN-0102", "Juan", "Dela Cruz", CTE, "Bachelor of Secondary Education"),
-      ...student("22-LN-0103", "Angela", "Reyes", CTE, "Bachelor of Technology and Livelihood Education"),
-      ...student("22-LN-0104", "Mark", "Villanueva", CTE, "Bachelor of Secondary Education", "4th Year", "B"),
       ...student("22-LN-0204", "Carlo", "Mendoza", CCS, "Bachelor of Science in Information Technology", "3rd Year"),
       ...student("22-LN-0305", "Bea", "Garcia", CBPA, "Bachelor of Public Administration"),
 
@@ -256,13 +254,9 @@ export function DEMO_SEED(): Seed {
       ...student("22-LN-0401", "Patricia", "Aquino", CASL, "Bachelor of Science in Biology", "3rd Year"),
       ...student("22-LN-0402", "Joshua", "Bautista", CASL, "Bachelor of Arts in English Language", "4th Year", "B"),
       ...student("22-LN-0403", "Kimberly", "Torres", CBPA, "Bachelor of Science in Business Administration - Major in Financial Management", "2nd Year"),
-      ...student("22-LN-0404", "Paolo", "Navarro", CBPA, "Bachelor of Public Administration", "4th Year", "B"),
       ...student("22-LN-0405", "Nicole", "Ramirez", CCS, "Bachelor of Science in Computer Science", "4th Year"),
-      ...student("22-LN-0406", "Kevin", "Flores", CCS, "Bachelor of Science in Information Technology", "2nd Year", "B"),
       ...student("22-LN-0407", "Camille", "Domingo", CTHM, "Bachelor of Science Hospitality Management", "3rd Year"),
       ...student("22-LN-0408", "Adrian", "Soriano", CTHM, "Bachelor of Science Hospitality Management", "4th Year", "B"),
-      ...student("22-LN-0409", "Jasmine", "Cruz", CTE, "Bachelor of Technical- Vocational Teacher Education", "3rd Year"),
-      ...student("22-LN-0410", "Miguel", "Pascual", CTE, "Bachelor of Secondary Education", "2nd Year", "B"),
       ...student("22-LN-0411", "Rachelle", "Manalo", CIT, "Bachelor Industrial Technology - Major in Food Service Management", "4th Year"),
       ...student("22-LN-0412", "Daniel", "Ocampo", CIT, "Bachelor Industrial Technology - Major in Electrical Technology", "3rd Year", "B"),
 
