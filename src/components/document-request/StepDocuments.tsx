@@ -72,6 +72,7 @@ export default function StepDocuments({
           const inputId = `rwx-doc-${document.id}`;
           const infoId = `${inputId}-info`;
           const infoOpen = openInfo === document.id;
+          const priceUnavailable = document.price === null && document.id !== "others";
 
           return (
             <div
@@ -85,6 +86,7 @@ export default function StepDocuments({
                   className="rwx-visually-hidden"
                   type="checkbox"
                   checked={Boolean(selected)}
+                  disabled={priceUnavailable && !selected}
                   onChange={() =>
                     onToggleDocument(document.id)
                   }
@@ -102,9 +104,11 @@ export default function StepDocuments({
                   <strong>{t(document.name)}</strong>
 
                   <small>
-                    {document.price !== null
-                      ? `${formatPeso(document.price)} per copy`
-                      : t("Specify a document not listed here")}
+                  {priceUnavailable
+                    ? document.id === "others"
+                      ? t("Price will be set by the Cashier")
+                      : t("Temporarily unavailable until the Registrar sets a price")
+                    : `${formatPeso(document.price)} per copy`}
                   </small>
                   <small className="rwx-doc__limits">
                     {`Max ${document.maxPerTransaction} per request${document.maxPer7Days ? ` · ${document.maxPer7Days} per 7 days` : ""}${document.maxPer30Days ? ` · ${document.maxPer30Days} per 30 days` : ""}`}
@@ -214,7 +218,9 @@ export default function StepDocuments({
                         ? copiesPerMember
                           ? t("{amount} per member", { amount: formatPeso(selected.subtotal) })
                           : formatPeso(selected.subtotal)
-                        : t("Price set by registrar")}
+                        : document.id === "others"
+                          ? t("Cashier will set the price")
+                          : t("Price not set; ask the Registrar")}
                     </span>
                   </div>
                 </div>
@@ -237,7 +243,7 @@ const DOCUMENT_INFO: Record<string, string> = {
   certified_true_copy: "A photocopy of one of your school records, stamped and signed by the Registrar as a true copy of the original.",
   report_rating: "Shows your grades for a specific term or school year. Often needed for scholarships, applications and employment.",
   certificate_grades: "Certifies the grades you earned, signed by the Registrar. Often needed for scholarships, applications and employment.",
-  others: "Request a school document that is not on this list. The Registrar will set the price.",
+  others: "Request a school document that is not on this list. The Cashier will confirm the document name and set its price before payment.",
 };
 
 /*

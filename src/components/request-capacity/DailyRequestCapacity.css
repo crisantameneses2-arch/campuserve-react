@@ -1,0 +1,122 @@
+.daily-request-capacity {
+  display: grid;
+  gap: 0.75rem;
+  width: min(100%, 34rem);
+  padding: 1rem 1.15rem;
+  border: 1px solid rgba(112, 82, 166, 0.18);
+  border-radius: 1rem;
+  background: linear-gradient(135deg, #fff 0%, #f5f0ff 100%);
+  box-shadow: 0 0.75rem 2rem rgba(50, 35, 75, 0.08);
+}
+
+.daily-request-capacity__summary,
+.daily-request-capacity__editor {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.daily-request-capacity__summary > div:first-child {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.daily-request-capacity__eyebrow {
+  color: #7052a6;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+}
+
+.daily-request-capacity__summary strong {
+  color: #27213a;
+  font-size: 1rem;
+}
+
+.daily-request-capacity__remaining {
+  display: grid;
+  justify-items: end;
+}
+
+.daily-request-capacity__remaining strong {
+  color: #51377f;
+  font-size: 1.35rem;
+}
+
+.daily-request-capacity__remaining span,
+.daily-request-capacity__editor label span {
+  color: #685f78;
+  font-size: 0.78rem;
+}
+
+.daily-request-capacity__track {
+  overflow: hidden;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: #e7e0f1;
+}
+
+.daily-request-capacity__track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #8062b5;
+  transition: width 180ms ease;
+}
+
+.daily-request-capacity__full {
+  margin: 0;
+  color: #a42e38;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.daily-request-capacity__editor {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  padding-top: 0.2rem;
+}
+
+.daily-request-capacity__editor label {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.daily-request-capacity__editor input {
+  width: 7rem;
+  min-height: 2.4rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid #d5cbe4;
+  border-radius: 0.55rem;
+  background: #fff;
+  color: #27213a;
+}
+
+.daily-request-capacity__editor button {
+  min-height: 2.4rem;
+  padding: 0.4rem 0.85rem;
+  border: 0;
+  border-radius: 0.55rem;
+  background: #60428f;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.daily-request-capacity__editor button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.daily-request-capacity__message {
+  margin: 0;
+  color: #55486b;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 520px) {
+  .daily-request-capacity {
+    width: 100%;
+  }
+}

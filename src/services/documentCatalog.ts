@@ -61,11 +61,10 @@ export async function ensureDocumentCatalog() {
   if (writes > 0) await batch.commit();
 }
 
-export async function saveDocumentPrice(documentId: string, price: number | null, actor: { id: string; name: string }) {
+export async function saveDocumentPrice(documentId: string, price: number, actor: { id: string; name: string }) {
   const document = DOCUMENTS.find((item) => item.id === documentId);
   if (!document) throw new Error("Choose a document from the catalog.");
-  if (price !== null && (!Number.isFinite(price) || price < 0)) throw new Error("Enter a valid price of zero or more.");
-  if (price === null && documentId !== "others") throw new Error("A price is required for this document.");
+  if (!Number.isFinite(price) || price < 0) throw new Error("Enter a valid price of zero or more.");
   await setDoc(doc(db, "document_catalog", documentId), {
     id: document.id,
     name: document.name,

@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import {
   subscribeToStudentDocumentRequests,
 } from "../../services/documentRequests";
+import { statusLabel } from "../../utils/format";
 
 interface StudentRequest {
   request_id: string;
@@ -16,7 +17,7 @@ interface StudentRequest {
   requested_date: string;
   requested_time: string;
   status: string;
-  claim_code: string | null;
+  payment_status?: string;
 }
 
 type DocumentRequestListProps = {
@@ -139,29 +140,20 @@ export default function DocumentRequestList({
             </p>
 
             <p>
-              {t("Schedule:")}{" "}
-              {request.requested_date}
-              {" • "}
-              {request.requested_time}
+              {t("Automatic claiming date:")}{" "}
+              {request.requested_date
+                ? `${request.requested_date}${request.requested_time ? ` • ${request.requested_time}` : ""}`
+                : request.payment_status === "PAID"
+                  ? t("Waiting for an available claiming slot")
+                  : t("Assigned automatically after payment confirmation")}
             </p>
 
             <p>
               {t("Status:")}{" "}
               <strong>
-                {t(request.status.charAt(0).toUpperCase() + request.status.slice(1).toLowerCase().replace(/_/g, " "))}
+                {t(statusLabel(request.status))}
               </strong>
             </p>
-
-            {request.status ===
-              "READY_FOR_PICKUP" && (
-              <Link
-                to={`/student/requests/${request.request_id}/claim`}
-              >
-                <button type="button">
-                  {t("View Claim Stub")}
-                </button>
-              </Link>
-            )}
 
             {onViewDetails && (
               <div

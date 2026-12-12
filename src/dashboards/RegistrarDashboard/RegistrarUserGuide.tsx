@@ -1,13 +1,29 @@
 import type { GuideStep } from "../../components/guide/guideSteps";
 import "../../components/guide/StudentGuide.css";
 
+export type RegistrarGuidePage =
+  | "overview"
+  | "requests"
+  | "queue-release"
+  | "catalog"
+  | "history"
+  | "notifications"
+  | "messages"
+  | "profile"
+  | "settings"
+  | "guide";
+
+export type RegistrarGuideStep = Omit<GuideStep, "page"> & {
+  page?: RegistrarGuidePage;
+};
+
 export type RegistrarGuideTopic = {
   key: string;
   title: string;
   hint: string;
   icon: string;
   page: string;
-  steps: GuideStep[];
+  steps: RegistrarGuideStep[];
 };
 
 export const REGISTRAR_GUIDE_TOPICS: RegistrarGuideTopic[] = [
@@ -19,44 +35,42 @@ export const REGISTRAR_GUIDE_TOPICS: RegistrarGuideTopic[] = [
     page: "overview",
     steps: [
       { target: '[data-tour="registrar-overview"]', title: "Your work at a glance", text: "The overview brings together request activity and the tools you use most. Use the menu to move between registrar tasks." },
-      { target: '[data-tour="registrar-nav-requests"]', nav: true, title: "Document Requests", text: "Open a request to review the student's details, requested documents, purpose, and any group members before deciding." },
-      { target: '[data-tour="registrar-nav-queue"]', nav: true, title: "Queue & Release", text: "Manage the office queue and verify a student's claim information before releasing completed documents." },
-      { target: '[data-tour="registrar-nav-schedule"]', nav: true, title: "Claiming Schedule", text: "Weekdays begin with 100 daily slots. The Head Registrar can adjust a date; staff can add slots to a particular window." },
+      { target: '[data-tour="registrar-nav-requests"]', nav: true, title: "Document Requests", text: "Track requests sent directly to the Cashier. No Registrar approval or decline step is needed." },
+      { target: '[data-tour="registrar-nav-queue"]', nav: true, title: "Queue & Release", text: "Paid requests enter the queue automatically. Confirm pickup only when the student collects the document." },
+      { target: '[data-tour="registrar-claiming-slots"]', title: "Pickup availability", text: "See today's remaining slots and the next available pickup dates on the Queue & Release page." },
     ],
   },
   {
     key: "requests",
-    title: "Review and approve a request",
-    hint: "Check details, set any missing price, then decide.",
+    title: "Track a document request",
+    hint: "Follow its automatic progress from payment to pickup.",
     icon: "▤",
     page: "requests",
     steps: [
-      { target: '[data-tour="registrar-request-list"]', title: "Find a request", text: "Use the status filter and search to find incoming requests. Select a row to open its full details." },
-      { target: '[data-tour="registrar-request-details"]', title: "Review the details", text: "Confirm the student, purpose, document list, and group members when it is a group request." },
-      { target: '[data-tour="registrar-request-details"]', title: "Approve or decline", text: "After selecting a request, use the actions in this panel. For an Other document without a listed fee, enter its price in the approval window. Approval sends the request to the Cashier for payment." },
+      { target: '[data-tour="registrar-request-list"]', title: "Find a request", text: "Search and filter requests by payment, queue, and release status. New requests are already sent to the Cashier." },
+      { target: '[data-tour="registrar-request-details"]', title: "Follow progress", text: "Review the student, requested documents, payment confirmation, and automatically assigned claiming date. No approval or decline action is required." },
+      { target: '[data-tour="registrar-request-details"]', title: "No repeated status clicks", text: "The request moves into the queue after payment. Staff do not need to click Processing or Ready for Release." },
     ],
   },
   {
     key: "schedule",
-    title: "Set claiming capacity",
-    hint: "Understand the daily base and window slots.",
+    title: "View pickup availability",
+    hint: "Check the slots shown with the release queue.",
     icon: "▦",
-    page: "schedule",
+    page: "queue-release",
     steps: [
-      { target: '[data-tour="registrar-schedule-calendar"]', title: "Choose a weekday", text: "Pick today or a future weekday. The system prepares the default capacity automatically, so it does not need to be published each day." },
-      { target: '[data-tour="registrar-schedule-capacity"]', title: "Adjust the daily base", text: "Only the Head Registrar can change the selected date's base. The 100 daily slots are split between AM and PM." },
-      { target: '[data-tour="registrar-schedule-list"]', title: "Read the schedule list", text: "Upcoming dates are grouped first. Past dates are separated at the bottom and faded. Added window slots are shown alongside availability." },
+      { target: '[data-tour="registrar-claiming-slots"]', title: "Read pickup availability", text: "Today's remaining slots and the next available dates appear below the release queue." },
     ],
   },
   {
     key: "queue",
-    title: "Call students and release documents",
-    hint: "Use the office queue and verify pickup.",
+    title: "Confirm a student pickup",
+    hint: "Mark a document released only at handoff.",
     icon: "☷",
     page: "queue-release",
     steps: [
-      { target: '[data-tour="registrar-queue-panel"]', title: "Manage the queue", text: "Call the next student in order and follow the office queue status to keep the line moving." },
-      { target: '[data-tour="registrar-claim-verification"]', title: "Verify before release", text: "Enter the student's claim code, verify the identity, then confirm the document release." },
+      { target: '[data-tour="registrar-nav-queue"]', nav: true, title: "Open the paid queue", text: "Search for the student whose document is being claimed. The request is already in the queue after payment." },
+      { target: '[data-tour="registrar-claiming-slots"]', title: "Confirm the handoff", text: "Select the request and confirm pickup only after verifying the student and handing over the document. No barcode or claim code is required." },
     ],
   },
   {
