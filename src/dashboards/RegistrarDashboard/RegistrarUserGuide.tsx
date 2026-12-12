@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { GuideStep } from "../../components/guide/guideSteps";
 import "../../components/guide/StudentGuide.css";
 
@@ -96,29 +97,49 @@ export const REGISTRAR_GUIDE_TOPICS: RegistrarGuideTopic[] = [
   },
 ];
 
-export default function RegistrarUserGuide({ onStart }: { onStart: (topic: RegistrarGuideTopic) => void }) {
+/** Illustration shown on each topic card (the dashboard's service art). */
+export type RegistrarGuideArt = "documents" | "queue" | "schedule" | "reports";
+
+const TOPIC_ART: Record<string, RegistrarGuideArt> = {
+  requests: "documents",
+  schedule: "schedule",
+  queue: "queue",
+  notifications: "reports",
+  messages: "documents",
+};
+
+export default function RegistrarUserGuide({
+  onStart,
+  renderArt,
+}: {
+  onStart: (topic: RegistrarGuideTopic) => void;
+  renderArt?: (art: RegistrarGuideArt) => ReactNode;
+}) {
   const [tour, ...topics] = REGISTRAR_GUIDE_TOPICS;
   return (
-    <div className="ugx registrar-guide-page">
-      <section className="ugx-hero">
-        <div className="ugx-hero__copy">
-          <span className="ugx-eyebrow">REGISTRAR USER GUIDE</span>
-          <h2>What do you need to do?</h2>
+    <div className="rgx-guide">
+      <section className="rgx-hero rgx-hero--small">
+        <div className="rgx-hero__deco" aria-hidden="true"><i /><i /><i /></div>
+        <div className="rgx-hero__copy">
+          <span className="rgx-eyebrow">REGISTRAR USER GUIDE</span>
+          <h1 className="rgx-hero__title">What do you need to do?</h1>
           <p>Choose a task and the guide will walk you through the real controls on your dashboard, one step at a time.</p>
+          <button type="button" className="rgx-btn rgx-btn--light" onClick={() => onStart(tour)}>
+            <span aria-hidden="true">{tour.icon}</span>
+            <span>{tour.title}</span>
+            <span className="rgx-go" aria-hidden="true">→</span>
+          </button>
+          <small className="rgx-hero__hint">{tour.hint}</small>
         </div>
-        <button type="button" className="ugx-tour" onClick={() => onStart(tour)}>
-          <span className="ugx-tour__icon" aria-hidden="true">{tour.icon}</span>
-          <span><strong>{tour.title}</strong><small>{tour.hint}</small></span>
-          <span className="ugx-arrow" aria-hidden="true">→</span>
-        </button>
       </section>
-      <h3 className="ugx-heading">How do I…</h3>
-      <div className="ugx-grid">
+      <h2 className="rgx-section-title">How do I…</h2>
+      <div className="rgx-guide__grid">
         {topics.map((topic) => (
-          <button key={topic.key} type="button" className="ugx-topic" onClick={() => onStart(topic)}>
-            <span className="ugx-topic__icon" aria-hidden="true">{topic.icon}</span>
-            <span className="ugx-topic__copy"><strong>{topic.title}</strong><small>{topic.hint}</small></span>
-            <span className="ugx-topic__go">Show me</span>
+          <button key={topic.key} type="button" className="rgx-card rgx-card--lift rgx-guide__topic" onClick={() => onStart(topic)}>
+            {renderArt ? renderArt(TOPIC_ART[topic.key] || "documents") : <span className="rgx-guide__icon" aria-hidden="true">{topic.icon}</span>}
+            <strong>{topic.title}</strong>
+            <span className="rgx-muted">{topic.hint}</span>
+            <span className="rgx-go">Show me <span aria-hidden="true">→</span></span>
           </button>
         ))}
       </div>

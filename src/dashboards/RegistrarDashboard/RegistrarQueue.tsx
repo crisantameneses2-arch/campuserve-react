@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import {
@@ -36,7 +36,33 @@ import "./RegistrarQueue.css";
  * Call the next number, check the claim code the student shows plus their
  * school ID, then release. The Head of the Registrar can also print the QR
  * poster students scan to join the line, and renew it.
+ *
+ * The queue keeps its own state and subscriptions. It hands its pieces to
+ * `children` so the dashboard can place them in its layout (the Overview
+ * shows only the window; Pickup & Release shows everything).
  */
+
+export type QueueParts = {
+  /** Success or error message from the last queue action, or null. */
+  feedback: ReactNode;
+  /** Open / Busy / Break / Lunch / Closed switch. */
+  officeStatus: ReactNode;
+  numbers: {
+    waiting: number;
+    served: number;
+    avgMinutes: number | null;
+    /** Queue number at the window, or "—". */
+    atWindow: string;
+  };
+  /** At the window: call the next number, check, release. */
+  window: ReactNode;
+  /** Next in line (priority lane), skipped and released numbers. */
+  line: ReactNode;
+  /** QR poster block, for the Head of the Registrar only. */
+  poster: ReactNode | null;
+  /** The poster dialog; place it outside cards that move on hover. */
+  dialog: ReactNode;
+};
 
 type QueueRequest = {
   id: string;
@@ -54,6 +80,9 @@ type Props = {
   requests: QueueRequest[];
   /** e.g. "Transcript of Records, Good Moral Certificate" */
   documentLabel: (requestId: string) => string;
+  /** Called after documents are released, with the Release button's box. */
+  onReleased?: (anchor: DOMRect) => void;
+  children: (parts: QueueParts) => ReactNode;
 };
 
 const OFFICE: QueueOffice = "REGISTRAR";
@@ -88,6 +117,8 @@ export default function RegistrarQueue({
   isHead,
   requests,
   documentLabel,
+  onReleased,
+  children,
 }: Props) {
   const actor = useMemo(
     () => ({ id: registrarId, name: registrarName }),
@@ -263,13 +294,14 @@ export default function RegistrarQueue({
     if (ticket.status === "CALLED") void startServingTicket(ticket, actor);
   };
 
-  const handleRelease = (ticket: QueueTicket) =>
+  const handleRelease = (ticket: QueueTicket, anchor?: DOMRect) =>
     run("release", async () => {
       const released = await releaseTicket(OFFICE, ticket, actor);
       setFeedback({
         tone: "success",
         text: `Released ${released.join(", ")} to ${ticket.student_name}. ${ticket.queue_number} is done.`,
       });
+      if (anchor) onReleased?.(anchor);
       released.forEach((requestId) =>
         void log(
           "DOCUMENT_RELEASED",
@@ -285,331 +317,359 @@ export default function RegistrarQueue({
   const noShowSuggested =
     current?.status === "CALLED" && calledMs !== null && now - calledMs > NO_SHOW_MINUTES * 60000;
 
-  return (
-    <section className="registrar-page rq" data-tour="registrar-queue-panel">
-      {isHead && (
-        <div className="rq-top-actions">
-          <button type="button" className="primary-button rq-poster-btn" onClick={() => setPosterOpen(true)}>
-            Print queue QR
-          </button>
-        </div>
-      )}
+  const docStatusText = (status: string) => {
+    if (status === "READY_FOR_PICKUP") return "Ready";
+    if (status === "PROCESSING") return "Not ready yet";
+    if (status === "COMPLETED") return "Picked up";
+    if (status === "EXPIRED") return "Lapsed";
+    return status ? status.replace(/_/g, " ").toLowerCase() : "Unknown";
+  };
 
-      {feedback && (
-        <div className={`rd-alert ${feedback.tone}`} role={feedback.tone === "error" ? "alert" : "status"} aria-live={feedback.tone === "error" ? "assertive" : "polite"}>
-          <span>{feedback.text}</span>
-          <button type="button" onClick={() => setFeedback(null)} aria-label="Dismiss">×</button>
-        </div>
-      )}
+  const feedbackNode = feedback ? (
+    <div
+      className={`rgx-alert rgx-alert--${feedback.tone}`}
+      role={feedback.tone === "error" ? "alert" : "status"}
+      aria-live={feedback.tone === "error" ? "assertive" : "polite"}
+    >
+      <span>{feedback.text}</span>
+      <button type="button" className="rgx-alert__close" onClick={() => setFeedback(null)} aria-label="Dismiss">×</button>
+    </div>
+  ) : null;
 
-      {/* ===== Office status + numbers ===== */}
+  const officeStatus = (
+    <div className="rq-status" role="group" aria-label="Office status">
+      {STATUS_OPTIONS.map((option) => (
+        <button
+          key={option}
+          type="button"
+          className={`rq-status__btn rq-status__btn--${option.toLowerCase()}${status === option ? " is-active" : ""}`}
+          aria-pressed={status === option}
+          disabled={busy === "status"}
+          onClick={() => status !== option && handleStatus(option)}
+        >
+          {QUEUE_OFFICE_STATUS_LABELS[option]}
+        </button>
+      ))}
+    </div>
+  );
 
-      <div className="rq-bar">
-        <div className="rq-status" role="group" aria-label="Office status">
-          {STATUS_OPTIONS.map((option) => (
-            <button
-              key={option}
-              type="button"
-              className={`rq-status__btn rq-status__btn--${option.toLowerCase()}${status === option ? " is-active" : ""}`}
-              aria-pressed={status === option}
-              disabled={busy === "status"}
-              onClick={() => status !== option && handleStatus(option)}
-            >
-              {QUEUE_OFFICE_STATUS_LABELS[option]}
-            </button>
-          ))}
-        </div>
-
-        <dl className="rq-numbers">
-          <div>
-            <dt>Waiting</dt>
-            <dd>{waiting.length}</dd>
-          </div>
-          <div>
-            <dt>Served today</dt>
-            <dd>{office?.served_count ?? done.length}</dd>
-          </div>
-          <div>
-            <dt>Avg. per student</dt>
-            <dd>{office?.avg_service_minutes ? `${office.avg_service_minutes} min` : "—"}</dd>
-          </div>
-        </dl>
+  const windowNode = (
+    <div className="rq-window">
+      <div className="rq-window__head">
+        <h2 className="rgx-card__title">At the window</h2>
+        <span className="rgx-live">LIVE</span>
       </div>
 
-      <div className="rq-grid">
-        {/* ===== At the window ===== */}
+      {!currentActive || !current ? (
+        <div className="rq-idle">
+          <span className="rq-label">Next in line</span>
+          <strong className="rq-big rq-big--muted">{waiting[0]?.queue_number || "—"}</strong>
+          {waiting[0] && (
+            <span className="rgx-muted">
+              {waiting[0].student_name}
+              {waiting[0].priority ? " · Priority" : ""}
+            </span>
+          )}
+          <button
+            type="button"
+            className="rgx-btn rgx-btn--primary rgx-btn--block"
+            disabled={!waiting.length || busy === "call"}
+            onClick={handleCallNext}
+          >
+            {busy === "call" ? "Calling…" : waiting.length ? `Call ${waiting[0].queue_number}` : "No one is waiting"}
+          </button>
+          {status !== "OPEN" && status !== "BUSY" && (
+            <p className="rgx-muted-sm">
+              The office is set to {QUEUE_OFFICE_STATUS_LABELS[status]}. Students can still see the line.
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="rq-current">
+          <div className={`rq-ticket rq-ticket--${current.status.toLowerCase()}`}>
+            <span className="rq-label">{current.status === "CALLED" ? "Called" : "Being served"}</span>
+            <strong className="rq-big">{current.queue_number}</strong>
+            <span>
+              {current.status === "CALLED"
+                ? `Waiting for the student · ${elapsed(calledMs, now)}`
+                : "At the window"}
+              {current.call_count && current.call_count > 1 ? ` · called ${current.call_count}×` : ""}
+            </span>
+          </div>
 
-        <div className="rd-panel rq-window">
-          <h3>At the window</h3>
+          <div className="rq-student">
+            <strong>{current.student_name || "Student"}</strong>
+            <span>Student ID {current.student_id}</span>
+            {current.priority && <span className="rq-tag">Priority lane</span>}
+          </div>
 
-          {!currentActive || !current ? (
-            <div className="rq-idle">
-              <span className="rq-label">NEXT IN LINE</span>
-              <strong className="rq-big rq-big--muted">{waiting[0]?.queue_number || "—"}</strong>
-              {waiting[0] && (
-                <span className="rd-muted">
-                  {waiting[0].student_name}
-                  {waiting[0].priority ? " · Priority" : ""}
-                </span>
-              )}
-              <button
-                type="button"
-                className="primary-button rq-call"
-                disabled={!waiting.length || busy === "call"}
-                onClick={handleCallNext}
-              >
-                {busy === "call" ? "Calling…" : waiting.length ? `Call ${waiting[0].queue_number}` : "No one is waiting"}
-              </button>
-              {status !== "OPEN" && status !== "BUSY" && (
-                <p className="rd-muted">
-                  The office is set to {QUEUE_OFFICE_STATUS_LABELS[status]}. Students can still see the line.
-                </p>
-              )}
-            </div>
-          ) : (
-            <div className="rq-current">
-              <div className={`rq-ticket rq-ticket--${current.status.toLowerCase()}`}>
-                <span className="rq-label">{current.status === "CALLED" ? "CALLED" : "AT THE WINDOW"}</span>
-                <strong className="rq-big">{current.queue_number}</strong>
-                <span>
-                  {current.status === "CALLED"
-                    ? `Waiting for the student · ${elapsed(calledMs, now)}`
-                    : "Being served"}
-                  {current.call_count && current.call_count > 1 ? ` · called ${current.call_count}×` : ""}
-                </span>
-              </div>
-
-              <div className="rq-student">
-                <strong>{current.student_name || "Student"}</strong>
-                <span>Student ID {current.student_id}</span>
-                {current.priority && <span className="rq-tag">Priority lane</span>}
-              </div>
-
-              <ul className="rq-docs">
-                {(current.request_ids || []).map((requestId) => {
-                  const request = requestsById.get(requestId);
-                  const ready = String(request?.status || "").toUpperCase() === "READY_FOR_PICKUP";
-                  return (
-                    <li key={requestId}>
-                      <div>
-                        <strong>{documentLabel(requestId) || "Document request"}</strong>
-                        <small>{requestId}</small>
-                      </div>
-                      <span className={`rq-doc-status${ready ? " is-ready" : ""}`}>
-                        {ready ? "Ready" : String(request?.status || "Unknown").replace(/_/g, " ")}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-
-              {/* Step 1: claim code */}
-              <div className="rq-check">
-                <label htmlFor="rq-claim-code" className="rq-label">
-                  {qrConfirmedCodes.length > 0 ? "1 · CLAIM CODE" : "1 · CLAIM CODE THE STUDENT SHOWS"}
-                </label>
-                {codeChecked ? (
-                  <p className="rq-ok">✓ {codeChecked} matches</p>
-                ) : qrConfirmedCodes.length > 0 ? (
-                  <p className="rq-ok">
-                    ✓ Confirmed by QR check-in ({qrConfirmedCodes.join(", ")}). No need to type the claim code.
-                  </p>
-                ) : (
-                  <div className="rq-code-row">
-                    <input
-                      id="rq-claim-code"
-                      type="text"
-                      value={codeInput}
-                      placeholder="Type the claim code"
-                      autoComplete="off"
-                      autoCapitalize="characters"
-                      spellCheck={false}
-                      onChange={(event) => setCodeInput(event.target.value.replace(/\s/g, "").toUpperCase())}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") {
-                          event.preventDefault();
-                          handleVerify(current);
-                        }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      disabled={!codeInput.trim()}
-                      onClick={() => handleVerify(current)}
-                    >
-                      Check
-                    </button>
+          <ul className="rq-docs">
+            {(current.request_ids || []).map((requestId) => {
+              const request = requestsById.get(requestId);
+              const requestStatus = String(request?.status || "").toUpperCase();
+              const ready = requestStatus === "READY_FOR_PICKUP";
+              return (
+                <li key={requestId}>
+                  <div>
+                    <strong>{documentLabel(requestId) || "Document request"}</strong>
+                    <small>{requestId}</small>
                   </div>
-                )}
-              </div>
+                  <span className={`rq-doc-status${ready ? " is-ready" : ""}`}>
+                    <span aria-hidden="true">{ready ? "✓" : "○"}</span>
+                    {docStatusText(requestStatus)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
 
-              {/* Step 2: school ID */}
-              <label className="rq-check rq-id">
+          {/* Step 1: claim code */}
+          <div className="rq-check">
+            <label htmlFor="rq-claim-code" className="rq-label">
+              {qrConfirmedCodes.length > 0 ? "1 · Claim code" : "1 · Claim code the student shows"}
+            </label>
+            {codeChecked ? (
+              <p className="rq-ok">✓ {codeChecked} matches</p>
+            ) : qrConfirmedCodes.length > 0 ? (
+              <p className="rq-ok">
+                ✓ Confirmed by QR check-in ({qrConfirmedCodes.join(", ")}). No need to type the claim code.
+              </p>
+            ) : (
+              <div className="rq-code-row">
                 <input
-                  type="checkbox"
-                  checked={idChecked}
-                  onChange={(event) => {
-                    setIdChecked(event.target.checked);
-                    // The student is at the window: mark the number as being served.
-                    if (event.target.checked && current.status === "CALLED") {
-                      void startServingTicket(current, actor);
+                  id="rq-claim-code"
+                  className="rgx-input"
+                  type="text"
+                  value={codeInput}
+                  placeholder="Type the claim code"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  onChange={(event) => setCodeInput(event.target.value.replace(/\s/g, "").toUpperCase())}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      handleVerify(current);
                     }
                   }}
                 />
-                <span>
-                  <span className="rq-label">2 · SCHOOL ID</span>
-                  I checked the student's ID and it matches {current.student_name || "the student"}.
-                </span>
-              </label>
-
-              <button
-                type="button"
-                className="primary-button rq-release"
-                disabled={!claimCodeConfirmed || !idChecked || busy === "release"}
-                onClick={() => handleRelease(current)}
-              >
-                {busy === "release" ? "Releasing…" : "Release documents"}
-              </button>
-
-              <div className="rq-secondary">
-                {current.status === "CALLED" && (
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={busy === "recall"}
-                    onClick={() => handleRecall(current)}
-                  >
-                    Call again
-                  </button>
-                )}
                 <button
                   type="button"
-                  className={`secondary-button rq-skip${noShowSuggested ? " is-suggested" : ""}`}
-                  disabled={busy === "skip"}
-                  onClick={() => handleSkip(current)}
+                  className="rgx-btn"
+                  disabled={!codeInput.trim()}
+                  onClick={() => handleVerify(current)}
                 >
-                  Skip (no-show)
+                  Check
                 </button>
               </div>
-              {noShowSuggested && (
-                <p className="rd-muted">
-                  It's been over {NO_SHOW_MINUTES} minutes. If the student isn't here, skip them and call the next number.
-                </p>
-              )}
-            </div>
+            )}
+          </div>
+
+          {/* Step 2: school ID */}
+          <label className="rq-check rq-id">
+            <input
+              type="checkbox"
+              checked={idChecked}
+              onChange={(event) => {
+                setIdChecked(event.target.checked);
+                // The student is at the window: mark the number as being served.
+                if (event.target.checked && current.status === "CALLED") {
+                  void startServingTicket(current, actor);
+                }
+              }}
+            />
+            <span>
+              <span className="rq-label">2 · School ID</span>
+              I checked the student's ID and it matches {current.student_name || "the student"}.
+            </span>
+          </label>
+
+          <button
+            type="button"
+            className="rgx-btn rgx-btn--primary rgx-btn--block"
+            disabled={!claimCodeConfirmed || !idChecked || busy === "release"}
+            onClick={(event) => handleRelease(current, event.currentTarget.getBoundingClientRect())}
+          >
+            {busy === "release" ? "Releasing…" : "Release documents"}
+          </button>
+
+          <div className="rq-secondary">
+            {current.status === "CALLED" && (
+              <button
+                type="button"
+                className="rgx-btn rgx-btn--sm"
+                disabled={busy === "recall"}
+                onClick={() => handleRecall(current)}
+              >
+                Call again
+              </button>
+            )}
+            <button
+              type="button"
+              className={`rgx-btn rgx-btn--sm rq-skip${noShowSuggested ? " is-suggested" : ""}`}
+              disabled={busy === "skip"}
+              onClick={() => handleSkip(current)}
+            >
+              Skip (no-show)
+            </button>
+          </div>
+          {noShowSuggested && (
+            <p className="rgx-muted-sm">
+              It's been over {NO_SHOW_MINUTES} minutes. If the student isn't here, skip them and call the next number.
+            </p>
           )}
         </div>
+      )}
+    </div>
+  );
 
-        {/* ===== The line ===== */}
-
-        <div className="rq-side">
-          <div className="rd-panel">
-            <h3>Waiting ({waiting.length})</h3>
-            {waiting.length === 0 ? (
-              <div className="rd-empty">No one is waiting.</div>
-            ) : (
-              <div className="rd-table-wrap">
-                <table className="rd-table rq-table">
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Number</th>
-                      <th>Student</th>
-                      <th>Docs</th>
-                      <th>Checked in</th>
-                      <th aria-label="Actions" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {waiting.map((ticket, index) => (
-                      <tr key={ticket.id}>
-                        <td>{index + 1}</td>
-                        <td>
-                          <strong className="rq-mono">{ticket.queue_number}</strong>
-                          {ticket.priority && <span className="rq-tag">P</span>}
-                        </td>
-                        <td>
-                          {ticket.student_name}
-                          <small className="rq-sub">{ticket.student_id}</small>
-                        </td>
-                        <td>{ticket.request_ids?.length || 0}</td>
-                        <td>{timeOf(ticket.checked_in_at)}</td>
-                        <td>
-                          <button
-                            type="button"
-                            className="secondary-button rq-small"
-                            disabled={busy === `priority-${ticket.id}`}
-                            onClick={() => handlePriority(ticket)}
-                            title="PWD, senior citizen or pregnant"
-                          >
-                            {ticket.priority ? "Remove priority" : "Priority"}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          <div className="rd-panel">
-            <h3>Skipped today ({skipped.length})</h3>
-            {skipped.length === 0 ? (
-              <div className="rd-empty">No skipped numbers.</div>
-            ) : (
-              <ul className="rq-list">
-                {skipped.map((ticket) => (
-                  <li key={ticket.id}>
-                    <span>
-                      <strong className="rq-mono">{ticket.queue_number}</strong> {ticket.student_name}
-                    </span>
+  const lineNode = (
+    <div className="rq-line">
+      <div className="rgx-card__head">
+        <h2 className="rgx-card__title">Next in line <span className="rgx-count">{waiting.length}</span></h2>
+        <span className="rgx-muted-sm">Priority lane: PWD, senior citizen or pregnant</span>
+      </div>
+      {waiting.length === 0 ? (
+        <p className="rgx-empty-line">No one is waiting.</p>
+      ) : (
+        <div className="rgx-table-wrap">
+          <table className="rgx-table rq-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Number</th>
+                <th>Student</th>
+                <th>Docs</th>
+                <th>Checked in</th>
+                <th aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {waiting.map((ticket, index) => (
+                <tr key={ticket.id}>
+                  <td>{index + 1}</td>
+                  <td>
+                    <strong className="rq-mono">{ticket.queue_number}</strong>
+                    {ticket.priority && <span className="rq-tag">Priority</span>}
+                  </td>
+                  <td>
+                    {ticket.student_name}
+                    <small className="rq-sub">{ticket.student_id}</small>
+                  </td>
+                  <td>{ticket.request_ids?.length || 0}</td>
+                  <td>{timeOf(ticket.checked_in_at)}</td>
+                  <td>
                     <button
                       type="button"
-                      className="secondary-button rq-small"
-                      disabled={busy === `return-${ticket.id}`}
-                      onClick={() => handleReturn(ticket)}
+                      className="rgx-btn rgx-btn--sm"
+                      disabled={busy === `priority-${ticket.id}`}
+                      onClick={() => handlePriority(ticket)}
+                      title="PWD, senior citizen or pregnant"
                     >
-                      Back in line
+                      {ticket.priority ? "Remove priority" : "Priority"}
                     </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
-          <div className="rd-panel">
-            <h3>Released today ({done.length})</h3>
-            {done.length === 0 ? (
-              <div className="rd-empty">Nothing released from the queue yet.</div>
-            ) : (
-              <ul className="rq-list">
-                {done.slice(-8).reverse().map((ticket) => (
-                  <li key={ticket.id}>
-                    <span>
-                      <strong className="rq-mono">{ticket.queue_number}</strong> {ticket.student_name}
-                    </span>
-                    <small className="rd-muted">{(ticket.request_ids || []).join(", ")}</small>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+      <div className="rq-sublists">
+        <div>
+          <h3 className="rgx-section-label">Skipped today ({skipped.length})</h3>
+          {skipped.length === 0 ? (
+            <p className="rgx-empty-line">No skipped numbers.</p>
+          ) : (
+            <ul className="rq-list">
+              {skipped.map((ticket) => (
+                <li key={ticket.id}>
+                  <span>
+                    <strong className="rq-mono">{ticket.queue_number}</strong> {ticket.student_name}
+                  </span>
+                  <button
+                    type="button"
+                    className="rgx-btn rgx-btn--sm"
+                    disabled={busy === `return-${ticket.id}`}
+                    onClick={() => handleReturn(ticket)}
+                  >
+                    Back in line
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div>
+          <h3 className="rgx-section-label">Released today ({done.length})</h3>
+          {done.length === 0 ? (
+            <p className="rgx-empty-line">Nothing released from the queue yet.</p>
+          ) : (
+            <ul className="rq-list">
+              {done.slice(-8).reverse().map((ticket) => (
+                <li key={ticket.id}>
+                  <span>
+                    <strong className="rq-mono">{ticket.queue_number}</strong> {ticket.student_name}
+                  </span>
+                  <small className="rgx-muted-sm">{(ticket.request_ids || []).join(", ")}</small>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
+    </div>
+  );
 
-      {posterOpen && isHead && (
-        <QueuePosterDialog
-          office={office}
-          actor={actor}
-          onClose={() => setPosterOpen(false)}
-          onRenewed={() => {
-            void log("QUEUE_QR_RENEWED", "Generated a new Registrar queue QR poster.");
-          }}
-        />
-      )}
-    </section>
+  const posterNode = isHead ? (
+    <div className="rq-poster-block">
+      <svg className="rq-poster-block__icon" viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="6" y="6" width="20" height="20" rx="4" />
+        <rect x="38" y="6" width="20" height="20" rx="4" />
+        <rect x="6" y="38" width="20" height="20" rx="4" />
+        <path d="M38 38h8v8h-8zM50 38h8M38 50v8M46 54h12v-4" />
+      </svg>
+      <div>
+        <h2 className="rgx-card__title">Queue QR poster</h2>
+        <p className="rgx-muted">
+          Students scan the posted QR code with their phone camera to get a queue number. They log in with their CampuServe account if asked.
+        </p>
+        <button type="button" className="rgx-btn" onClick={() => setPosterOpen(true)}>
+          Print queue QR
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  const dialogNode = posterOpen && isHead ? (
+    <QueuePosterDialog
+      office={office}
+      actor={actor}
+      onClose={() => setPosterOpen(false)}
+      onRenewed={() => {
+        void log("QUEUE_QR_RENEWED", "Generated a new Registrar queue QR poster.");
+      }}
+    />
+  ) : null;
+
+  return (
+    <>
+      {children({
+        feedback: feedbackNode,
+        officeStatus,
+        numbers: {
+          waiting: waiting.length,
+          served: office?.served_count ?? done.length,
+          avgMinutes: office?.avg_service_minutes || null,
+          atWindow: currentActive && current ? current.queue_number : "—",
+        },
+        window: windowNode,
+        line: lineNode,
+        poster: posterNode,
+        dialog: dialogNode,
+      })}
+    </>
   );
 }
 
@@ -738,7 +798,7 @@ function QueuePosterDialog({
               There's no poster yet. Until you generate one, students can check in with any queue QR link.
               Once generated, only this poster's QR code works.
             </p>
-            <button type="button" className="primary-button" disabled={renewing} onClick={handleRenew}>
+            <button type="button" className="rgx-btn rgx-btn--primary" disabled={renewing} onClick={handleRenew}>
               {renewing ? "Generating…" : "Generate QR poster"}
             </button>
           </div>
@@ -746,12 +806,12 @@ function QueuePosterDialog({
           <>
             <div className="rq-dialog__preview">{poster}</div>
 
-            <p className="rd-muted rq-dialog__meta">
+            <p className="rgx-muted-sm rq-dialog__meta">
               {generatedText && <>Generated {generatedText}{office?.qr_generated_by_name ? ` by ${office.qr_generated_by_name}` : ""}. </>}
               Links to {QUEUE_PUBLIC_URL.replace(/^https?:\/\//, "")}.
             </p>
 
-            {qrError && <div className="rd-alert error"><span>{qrError}</span></div>}
+            {qrError && <div className="rgx-alert rgx-alert--error"><span>{qrError}</span></div>}
 
             {confirmRenew ? (
               <div className="rq-renew">
@@ -760,25 +820,25 @@ function QueuePosterDialog({
                   working right away. Print and post the new one.
                 </p>
                 <div className="rq-dialog__actions">
-                  <button type="button" className="primary-button danger-button" disabled={renewing} onClick={handleRenew}>
+                  <button type="button" className="rgx-btn rgx-btn--danger" disabled={renewing} onClick={handleRenew}>
                     {renewing ? "Generating…" : "Yes, generate new QR"}
                   </button>
-                  <button type="button" className="secondary-button" disabled={renewing} onClick={() => setConfirmRenew(false)}>
+                  <button type="button" className="rgx-btn" disabled={renewing} onClick={() => setConfirmRenew(false)}>
                     Cancel
                   </button>
                 </div>
               </div>
             ) : (
               <div className="rq-dialog__actions">
-                <button type="button" className="primary-button" disabled={!image} onClick={() => setPrinting(true)}>
+                <button type="button" className="rgx-btn rgx-btn--primary" disabled={!image} onClick={() => setPrinting(true)}>
                   Print poster
                 </button>
                 {image && (
-                  <a className="secondary-button rq-download" href={image} download="campuserve-registrar-queue-qr.png">
+                  <a className="rgx-btn rq-download" href={image} download="campuserve-registrar-queue-qr.png">
                     Download QR image
                   </a>
                 )}
-                <button type="button" className="secondary-button" onClick={() => setConfirmRenew(true)}>
+                <button type="button" className="rgx-btn" onClick={() => setConfirmRenew(true)}>
                   Generate new QR
                 </button>
               </div>
