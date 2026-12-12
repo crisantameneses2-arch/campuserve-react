@@ -132,8 +132,6 @@ function toInventoryItem(
         price: Number(data.price) || 0,
 
         totalStock: Number(data.totalStock) || 0,
-        onlineStock: Number(data.onlineStock) || 0,
-        walkInStock: Number(data.walkInStock) || 0,
 
         availableOnline: Number(data.availableOnline) || 0,
         availableWalkIn: Number(data.availableWalkIn) || 0,
