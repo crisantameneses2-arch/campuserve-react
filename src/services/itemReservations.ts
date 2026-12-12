@@ -14,8 +14,7 @@ export type InventoryItem = {
   itemName: string;
   size: string;
   totalStock: number;
-  onlineStock: number;
-  walkInStock: number;
+
   availableOnline: number;
   availableWalkIn: number;
   reservedQuantity: number;

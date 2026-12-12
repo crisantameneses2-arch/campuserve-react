@@ -16,7 +16,7 @@ import {
     onSnapshot,
     doc,
     updateDoc,
-   // addDoc,
+    // addDoc,
     serverTimestamp,
     runTransaction,
 } from "firebase/firestore";
@@ -50,8 +50,6 @@ type InventoryItem = {
     price: number;
 
     totalStock: number;
-    onlineStock: number;
-    walkInStock: number;
 
     availableOnline: number;
     availableWalkIn: number;
@@ -266,8 +264,8 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
     const [editStock, setEditStock] = useState({
         price: 0,
         totalStock: 0,
-        onlineStock: 0,
-        walkInStock: 0,
+        availableOnline: 0,
+        availableWalkIn: 0,
         reservedQuantity: 0,
     });
 
@@ -277,10 +275,11 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
         setEditStock({
             price: Number(item.price || 0),
             totalStock: Number(item.totalStock || 0),
-            onlineStock: Number(item.onlineStock || 0),
-            walkInStock: Number(item.walkInStock || 0),
+            availableOnline: Number(item.availableOnline || 0),
+            availableWalkIn: Number(item.availableWalkIn || 0),
             reservedQuantity: Number(item.reservedQuantity || 0),
         });
+
         setShowEditStockModal(true);
     };
 
@@ -289,58 +288,61 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
     // =========================
 
     const saveEditedStock = async () => {
-
         if (!selectedInventoryItem) {
             return;
         }
 
-        if (
-            editStock.price < 0 ||
-            editStock.totalStock < 0 ||
-            editStock.reservedQuantity < 0
-        ) {
+        const price = Number(editStock.price);
+        const totalStock = Number(editStock.totalStock);
+
+        // Keep the reservation quantity already stored in Firestore.
+        const reservedQuantity = Number(
+            selectedInventoryItem.reservedQuantity || 0
+        );
+
+        if (price < 0 || totalStock < 0) {
             alert("Stock values cannot be negative.");
             return;
         }
 
-        if (editStock.reservedQuantity > editStock.totalStock) {
-            alert("Reserved quantity cannot be greater than total stock.");
-            return;
-        }
-        if (editStock.walkInStock > editStock.totalStock) {
-            alert("Walk-in stock cannot be greater than total stock.");
+        // 70% online allocation
+        const onlineAllocation = Math.floor(totalStock * 0.70);
+
+        // 30% walk-in allocation
+        const walkInAllocation =
+            totalStock - onlineAllocation;
+
+        // Existing reservations cannot exceed the new online allocation.
+        if (reservedQuantity > onlineAllocation) {
+            alert(
+                "Reserved quantity cannot be greater than the online stock allocation."
+            );
             return;
         }
 
-        const onlineStock = editStock.totalStock - editStock.walkInStock;
+        // Reservation quantities are already deducted from availableOnline.
+        const availableOnline =
+            onlineAllocation - reservedQuantity;
 
-        if (editStock.reservedQuantity > onlineStock) {
-            alert("Reserved quantity cannot be greater than online stock.");
-            return;
-        }
+        const availableWalkIn =
+            walkInAllocation;
 
         try {
-
             await updateDoc(
-                doc(db, "inventory", selectedInventoryItem.id),
+                doc(
+                    db,
+                    "inventory",
+                    selectedInventoryItem.id
+                ),
                 {
-                    price: Number(editStock.price),
-                    totalStock: Number(editStock.totalStock),
+                    price,
+                    totalStock,
 
-                    onlineStock:
-                        Number(editStock.totalStock) - Number(editStock.walkInStock),
-                    walkInStock: Number(editStock.walkInStock),
+                    availableOnline,
+                    availableWalkIn,
 
-                    availableOnline: Math.max(
-                        0,
-                        Number(editStock.totalStock) -
-                        Number(editStock.walkInStock) -
-                        Number(editStock.reservedQuantity)
-                    ),
-
-                    availableWalkIn: Number(editStock.walkInStock),
-
-                    reservedQuantity: Number(editStock.reservedQuantity),
+                    // Keep the existing reservation count.
+                    reservedQuantity,
                 }
             );
 
@@ -349,9 +351,11 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 "INVENTORY_UPDATED",
                 `Updated stock for ${selectedInventoryItem.itemName} (${selectedInventoryItem.size}).`,
                 {
-                    price: Number(editStock.price),
-                    totalStock: Number(editStock.totalStock),
-                    reservedQuantity: Number(editStock.reservedQuantity),
+                    price,
+                    totalStock,
+                    availableOnline,
+                    availableWalkIn,
+                    reservedQuantity,
                 }
             );
 
@@ -361,8 +365,11 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             await loadInventory();
 
         } catch (error) {
+            console.error(
+                "Error updating stock:",
+                error
+            );
 
-            console.error("Error updating stock:", error);
             alert("Failed to update stock.");
         }
     };
@@ -405,8 +412,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                         price: Number(data.price) || 0,
 
                         totalStock: Number(data.totalStock) || 0,
-                        onlineStock: Number(data.onlineStock) || 0,
-                        walkInStock: Number(data.walkInStock) || 0,
 
                         availableOnline: Number(data.availableOnline) || 0,
                         availableWalkIn: Number(data.availableWalkIn) || 0,
@@ -515,7 +520,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                         (currentPaymentStatus === "PAID" || currentStatus === "paid") ||
                         ["claimed", "completed", "cancelled", "expired"].includes(currentStatus)
                     ) {
-                        return; 
+                        return;
                     }
 
                     const quantities = new Map<string, {
@@ -5360,47 +5365,38 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                             </div>
 
                             <div style={{ marginBottom: "15px" }}>
-                                <label>Online Stock</label>
+                                <label>Available Online</label>
+
                                 <input
                                     type="number"
-                                    min="0"
-                                    value={editStock.onlineStock}
-                                    onChange={(e) =>
-                                        setEditStock({
-                                            ...editStock,
-                                            onlineStock: Number(e.target.value),
-                                        })
-                                    }
+                                    value={editStock.availableOnline}
+                                    readOnly
                                     style={{
                                         width: "100%",
                                         padding: "10px",
                                         marginTop: "5px",
                                         boxSizing: "border-box",
+                                        background: "#f5f7fa",
                                     }}
                                 />
                             </div>
 
                             <div style={{ marginBottom: "15px" }}>
-                                <label>Walk-in Stock</label>
+                                <label>Available Walk-in</label>
+
                                 <input
                                     type="number"
-                                    min="0"
-                                    value={editStock.walkInStock}
-                                    onChange={(e) =>
-                                        setEditStock({
-                                            ...editStock,
-                                            walkInStock: Number(e.target.value),
-                                        })
-                                    }
+                                    value={editStock.availableWalkIn}
+                                    readOnly
                                     style={{
                                         width: "100%",
                                         padding: "10px",
                                         marginTop: "5px",
                                         boxSizing: "border-box",
+                                        background: "#f5f7fa",
                                     }}
                                 />
                             </div>
-
                             <div style={{ marginBottom: "15px" }}>
 
                                 <label>Reserved Quantity</label>
