@@ -12,6 +12,7 @@ import {
   Timestamp,
   where,
   type DocumentData,
+  type DocumentReference,
   type QuerySnapshot,
 } from "firebase/firestore";
 
@@ -23,6 +24,8 @@ import {
   useGroupParticipants,
 } from "../../components/group/GroupParticipants";
 import "./CashierDashboard.css";
+import { manilaDateKey } from "../../services/dailyRequestCapacity";
+import { useDetailsFor } from "../../services/detailLookup";
 
 type CashierDashboardProps = {
   account: {
@@ -81,6 +84,16 @@ updated_at?: Timestamp | Date | null;
 updatedAt?: Timestamp | Date | null;
 
   studentInfo?: StudentInfo;
+};
+
+type DocumentDetailRecord = {
+  id: string;
+  request_id?: string;
+  document_type?: string;
+  custom_document_name?: string | null;
+  quantity?: number;
+  unit_price?: number | null;
+  subtotal?: number | null;
 };
 
 const generateCode = (prefix: string) => {
@@ -161,6 +174,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Payment History shows payments confirmed in this many days. */
 const HISTORY_DAYS = 30;
 
+const nextWeekdayKey = (dateKey: string, offset: number) => {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + offset));
+  return {
+    key: `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`,
+    weekday: date.getUTCDay(),
+  };
+};
+
 const studentIdOf = (payment: PaymentRecord) =>
   String(payment.student_id || payment.studentId || "").trim();
 
@@ -191,6 +213,7 @@ function CashierDashboard({ account }: CashierDashboardProps) {
 
   /* The payment waiting for the cashier's confirmation in the dialog. */
   const [confirmTarget, setConfirmTarget] = useState<PaymentRecord | null>(null);
+  const [otherPrices, setOtherPrices] = useState<Record<string, string>>({});
 
   const [activeTab, setActiveTab] = useState<
     "documents" | "reservations" | "history"
@@ -212,7 +235,7 @@ function CashierDashboard({ account }: CashierDashboardProps) {
    * Live sync. Each listener asks only for the records this screen
    * shows, not whole collections, so the screen stays fast as records
    * pile up and many students submit at once:
-   *   - document requests that are APPROVED (waiting for payment);
+   *   - document requests that are submitted (waiting for payment);
    *   - item reservations that are Pending (waiting for payment);
    *   - anything paid in the last HISTORY_DAYS days (Payment History).
    */
@@ -272,7 +295,10 @@ function CashierDashboard({ account }: CashierDashboardProps) {
 
     const unsubscribers = [
       onSnapshot(
-        query(collection(db, "document_requests"), where("status", "==", "APPROVED")),
+        query(
+          collection(db, "document_requests"),
+          where("status", "in", ["PENDING", "APPROVED"]),
+        ),
         (snapshot) => {
           approvedDocs = snapshot;
           update();
@@ -382,6 +408,19 @@ function CashierDashboard({ account }: CashierDashboardProps) {
     [paidRecords, accounts]
   );
 
+  const documentDetails = useDetailsFor(
+    "document_request_details",
+    "request_id",
+    [...unpaidDocuments, ...paidRecords]
+      .filter((payment) => payment.recordType === "Document Request")
+      .map((payment) => payment.request_id || payment.id),
+  ) as Record<string, DocumentDetailRecord[]>;
+
+  const unpricedOtherDetails = (payment: PaymentRecord) =>
+    (documentDetails[payment.request_id || payment.id] || []).filter(
+      (detail) => detail.document_type === "Others" && detail.unit_price == null,
+    );
+
   /* Host + accepted classmates of each group document request. */
   const groupParticipants = useGroupParticipants(
     [...unpaidDocuments, ...paidRecords]
@@ -398,13 +437,20 @@ function CashierDashboard({ account }: CashierDashboardProps) {
       : null;
 
   /*
-   * Confirm payment and generate the claiming code.
-   *
-   * The row leaves the unpaid list as soon as the cashier confirms; the
-   * database write finishes in the background. If it fails, the row
-   * comes back with an error message.
+   * Confirm payment and move a document request directly into the
+   * processing queue with the next available automatic claiming slot.
    */
   const confirmPayment = async (payment: PaymentRecord) => {
+    const invalidPrice = unpricedOtherDetails(payment).find((detail) => {
+      const raw = (otherPrices[detail.id] || "").trim();
+      const price = Number(raw);
+      return !raw || !Number.isFinite(price) || price < 0;
+    });
+    if (invalidPrice) {
+      setMessage(`Enter a valid price for ${invalidPrice.custom_document_name || "the other document"}.`);
+      return;
+    }
+
     setConfirmTarget(null);
 
     const key = recordKey(payment);
@@ -445,23 +491,127 @@ function CashierDashboard({ account }: CashierDashboardProps) {
           };
         }
 
-        const updates: Record<string, any> = {
+        const details = payment.recordType === "Document Request"
+          ? (documentDetails[payment.request_id || payment.id] || [])
+          : [];
+        const unpricedDetails = details.filter(
+          (detail) => detail.document_type === "Others" && detail.unit_price == null,
+        );
+        const pricedDetails = await Promise.all(
+          unpricedDetails.map(async (detail) => {
+            const raw = (otherPrices[detail.id] || "").trim();
+            const price = Number(raw);
+            if (!raw || !Number.isFinite(price) || price < 0) {
+              throw new Error(`Enter a valid price for ${detail.custom_document_name || "the other document"}.`);
+            }
+            const detailRef = doc(db, "document_request_details", detail.id);
+            const snapshot = await transaction.get(detailRef);
+            if (!snapshot.exists()) throw new Error("A document detail could not be found.");
+            const saved = snapshot.data();
+            if (saved.unit_price != null) return null;
+            const quantity = Number(saved.quantity || detail.quantity || 1);
+            transaction.update(detailRef, {
+              unit_price: price,
+              subtotal: price * quantity,
+              priced_by: account.firebaseUid || "",
+              priced_by_name: account.name || account.email || "Cashier",
+              priced_at: serverTimestamp(),
+            });
+            return price * quantity;
+          }),
+        );
+        const pricedSubtotal = pricedDetails.reduce<number>((total, value) => total + (value ?? 0), 0);
+        const existingSubtotal = details
+          .filter((detail) => detail.unit_price != null)
+          .reduce((total, detail) => total + Number(detail.subtotal ?? Number(detail.unit_price || 0) * Number(detail.quantity || 1)), 0);
+        const totalAmount = existingSubtotal + pricedSubtotal;
+
+        const updates: Record<string, unknown> = {
           payment_confirmed_at: serverTimestamp(),
           payment_confirmed_by: account.firebaseUid || "",
           // Shown on the student's digital receipt.
           payment_confirmed_by_name: account.name || account.email || "Cashier",
           receipt_number: currentData.receipt_number || generateCode("OR"),
           amount_paid: Number(
-            currentData.total_amount ?? currentData.totalAmount ?? 0
+            payment.recordType === "Document Request"
+              ? totalAmount
+              : currentData.total_amount ?? currentData.totalAmount ?? 0
           ),
         };
 
         let claimingCode = "";
 
         if (payment.recordType === "Document Request") {
-          // Keep the document request status as APPROVED.
-          // Only update its separate payment_status field.
+          const currentStatus = String(currentData.status || "").toUpperCase();
+          if (!["PENDING", "APPROVED"].includes(currentStatus)) {
+            throw new Error("This document request is no longer awaiting payment.");
+          }
+
+          let selectedSchedule:
+            | { ref: DocumentReference; date: string; period: "AM" | "PM"; available: number }
+            | undefined;
+          const todayKey = manilaDateKey();
+          for (let offset = 0; offset < 60 && !selectedSchedule; offset += 1) {
+            const candidate = nextWeekdayKey(todayKey, offset);
+            if (candidate.weekday === 0 || candidate.weekday === 6) continue;
+
+            const refs = (["AM", "PM"] as const).map((period) =>
+              doc(db, "claimingSchedules", `${candidate.key}_${period}`),
+            );
+            const snapshots = await Promise.all(
+              refs.map((scheduleRef) => transaction.get(scheduleRef)),
+            );
+            const availableIndex = snapshots.findIndex((snapshot) => {
+              if (!snapshot.exists()) return false;
+              const data = snapshot.data();
+              return Number(
+                data.availableSlot ??
+                  data.availableSlots ??
+                  data.slotCapacity ??
+                  0,
+              ) > 0;
+            });
+            if (availableIndex < 0) continue;
+
+            const schedule = snapshots[availableIndex];
+            const data = schedule.data()!;
+            const available = Number(
+              data.availableSlot ??
+                data.availableSlots ??
+                data.slotCapacity ??
+                0,
+            );
+            selectedSchedule = {
+              ref: schedule.ref,
+              date: candidate.key,
+              period: availableIndex === 0 ? "AM" : "PM",
+              available,
+            };
+          }
+
+          if (!selectedSchedule) {
+            throw new Error("No claiming slots are available. Ask the Registrar to add capacity before confirming this payment.");
+          }
+
+          transaction.update(selectedSchedule.ref, {
+            availableSlot: selectedSchedule.available - 1,
+            availableSlots: selectedSchedule.available - 1,
+            updatedAt: serverTimestamp(),
+          });
+          updates.requested_date = selectedSchedule.date;
+          updates.requested_time = selectedSchedule.period;
+          updates.claiming_schedule_id = selectedSchedule.ref.id;
+          updates.claiming_schedule_assigned_at = serverTimestamp();
+          updates.claiming_schedule_assigned_by = "system:automatic";
+          updates.claiming_schedule_assigned_by_name = "Automatic schedule";
+
           updates.payment_status = "PAID";
+          updates.total_amount = totalAmount;
+          updates.status = "PROCESSING";
+          updates.processing_started_at = serverTimestamp();
+          updates.processing_started_by = account.firebaseUid || "";
+          updates.processing_started_by_name =
+            account.name || account.email || "Cashier";
         } else {
           // Item reservations retain their existing payment behavior.
           updates.status = "PAID";
@@ -482,14 +632,16 @@ function CashierDashboard({ account }: CashierDashboardProps) {
 
       if (result.alreadyPaid) {
         setMessage(
-          `This transaction is already paid. Claiming code: ${result.claimingCode || "Not available"
+          `This transaction is already paid.${result.claimingCode ? ` Claiming code: ${result.claimingCode}` : ""
           }`
         );
       } else {
         setMessage(
           result.claimingCode
             ? `Payment confirmed successfully! Claiming code: ${result.claimingCode}`
-            : "Payment confirmed successfully!"
+            : payment.recordType === "Document Request"
+              ? "Payment confirmed. The request is now in the processing queue."
+              : "Payment confirmed successfully!"
         );
       }
 
@@ -501,7 +653,11 @@ function CashierDashboard({ account }: CashierDashboardProps) {
         next.delete(key);
         return next;
       });
-      setMessage(`Failed to confirm the payment for ${getName(payment)}. Please try again.`);
+      setMessage(
+        `Failed to confirm the payment for ${getName(payment)}: ${
+          error instanceof Error ? error.message : "Unknown error."
+        }`,
+      );
     } finally {
       setProcessingId((current) => (current === payment.id ? "" : current));
     }
@@ -908,6 +1064,29 @@ function CashierDashboard({ account }: CashierDashboardProps) {
                 </div>
               )}
 
+              {unpricedOtherDetails(confirmTarget).length > 0 && (
+                <div className="cashier-other-pricing">
+                  <h3>Set the price for other documents</h3>
+                  {unpricedOtherDetails(confirmTarget).map((detail) => (
+                    <label key={detail.id}>
+                      <span>{detail.custom_document_name || "Other document"} · Qty {detail.quantity || 1}</span>
+                      <span className="cashier-price-input">
+                        <b>₱</b>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={otherPrices[detail.id] || ""}
+                          onChange={(event) => setOtherPrices((current) => ({ ...current, [detail.id]: event.target.value }))}
+                          placeholder="Enter price"
+                          autoFocus={unpricedOtherDetails(confirmTarget)[0]?.id === detail.id}
+                        />
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              )}
+
               <div className="cashier-confirm-actions">
                 <button
                   type="button"
@@ -920,6 +1099,11 @@ function CashierDashboard({ account }: CashierDashboardProps) {
                   type="button"
                   className="cashier-confirm-primary"
                   onClick={() => void confirmPayment(confirmTarget)}
+                  disabled={unpricedOtherDetails(confirmTarget).some((detail) => {
+                    const raw = (otherPrices[detail.id] || "").trim();
+                    const price = Number(raw);
+                    return !raw || !Number.isFinite(price) || price < 0;
+                  })}
                   autoFocus
                 >
                   Payment received

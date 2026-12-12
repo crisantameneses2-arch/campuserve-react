@@ -20,5 +20,6 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "firebase.ts", "api/group-invitation", "api/group-pickup.ts", "api/send-group-invitation.ts", "api/send-notification-email.ts", "api/admin-user-security.ts", "api/cron"]
+  "include": ["src", "firebase.ts", "api/group-invitation", "api/group-pickup.ts", "api/send-group-invitation.ts", "api/send-notification-email.ts",   "api/admin-user-security.ts",
+  "api/registrar-request-cleanup.ts", "api/cron"]
 }

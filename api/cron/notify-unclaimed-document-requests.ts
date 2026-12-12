@@ -2,7 +2,6 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 
-const FOLLOW_UP_AFTER_DAYS = 14;
 const CHUNK_SIZE = 400;
 
 function getDb() {
@@ -33,8 +32,8 @@ function requestReadyDate(data: Record<string, unknown>): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function requestApprovedDate(data: Record<string, unknown>): Date | null {
-  const value = data.approved_at || data.updated_at;
+function requestSubmissionDate(data: Record<string, unknown>): Date | null {
+  const value = data.submitted_at || data.created_at || data.approved_at;
   if (!value) return null;
   if (typeof value === "object" && value !== null && "toDate" in value && typeof value.toDate === "function") {
     const date = value.toDate();
@@ -42,6 +41,17 @@ function requestApprovedDate(data: Record<string, unknown>): Date | null {
   }
   const date = new Date(String(value));
   return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function manilaDateKey(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
 }
 
 function formatDate(date: Date) {
@@ -61,56 +71,59 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const db = getDb();
-    const cutoff = new Date(Date.now() - FOLLOW_UP_AFTER_DAYS * 24 * 60 * 60 * 1000);
-    const approvedSnapshot = await db.collection("document_requests").where("status", "==", "APPROVED").get();
+    const todayKey = manilaDateKey(new Date());
+    const submittedSnapshot = await db.collection("document_requests")
+      .where("status", "in", ["PENDING", "APPROVED"])
+      .get();
     let expiredUnpaid = 0;
-    for (const request of approvedSnapshot.docs) {
+    for (const request of submittedSnapshot.docs) {
       const current = request.data();
       if (String(current.payment_status || "UNPAID").toUpperCase() === "PAID") continue;
-      const approvedDate = requestApprovedDate(current);
-      if (!approvedDate || approvedDate > cutoff) continue;
-      const didCancel = await db.runTransaction(async (transaction) => {
+      const submittedDate = requestSubmissionDate(current);
+      if (!submittedDate || manilaDateKey(submittedDate) >= todayKey) continue;
+      const didExpire = await db.runTransaction(async (transaction) => {
         const latest = await transaction.get(request.ref);
         if (!latest.exists) return false;
         const data = latest.data() || {};
-        const currentApprovedDate = requestApprovedDate(data);
-        if (String(data.status || "").toUpperCase() !== "APPROVED"
+        const currentStatus = String(data.status || "").toUpperCase();
+        const currentSubmittedDate = requestSubmissionDate(data);
+        if (!["PENDING", "APPROVED"].includes(currentStatus)
           || String(data.payment_status || "UNPAID").toUpperCase() === "PAID"
-          || !currentApprovedDate || currentApprovedDate > cutoff) return false;
+          || !currentSubmittedDate || manilaDateKey(currentSubmittedDate) >= todayKey) return false;
         transaction.update(request.ref, {
-          status: "CANCELLED",
-          previous_status: "APPROVED",
-          cancelled_by: "SYSTEM",
-          cancellation_reason: `Automatically cancelled because payment was not recorded within ${FOLLOW_UP_AFTER_DAYS} days of approval.`,
-          cancelled_at: FieldValue.serverTimestamp(),
-          auto_cancelled: true,
+          status: "EXPIRED",
+          previous_status: currentStatus,
+          expired_by: "SYSTEM",
+          expiration_reason: "Payment was not confirmed by the end of the submission day.",
+          expired_at: FieldValue.serverTimestamp(),
+          auto_expired: true,
           updated_at: FieldValue.serverTimestamp(),
         });
         return true;
       });
-      if (!didCancel) continue;
+      if (!didExpire) continue;
       expiredUnpaid += 1;
-      await db.collection("activityLogs").doc(`auto-cancel-unpaid-${request.id}`).create({
+      await db.collection("activityLogs").doc(`auto-expire-unpaid-${request.id}`).create({
         actor_id: "system:cron",
         actor_name: "CampuServe automatic follow-up",
         actor_role: "system",
-        action: "REQUEST_AUTO_CANCELLED_UNPAID",
-        description: `Automatically cancelled request ${String(current.request_id || request.id)} after ${FOLLOW_UP_AFTER_DAYS} days without payment.`,
+        action: "REQUEST_EXPIRED_UNPAID",
+        description: `Automatically expired unpaid request ${String(current.request_id || request.id)} on the day after submission.`,
         request_id: String(current.request_id || request.id),
         timestamp: FieldValue.serverTimestamp(),
-        details: { previous_status: "APPROVED", new_status: "CANCELLED", payment_status: current.payment_status || "UNPAID" },
-      }).catch((logError) => console.warn("Could not log unpaid request auto-cancellation:", logError));
+        details: { previous_status: String(current.status || "PENDING"), new_status: "EXPIRED", payment_status: current.payment_status || "UNPAID" },
+      }).catch((logError) => console.warn("Could not log unpaid request expiration:", logError));
       const studentId = String(current.student_id || "").trim();
       if (studentId) {
-        const notificationId = `unpaid-request-cancelled-${request.id}`;
+        const notificationId = `unpaid-request-expired-${request.id}`;
         const notificationRef = db.collection("notifications").doc(notificationId);
         const existing = await notificationRef.get();
         if (!existing.exists) {
           await notificationRef.create({
             audience: `student:${studentId}`,
-            type: "CANCELLED",
-            title: "Unpaid request cancelled",
-            message: `Request ${String(current.request_id || request.id)} was automatically cancelled because payment was not recorded within ${FOLLOW_UP_AFTER_DAYS} days of approval. Contact the Registrar if you still need the document.`,
+            type: "INFO",
+            title: "Unpaid request expired",
+            message: `Request ${String(current.request_id || request.id)} expired because payment was not confirmed by the end of the submission day. Submit a new request if you still need the document.`,
             kind: "DOCUMENT",
             relatedId: request.id,
             readBy: [],
@@ -128,6 +141,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const snapshot = await db.collection("document_requests")
       .where("status", "==", "READY_FOR_PICKUP")
       .get();
+    const reminderCutoff = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
     const currentReminderIds = new Set(snapshot.docs.flatMap((request) => {
       const readyDate = requestReadyDate(request.data());
       return readyDate ? [`unclaimed-document-request-${request.id}-${readyDate.getTime()}`] : [];
@@ -150,7 +164,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const eligible = snapshot.docs.flatMap((request) => {
       const data = request.data();
       const readyDate = requestReadyDate(data);
-      if (!readyDate || readyDate > cutoff) return [];
+      if (!readyDate || readyDate > reminderCutoff) return [];
       return [{ request, data, readyDate }];
     });
 
@@ -172,7 +186,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           audience: "role:registrar",
           type: "REMINDER",
           title: "Document still unclaimed",
-          message: `${requestLabel} has been ready for pickup since ${formatDate(readyDate)} and remains unclaimed for at least 14 days.${pickupDate} Review it to reschedule pickup or cancel the request.`,
+          message: `${requestLabel} has been awaiting student pickup since ${formatDate(readyDate)} for at least 14 days.${pickupDate} Follow up with the student; confirm release only after the document is claimed.`,
           kind: "DOCUMENT",
           relatedId: request.id,
           readBy: [],

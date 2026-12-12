@@ -24,6 +24,7 @@ import { logActivity } from "./activityLog";
 import { canPickUpDocument } from "../utils/documentPickup";
 import { DOCUMENTS } from "../constants/documents";
 import { assertSameCollege } from "./groupRequests";
+import { reserveDailyDocumentRequestSlot } from "./dailyRequestCapacity";
 
 /* =========================================================
    TYPES
@@ -64,9 +65,20 @@ const shiftDayKey = (key: string, offset: number) => {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
 };
 
-const dateFromFirestore = (value: any): Date | null => {
+const isDateLike = (value: unknown): value is { toDate: () => Date } =>
+  typeof value === "object" &&
+  value !== null &&
+  "toDate" in value &&
+  typeof value.toDate === "function";
+
+const dateFromFirestore = (value: unknown): Date | null => {
   if (!value) return null;
-  const date = typeof value?.toDate === "function" ? value.toDate() : new Date(value);
+  if (isDateLike(value)) {
+    const date = value.toDate();
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  if (!(value instanceof Date) && typeof value !== "string" && typeof value !== "number") return null;
+  const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
 };
 
@@ -108,7 +120,7 @@ async function loadHistoricalUsage(studentId: string, now: Date): Promise<DailyU
   const requestData = new Map(relevantRequests.map((item) => [item.id, item.data()]));
   const requestIds = relevantRequests.map((item) => item.id);
   const readByRequestId = async (collectionName: string) => {
-    const result: Record<string, any>[] = [];
+    const result: Record<string, unknown>[] = [];
     for (let offset = 0; offset < requestIds.length; offset += 30) {
       const ids = requestIds.slice(offset, offset + 30);
       const snapshot = await getDocsFromServer(query(collection(db, collectionName), where("request_id", "in", ids)));
@@ -124,7 +136,7 @@ async function loadHistoricalUsage(studentId: string, now: Date): Promise<DailyU
   const acceptedGroupCounts = new Map<string, number>();
   members.forEach((member) => {
     if (member.invitation_status === "ACCEPTED") {
-      acceptedGroupCounts.set(member.request_id, (acceptedGroupCounts.get(member.request_id) || 0) + 1);
+      acceptedGroupCounts.set(String(member.request_id || ""), (acceptedGroupCounts.get(String(member.request_id || "")) || 0) + 1);
     }
   });
   const usage: DailyUsage = {};
@@ -149,12 +161,15 @@ const sumUsage = (usage: DailyUsage, documentId: string, startDay: string, endDa
   Object.entries(usage[documentId] || {}).reduce((total, [day, quantity]) =>
     day >= startDay && day <= endDay ? total + Number(quantity || 0) : total, 0);
 
-function catalogEntry(snapshot: { exists: () => boolean; data: () => any }, catalogId: string) {
+function catalogEntry(snapshot: { exists: () => boolean; data: () => Record<string, unknown> | undefined }, catalogId: string) {
   const defaults = DOCUMENTS.find((item) => item.id === catalogId);
   if (!defaults) throw new Error("A requested document is not in the catalog.");
-  const data = snapshot.exists() ? snapshot.data() : {};
+  const data = snapshot.exists() ? snapshot.data() || {} : {};
   const price = data.price === null ? null : Number.isFinite(Number(data.price)) ? Number(data.price) : defaults.price;
   if (price !== null && price < 0) throw new Error(`The catalog price for ${defaults.name} is invalid.`);
+  if (price === null && catalogId !== "others") {
+    throw new Error(`${defaults.name} is temporarily unavailable until the Registrar sets its price in the document catalog.`);
+  }
   return {
     ...defaults,
     price,
@@ -425,6 +440,8 @@ export async function finalizeDraftGroupDocumentRequest(
       total_amount: details.reduce((total, detail) => total + (detail.subtotal ?? 0), 0),
     };
 
+    await reserveDailyDocumentRequestSlot(transaction, new Date());
+
     details.forEach((detail, index) => {
       const ref = detailRefs[index];
       transaction.set(ref, { ...detail, detail_id: ref.id, request_id, created_at: serverTimestamp() });
@@ -440,7 +457,8 @@ export async function finalizeDraftGroupDocumentRequest(
     transaction.update(requestRef, {
       purpose: input.purpose.trim(),
       ...totals,
-      status: "PENDING",
+      status: "APPROVED",
+      payment_status: "UNPAID",
       finalized_at: serverTimestamp(),
       submitted_at: serverTimestamp(),
       updated_at: serverTimestamp(),
@@ -503,6 +521,7 @@ export async function createDocumentRequest(
       number_of_copies: details.reduce((total, detail) => total + detail.quantity, 0),
       total_amount: details.reduce((total, detail) => total + (detail.subtotal ?? 0), 0),
     };
+    await reserveDailyDocumentRequestSlot(transaction, now);
     const requestRef = doc(db, "document_requests", request_id);
     transaction.set(requestRef, {
       request_id,
@@ -514,7 +533,7 @@ export async function createDocumentRequest(
       requested_time: "",
       created_at: serverTimestamp(),
       submitted_at: serverTimestamp(),
-      status: "PENDING",
+      status: "APPROVED",
       payment_status: "UNPAID",
       claim_code: null,
     });

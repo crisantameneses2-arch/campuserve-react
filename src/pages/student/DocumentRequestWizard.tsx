@@ -7,6 +7,7 @@ import {
 import { createPortal } from "react-dom";
 
 import StepProgress from "../../components/document-request/StepProgress";
+import DailyRequestCapacity from "../../components/request-capacity/DailyRequestCapacity";
 import PaperPlaneAnimation from "../../components/PaperPlaneAnimation/PaperPlaneAnimation";
 import StepMethod from "../../components/document-request/StepMethod";
 import StepDocuments, {
@@ -1393,13 +1394,13 @@ export default function DocumentRequestWizard({
 
         /*
          * The request is now submitted
-         * to the Registrar side.
+         * directly to the Cashier.
          *
          * From this point onward,
          * members cannot be added/removed.
          */
         setGroupRequestStatus(
-          "PENDING"
+          "APPROVED"
         );
 
         setSuccessRequestId(
@@ -1531,6 +1532,7 @@ export default function DocumentRequestWizard({
     return (
       <div className="rwx">
         <section className="rwx-shell">
+          <DailyRequestCapacity />
           <div className={`rwx-success is-${successPhase}`} aria-live="polite">
             {successPhase === "details" && (
             <div className="rwx-success__head">
@@ -1551,7 +1553,7 @@ export default function DocumentRequestWizard({
             </h2>
 
             <p className="rwx-success__in" style={{ animationDelay: "0.5s" }}>
-              {t("Your document request has been submitted to the Registrar. You can follow its progress from your dashboard.")}
+              {t("Your request has been sent to the Cashier. After payment is confirmed, it will automatically enter the processing queue. You can track its status from your dashboard.")}
             </p>
 
             </div>
@@ -1596,7 +1598,7 @@ export default function DocumentRequestWizard({
                 <dt>{t("Status")}</dt>
                 <dd>
                   <span className="rwx-status rwx-status--pending">
-                    {t("Pending")}
+                    {t("Awaiting payment")}
                   </span>
                 </dd>
               </div>
@@ -1652,6 +1654,7 @@ export default function DocumentRequestWizard({
   return (
     <div className="rwx">
       <section className="rwx-shell">
+        <DailyRequestCapacity />
         <StepProgress
           currentStep={currentStep}
           furthestStep={furthestStep}

@@ -106,6 +106,7 @@ type Account = {
   employeeId?: string;
   department?: string;
   position?: string;
+  isRegistrarHead?: boolean;
 };
 
 /*
