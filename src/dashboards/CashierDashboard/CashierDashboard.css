@@ -663,3 +663,118 @@
     opacity: 0.45;
   }
 }
+/* =========================================
+   CONFIRM PAYMENT DIALOG
+========================================= */
+
+.cashier-confirm-modal {
+  max-width: 440px;
+}
+
+.cashier-confirm-modal .cashier-modal-header {
+  margin-bottom: 16px;
+}
+
+.cashier-confirm-text {
+  margin: 0;
+  color: #34495e;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.cashier-confirm-text strong {
+  color: #193d65;
+}
+
+.cashier-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.cashier-confirm-primary {
+  padding: 9px 15px;
+  border: 1px solid #193d65;
+  border-radius: 5px;
+  background: #193d65;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.cashier-confirm-primary:hover {
+  background: #28547f;
+  border-color: #28547f;
+}
+
+.cashier-confirm-group {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.cashier-confirm-group > p {
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.cashier-other-pricing {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid #bed2e4;
+  border-radius: 10px;
+  background: #f4f8fc;
+}
+
+.cashier-other-pricing h3 {
+  margin: 0;
+  color: #193d65;
+  font-size: 14px;
+}
+
+.cashier-other-pricing label {
+  display: grid;
+  gap: 6px;
+  color: #34495e;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.cashier-price-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid #b8c8d8;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.cashier-price-input b {
+  color: #193d65;
+}
+
+.cashier-price-input input {
+  width: 100%;
+  min-height: 38px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #193d65;
+  font: inherit;
+}
+
+.cashier-confirm-primary:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}

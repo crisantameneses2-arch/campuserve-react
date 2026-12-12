@@ -8,6 +8,9 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
+    "demo": "vite --mode demo",
+    "build:demo": "vite build --mode demo --outDir dist-demo",
+    "preview:demo": "vite preview --outDir dist-demo",
     "theme:dark": "node scripts/build-dark-theme.mjs",
     "seed:accounts": "node scripts/seed-accounts.mjs",
     "seed:cleanup": "node scripts/seed-accounts.mjs --cleanup"

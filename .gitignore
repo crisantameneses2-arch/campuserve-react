@@ -35,3 +35,6 @@ seed-preview.csv
 
 # Original Uni Sans file. The site embeds the licensed face via CSS.
 src/assets/fonts/uni-sans/UniSans-Heavy.otf
+
+# demo-mode build (npm run build:demo)
+dist-demo

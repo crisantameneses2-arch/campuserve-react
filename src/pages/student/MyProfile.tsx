@@ -1,7 +1,13 @@
 import { useStudentTranslation } from "../../dashboards/StudentDashboard/studentLanguage";
 import { useState } from "react";
 import { logout } from "../../services/logout";
-import { getCollegeTone } from "../../components/document-request/collegeTone";
+import { getCollegeTone, type CollegeTone } from "../../components/document-request/collegeTone";
+import casLogo from "../../assets/colleges/casl.jpg";
+import cbpaLogo from "../../assets/colleges/cbpa.jpg";
+import ccsLogo from "../../assets/colleges/ccs.jpg";
+import citLogo from "../../assets/colleges/cit.jpg";
+import cteLogo from "../../assets/colleges/cte.jpg";
+import cthmLogo from "../../assets/colleges/cthm.png";
 import "./MyProfile.css";
 
 /*
@@ -37,6 +43,16 @@ type MyProfileProps = {
     readyToClaim: number;
   };
   onNavigate?: (page: "transactions" | "messages" | "settings" | "claimStub") => void;
+};
+
+/* Each college's logo, shown faintly at the right of the profile banner. */
+const COLLEGE_LOGOS: Record<Exclude<CollegeTone, "">, { src: string; round: boolean }> = {
+  cte: { src: cteLogo, round: true },
+  ccs: { src: ccsLogo, round: true },
+  cthm: { src: cthmLogo, round: false }, // a shield on a transparent background
+  casl: { src: casLogo, round: true },
+  cit: { src: citLogo, round: true },
+  cbpa: { src: cbpaLogo, round: true },
 };
 
 function getInitials(name: string) {
@@ -77,12 +93,22 @@ export default function MyProfile({ account, stats, onNavigate }: MyProfileProps
   const [loggingOut, setLoggingOut] = useState(false);
   const isActive = !account.status || account.status === "active";
   const tone = getCollegeTone(account.college);
+  const collegeLogo = tone ? COLLEGE_LOGOS[tone] : null;
 
   return (
     <div className="mpx">
       {/* ---------- Header ---------- */}
       <section className="mpx-hero">
         <div className="mpx-hero__art" aria-hidden="true" />
+
+        {collegeLogo && (
+          <img
+            className={`mpx-hero__logo${collegeLogo.round ? " is-round" : ""}`}
+            src={collegeLogo.src}
+            alt=""
+            aria-hidden="true"
+          />
+        )}
 
         <div className={`mpx-avatar ${tone ? `mpx-avatar--${tone}` : ""}`} aria-hidden="true">
           {getInitials(name)}

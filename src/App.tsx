@@ -6,6 +6,7 @@ import {
   Routes,
 } from "react-router-dom";
 
+
 import ClaimStub from "./pages/student/ClaimStub";
 import { QueueCheckInRedirect } from "./pages/student/QueuePage";
 import DocumentRequestList from "./pages/student/DocumentRequestList";
@@ -22,7 +23,7 @@ import {
   signInWithEmailAndPassword,
   signOut,
   sendPasswordResetEmail,
- /*  onAuthStateChanged, */
+  onAuthStateChanged,
   User,
 } from "firebase/auth";
 
@@ -105,6 +106,7 @@ type Account = {
   employeeId?: string;
   department?: string;
   position?: string;
+  isRegistrarHead?: boolean;
 };
 
 /*
@@ -112,6 +114,16 @@ type Account = {
  * be used to find out which emails are registered.
  */
 const INVALID_LOGIN_MESSAGE = "Incorrect email or password.";
+
+/* Roles that have a dashboard. A session for any other role is not restored. */
+const KNOWN_ROLES = new Set([
+  "student",
+  "alumni",
+  "registrar",
+  "cashier",
+  "general_office",
+  "admin",
+]);
 
 function describeLoginError(code?: string): string {
   switch (code) {
@@ -135,11 +147,36 @@ function App() {
   const [account, setAccount] =
     useState<Account | null>(null);
 
+  // The Firebase UID of the account on screen, for the auth listener
+  // (which is set up once and can't read the latest state directly).
+  const accountUidRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    accountUidRef.current = account?.firebaseUid;
+  }, [account]);
+
   // Students see a short intro after signing in (not on session restore).
   const [showStudentIntro, setShowStudentIntro] = useState(false);
   const dismissStudentIntro = useCallback(() => setShowStudentIntro(false), []);
 
-  function completeSignIn(accountData: Account) {
+  /*
+   * Where the account on screen came from: a real Firebase sign-in, or the
+   * testing-only shortcut (no Firebase session at all). The auth listener
+   * only clears Firebase-backed sessions, so test logins keep working.
+   */
+  const sessionSourceRef = useRef<"firebase" | "test" | null>(null);
+
+  /*
+   * True while handleEmailLogin is running. That handler signs in with
+   * Firebase and then decides itself what happens (dashboard, "choose a new
+   * password", or sign out again), so the listener must not act meanwhile.
+   */
+  const loginInProgressRef = useRef(false);
+
+  function completeSignIn(
+    accountData: Account,
+    source: "firebase" | "test" = "firebase"
+  ) {
+    sessionSourceRef.current = source;
     setShowStudentIntro(
       accountData.role === "student" &&
         !window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -147,7 +184,8 @@ function App() {
     setAccount(accountData);
   }
 
-  const [authChecking/* , setAuthChecking */] = useState(false);
+  // Starts true: nothing is shown until Firebase says whether a session exists.
+  const [authChecking, setAuthChecking] = useState(true);
 
   const [error, setError] = useState("");
 
@@ -290,113 +328,139 @@ function App() {
   const handleTestLogin = (testAccount: Account) => {
     setError("");
     setMessage("");
-    completeSignIn(testAccount);
+    completeSignIn(testAccount, "test");
   };
 
   // ==================================================
   // RESTORE LOGGED-IN ACCOUNT WHEN APP LOADS
   // ==================================================
-  //uncomment udring final defense>
-  /* useEffect(() => {
+  useEffect(() => {
     let firstAuthCheck = true;
 
-    const unsubscribe = onAuthStateChanged(
-      auth,
-      async (user) => {
+    // Forget the Firebase-backed account and go back to the login page.
+    const clearFirebaseSession = () => {
+      if (sessionSourceRef.current === "firebase") {
+        sessionSourceRef.current = null;
+        setShowStudentIntro(false);
+        setAccount(null);
+      }
+    };
 
-        // Only handle the initial Firebase session check.
-        // Login handlers already handle new logins.
-        if (!firstAuthCheck) return;
+    // Look up and check the CampuServe account for a Firebase user.
+    // Returns null when the session must not be restored.
+    const loadAccountForUser = async (
+      user: User
+    ): Promise<Account | null> => {
+      // Every account signs in with a password, so a session
+      // without one is not a valid CampuServe session.
+      const hasPasswordProvider = user.providerData.some(
+        (provider) => provider.providerId === "password"
+      );
 
-        firstAuthCheck = false;
+      if (!hasPasswordProvider) return null;
 
-        try {
-          if (!user) {
-            setAccount(null);
-            return;
-          }
+      // Find the CampuServe account by Firebase UID.
+      const accountSnapshot = await getDocs(
+        query(
+          collection(db, "accounts"),
+          where("firebaseUid", "==", user.uid)
+        )
+      );
 
-          // Every account signs in with a password, so a session
-          // without one is not a valid CampuServe session.
-          const hasPasswordProvider =
-            user.providerData.some(
-              (provider) =>
-                provider.providerId === "password"
-            );
+      let restoredAccount: Account | null = null;
 
-          if (!hasPasswordProvider) {
-            await signOut(auth);
-            setAccount(null);
-            return;
-          }
+      if (!accountSnapshot.empty) {
+        restoredAccount = accountSnapshot.docs[0].data() as Account;
+      } else if (user.email) {
+        // Fallback for accounts that do not yet have their Firebase UID
+        // saved. Never accept one already linked to a different UID.
+        const accountResult = await findAccountByEmail(user.email);
 
-          // Find the CampuServe account using Firebase UID.
-          const accountQuery = query(
-            collection(db, "accounts"),
-            where("firebaseUid", "==", user.uid)
-          );
-
-          const accountSnapshot =
-            await getDocs(accountQuery);
-
-          let restoredAccount: Account | null = null;
-
-          if (!accountSnapshot.empty) {
-            restoredAccount =
-              accountSnapshot.docs[0].data() as Account;
-          } else if (user.email) {
-            // Fallback for accounts that do not yet have
-            // their Firebase UID saved in Firestore.
-            const accountResult =
-              await findAccountByEmail(user.email);
-
-            if (accountResult) {
-              restoredAccount =
-                accountResult.accountData;
-            }
-          }
-
-          // Check whether the account exists and is active.
-          if (
-            !restoredAccount ||
-            restoredAccount.status !== "active"
-          ) {
-            await signOut(auth);
-            setAccount(null);
-            return;
-          }
-
-          // Someone still on a temporary password must go through the
-          // "choose your own password" screen, not straight to a dashboard.
-          if (restoredAccount.mustChangePassword === true) {
-            await signOut(auth);
-            setAccount(null);
-            return;
-          }
-
-          // Restore the logged-in account in React.
-          setAccount({
-            ...restoredAccount,
-            firebaseUid: user.uid,
-          });
-
-        } catch (error) {
-          console.error(
-            "Session restoration error:",
-            error
-          );
-
-          setAccount(null);
-
-        } finally {
-          setAuthChecking(false);
+        if (
+          accountResult &&
+          (!accountResult.accountData.firebaseUid ||
+            accountResult.accountData.firebaseUid === user.uid)
+        ) {
+          restoredAccount = accountResult.accountData;
         }
       }
-    );
+
+      if (!restoredAccount) return null;
+
+      // The account must be active.
+      if (restoredAccount.status !== "active") return null;
+
+      // The account must have a role with a dashboard.
+      if (!restoredAccount.role || !KNOWN_ROLES.has(restoredAccount.role)) {
+        return null;
+      }
+
+      // Someone still on a temporary password must go through the
+      // "choose your own password" screen, not straight to a dashboard.
+      if (restoredAccount.mustChangePassword === true) return null;
+
+      return { ...restoredAccount, firebaseUid: user.uid };
+    };
+
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      const isFirstCheck = firstAuthCheck;
+      firstAuthCheck = false;
+
+      // ----------------------------------------------
+      // Later changes (after the first check)
+      // ----------------------------------------------
+      if (!isFirstCheck) {
+        // The login handler owns sign-ins it starts.
+        if (loginInProgressRef.current) return;
+
+        // Signed out (in another tab, token revoked, account deleted...).
+        if (!user) {
+          clearFirebaseSession();
+          return;
+        }
+
+        // A different Firebase user than the one on screen: the on-screen
+        // account no longer matches the real session.
+        if (
+          sessionSourceRef.current === "firebase" &&
+          user.uid !== accountUidRef.current
+        ) {
+          clearFirebaseSession();
+          await signOut(auth).catch(() => undefined);
+        }
+
+        return;
+      }
+
+      // ----------------------------------------------
+      // First check: restore the session when the app loads
+      // ----------------------------------------------
+      try {
+        if (!user) return;
+
+        const restoredAccount = await loadAccountForUser(user);
+
+        // A login started while this check was running: let it decide.
+        if (loginInProgressRef.current) return;
+
+        if (!restoredAccount) {
+          await signOut(auth);
+          return;
+        }
+
+        // Restore the logged-in account (no student intro on restore).
+        sessionSourceRef.current = "firebase";
+        setAccount(restoredAccount);
+      } catch (restoreError) {
+        console.error("Session restoration error:", restoreError);
+        await signOut(auth).catch(() => undefined);
+      } finally {
+        setAuthChecking(false);
+      }
+    });
 
     return () => unsubscribe();
-
-  }, []); */
+  }, []);
 
   // ==================================================
   // EMAIL + PASSWORD LOGIN
@@ -437,6 +501,7 @@ function App() {
     }
 
     setLoading(true);
+    loginInProgressRef.current = true;
 
     try {
       // ----------------------------------------------
@@ -526,6 +591,7 @@ function App() {
 
       setError(describeLoginError(code));
     } finally {
+      loginInProgressRef.current = false;
       setLoading(false);
     }
   };

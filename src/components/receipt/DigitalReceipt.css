@@ -409,3 +409,14 @@
   font-weight: 700;
   text-align: center;
 }
+
+/* Everyone a group request's payment covers. */
+.rcp-group-title {
+  margin: 0 0 6px;
+  font-weight: 700;
+}
+
+.rcp-group b {
+  color: #56697a;
+  font-weight: 600;
+}

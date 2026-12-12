@@ -12,12 +12,14 @@ export function normalizeStatus(status?: string | null): string {
 
 export const STATUS_LABELS: Record<string, string> = {
   PENDING: "Pending",
-  APPROVED: "Approved",
-  PROCESSING: "Processing",
-  READY_FOR_PICKUP: "Ready to Pick Up",
-  COMPLETED: "Completed",
+  APPROVED: "Awaiting Payment",
+  PROCESSING: "Paid / In Queue",
+  READY_FOR_PICKUP: "Awaiting Claim",
+  COMPLETED: "Released",
+  EXPIRED: "Expired",
   DECLINED: "Declined",
   CANCELLED: "Cancelled",
+  SHREDDED: "Shredded",
   RESCHEDULED: "Rescheduled",
 };
 

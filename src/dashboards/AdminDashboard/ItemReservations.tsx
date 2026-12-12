@@ -3,10 +3,24 @@ import { useEffect, useMemo, useState } from "react";
 import {
   collection,
   onSnapshot,
+  query,
   Timestamp,
+  where,
 } from "firebase/firestore";
 
 import { db } from "../../../firebase";
+import {
+  accountDisplayName,
+  useStudentAccounts,
+} from "../../services/accountLookup";
+import { useDetailsFor } from "../../services/detailLookup";
+import {
+  DEFAULT_LIST_PERIOD,
+  LIST_PERIOD_OPTIONS,
+  periodLabel,
+  periodStart,
+  type ListPeriod,
+} from "./listPeriod";
 
 import "./ItemReservations.css";
 
@@ -158,15 +172,6 @@ const money = (value: number) =>
     maximumFractionDigits: 2,
   })}`;
 
-function accountName(data: Record<string, unknown>): string {
-  const full = [data.firstName, data.lastName]
-    .filter((part) => typeof part === "string" && part)
-    .join(" ")
-    .trim();
-
-  return full || text(data.name);
-}
-
 const compact = (value: string) => value.replace(/[^a-z0-9]/g, "");
 
 /**
@@ -301,16 +306,10 @@ function ItemReservations() {
   const [reservations, setReservations] = useState<
     ReservationDoc[]
   >([]);
-  const [detailLines, setDetailLines] = useState<
-    Record<string, Record<string, unknown>[]>
-  >({});
-  const [studentNames, setStudentNames] = useState<
-    Record<string, string>
-  >({});
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [accountsError, setAccountsError] = useState(false);
+  const [period, setPeriod] = useState<ListPeriod>(DEFAULT_LIST_PERIOD);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -319,9 +318,16 @@ function ItemReservations() {
 
   /* ---------- live data ---------- */
 
+  // Only reservations from the chosen period are loaded and kept live.
   useEffect(() => {
+    setLoading(true);
+    const since = periodStart(period);
+    const source = since
+      ? query(collection(db, "itemReservations"), where("createdAt", ">=", since))
+      : collection(db, "itemReservations");
+
     const unsubscribe = onSnapshot(
-      collection(db, "itemReservations"),
+      source,
       (snapshot) => {
         setReservations(
           snapshot.docs.map((item) => ({
@@ -341,62 +347,31 @@ function ItemReservations() {
     );
 
     return unsubscribe;
-  }, []);
+  }, [period]);
 
-  useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "itemReservationDetails"),
-      (snapshot) => {
-        const grouped: Record<string, Record<string, unknown>[]> =
-          {};
+  // Older reservations keep their items in a separate collection; load
+  // those only for listed reservations that don't carry their items.
+  const detailLines = useDetailsFor(
+    "itemReservationDetails",
+    "reservationId",
+    reservations
+      .filter((reservation) => !Array.isArray(reservation.items) || reservation.items.length === 0)
+      .map((reservation) => text(reservation.reservationId) || reservation.id)
+  );
 
-        snapshot.docs.forEach((item) => {
-          const data = item.data();
-          const reservationId = text(data.reservationId);
+  // Accounts of the listed students only.
+  const { accounts, error: accountsError } = useStudentAccounts(
+    reservations.map((reservation) => reservation.studentId)
+  );
 
-          if (!reservationId) return;
-
-          (grouped[reservationId] ||= []).push(data);
-        });
-
-        setDetailLines(grouped);
-      },
-      (snapshotError) => {
-        console.error(
-          "Could not load reservation items:",
-          snapshotError
-        );
-      }
-    );
-
-    return unsubscribe;
-  }, []);
-
-  useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, "accounts"),
-      (snapshot) => {
-        const names: Record<string, string> = {};
-
-        snapshot.docs.forEach((item) => {
-          const data = item.data();
-          const studentId = normalizeId(data.student_id);
-          const name = accountName(data);
-
-          if (studentId && name) names[studentId] = name;
-        });
-
-        setStudentNames(names);
-        setAccountsError(false);
-      },
-      (snapshotError) => {
-        console.error("Could not load accounts:", snapshotError);
-        setAccountsError(true);
-      }
-    );
-
-    return unsubscribe;
-  }, []);
+  const studentNames = useMemo(() => {
+    const names: Record<string, string> = {};
+    accounts.forEach((data, key) => {
+      const name = accountDisplayName(data);
+      if (name) names[key] = name;
+    });
+    return names;
+  }, [accounts]);
 
   /* ---------- derived rows ---------- */
 
@@ -564,7 +539,7 @@ function ItemReservations() {
 
       <div className="reservation-summary">
         <div className="reservation-stat">
-          <span>Total Reservations</span>
+          <span>Total Reservations ({periodLabel(period).toLowerCase()})</span>
           <strong>{stats.total}</strong>
         </div>
 
@@ -616,6 +591,21 @@ function ItemReservations() {
             {FILTER_OPTIONS.map((status) => (
               <option key={status} value={status}>
                 {STATUS_LABELS[status]}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={period}
+            aria-label="Time period"
+            onChange={(event) => {
+              setPeriod(event.target.value as ListPeriod);
+              setPage(1);
+            }}
+          >
+            {LIST_PERIOD_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
               </option>
             ))}
           </select>

@@ -1215,26 +1215,6 @@ export default function ItemReservation({
             <div className="irx-actions">
               <button
                 type="button"
-                className="irx-cart-btn"
-                onClick={() => setShowCheckout(true)}
-                disabled={cart.length === 0}
-                aria-label={
-                  cart.length
-                    ? t("View reservation ({count} items)", { count: cartCount })
-                    : t("Reservation is empty")
-                }
-                title={t("View reservation")}
-              >
-                <CartIcon />
-                {cartCount > 0 && (
-                  <span className="irx-cart-btn__count">
-                    {cartCount > 9 ? "9+" : cartCount}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
                 className="irx-btn irx-btn--cart irx-btn--grow"
                 disabled={!selectedInventory || maxQuantity <= 0}
                 onClick={addSelectedItemToCart}

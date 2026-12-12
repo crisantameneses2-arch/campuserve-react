@@ -13,6 +13,7 @@ import { auth, db } from "../../firebase";
 import { millis, normalizeStatus } from "../utils/format";
 import { API_BASE, notify, studentAudience } from "./notifications";
 import { lookupStudent } from "./messages";
+import { getCollegeTone } from "../components/document-request/collegeTone";
 
 export interface GroupStudent {
   studentId: string;
@@ -53,13 +54,58 @@ export async function lookupGroupStudent(
 }
 
 
+/*
+ * Group requests are limited to one college: a student can only invite
+ * classmates from their own college / department.
+ *
+ * Colleges are compared by their known abbreviation, so "CTE" and
+ * "College of Teacher Education" count as the same college.
+ */
+function collegeKey(college: string): string {
+  return getCollegeTone(college) || college.trim().replace(/s+/g, " ").toUpperCase();
+}
+
+/**
+ * Why the invitee can't join the host's group request, or null if they
+ * can. The messages are fixed sentences so they can be translated.
+ */
+export function groupCollegeProblem(
+  host: GroupStudent | null,
+  invitee: GroupStudent | null
+): string | null {
+  if (!host?.college) {
+    return "Your account has no college set. Update your profile before inviting classmates.";
+  }
+  if (!invitee) return "Student ID not found.";
+  if (!invitee.college) {
+    return "This student's account has no college set, so they can't join a group request yet.";
+  }
+  if (collegeKey(host.college) !== collegeKey(invitee.college)) {
+    return "Only students from your college can join your group request.";
+  }
+  return null;
+}
+
+/** Throws if the invitee isn't from the same college as the host. */
+export async function assertSameCollege(hostId: string, inviteeId: string) {
+  const [host, invitee] = await Promise.all([
+    lookupGroupStudent(hostId),
+    lookupGroupStudent(inviteeId),
+  ]);
+  const problem = groupCollegeProblem(host, invitee);
+  if (problem) throw new Error(problem);
+}
+
 /* Group document requests: a student adds classmates to a request,
    and each classmate accepts or declines from their Messages > Group Request inbox. */
 
 export type InvitationStatus = "PENDING" | "ACCEPTED" | "DECLINED";
 
 export async function assignGroupPickup(requestId: string, studentId: string) {
-  const token = await auth.currentUser?.getIdToken();
+  // Demo mode has no server or sign-in token; its stand-in /api answers.
+  const token = import.meta.env.MODE === "demo"
+    ? "demo"
+    : await auth.currentUser?.getIdToken();
   if (!token) throw new Error("Sign in to assign pickup.");
 
   const response = await fetch(`${API_BASE}/api/group-pickup`, {

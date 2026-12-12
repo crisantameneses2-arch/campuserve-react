@@ -163,6 +163,30 @@ export function checkInBlocker(
   return null;
 }
 
+/**
+ * The one reason to show when none of several ready requests can be claimed
+ * right now. A request scheduled for today explains things best (e.g. "it's
+ * in the afternoon"), so it wins over one scheduled for another day, which
+ * would wrongly tell the student their schedule isn't today.
+ * Returns null when at least one request can be claimed.
+ */
+export function bestCheckInBlocker(
+  requests: Record<string, unknown>[],
+  now = new Date()
+): string | null {
+  if (requests.length === 0) return null;
+
+  const blockers = requests.map((request) => checkInBlocker(request, now));
+  if (blockers.some((blocker) => blocker === null)) return null;
+
+  const today = todayKey(now);
+  const todayIndex = requests.findIndex(
+    (request) => String(request.requested_date || "") === today
+  );
+
+  return blockers[todayIndex >= 0 ? todayIndex : 0];
+}
+
 /* =========================================
    LIVE DATA
 ========================================= */
@@ -272,10 +296,11 @@ export async function checkInToQueue({
       .filter((request) => canPickUpDocument(request.data, studentId) && !checkInBlocker(request.data));
 
     if (claimable.length === 0) {
-      const first = requestSnapshots.find((snapshot) => snapshot.exists() && canPickUpDocument(snapshot.data(), studentId));
+      const pickable = requestSnapshots
+        .filter((snapshot) => snapshot.exists() && canPickUpDocument(snapshot.data(), studentId))
+        .map((snapshot) => snapshot.data() || {});
       throw new Error(
-        (first && checkInBlocker(first.data() || {})) ||
-          "You have no documents to claim today."
+        bestCheckInBlocker(pickable) || "You have no documents to claim today."
       );
     }
 

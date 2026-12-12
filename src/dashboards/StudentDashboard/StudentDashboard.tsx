@@ -305,7 +305,8 @@ export default function StudentDashboard({
               id: String(data.request_id || document.id),
               kind: "DOCUMENT",
               title: String(data.purpose || "Document Request"),
-              status: String(data.status || "PENDING"),
+              // Not claimed within 14 days: the Registrar shredded it.
+              status: data.auto_shredded ? "SHREDDED" : String(data.status || "PENDING"),
               payment_status: String(data.payment_status || ""),
 
               claimCode,
@@ -593,6 +594,7 @@ export default function StudentDashboard({
         if (
           status === "CANCELLED" ||
           status === "CANCELED" ||
+          status === "SHREDDED" ||
           status === "DECLINED"
         ) {
           const details = transaction.details ?? {};
@@ -2397,6 +2399,7 @@ const STOPPED_STATUSES = [
   "DECLINED",
   "CANCELLED",
   "CANCELED",
+  "SHREDDED",
   "EXPIRED",
 ];
 
@@ -3029,7 +3032,7 @@ const TX_STATUS_FILTERS: { key: string; label: string; matches: string[] }[] = [
   { key: "PROCESSING", label: "Processing", matches: ["PROCESSING"] },
   { key: "READY_FOR_PICKUP", label: "Ready for Pickup", matches: ["READY_FOR_PICKUP", "READY"] },
   { key: "CLAIMED", label: "Claimed", matches: ["CLAIMED", "COMPLETED", "RELEASED"] },
-  { key: "CANCELLED", label: "Cancelled", matches: ["CANCELLED", "EXPIRED"] },
+  { key: "CANCELLED", label: "Cancelled", matches: ["CANCELLED", "EXPIRED", "SHREDDED"] },
   { key: "DECLINED", label: "Declined", matches: ["DECLINED", "REJECTED"] },
 ];
 
@@ -4354,6 +4357,7 @@ const RED_STATUSES = [
   "DECLINED",
   "CANCELLED",
   "CANCELED",
+  "SHREDDED",
   "EXPIRED",
   "FAILED",
 ];
@@ -4433,6 +4437,8 @@ function toReceipt(
     claimCode: transaction.claimCode || undefined,
     studentName,
     studentId,
+    hostId: details.student_id ? String(details.student_id) : undefined,
+    requestMethod: details.request_method ? String(details.request_method) : undefined,
     lines:
       transaction.kind === "ITEM"
         ? items.map((item: any) => {
@@ -4524,7 +4530,8 @@ function LastUpdated({ time }: { time: number }) {
   return (
     <p className="sdx-tl__updated">
       <Icon name="clock" size={15} />
-      <time dateTime={date.toISOString()} aria-label={`${t("Updated")} ${relative}`}>
+      <span>{t("Latest update:")}</span>
+      <time dateTime={date.toISOString()}>
         {relative}
       </time>
     </p>

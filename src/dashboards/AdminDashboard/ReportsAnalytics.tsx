@@ -2,12 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
   collection,
+  getDocs,
   onSnapshot,
+  query,
   Timestamp,
+  where,
 } from "firebase/firestore";
 
 import { db } from "../../../firebase";
 import { DOCUMENTS } from "../../constants/documents";
+import { useDetailsFor } from "../../services/detailLookup";
 
 import "./ReportsAnalytics.css";
 
@@ -620,17 +624,9 @@ function csvCell(value: unknown): string {
 function ReportsAnalytics() {
   const [requests, setRequests] = useState<RequestItem[]>([]);
 
-  const [requestDetails, setRequestDetails] = useState<
-    Record<string, Record<string, unknown>[]>
-  >({});
-
   const [reservations, setReservations] = useState<
     ReservationItem[]
   >([]);
-
-  const [reservationDetails, setReservationDetails] = useState<
-    Record<string, Record<string, unknown>[]>
-  >({});
 
   const [activeStudents, setActiveStudents] = useState(0);
 
@@ -644,7 +640,15 @@ function ReportsAnalytics() {
 
   /* ---------- LIVE DATA ---------- */
 
+  /*
+   * Only the chosen period and the one before it (for the "from last
+   * period" comparison) are loaded, instead of every record ever made.
+   * Changing the period loads that range.
+   */
   useEffect(() => {
+    setLoading(true);
+    const since = Timestamp.fromMillis(getRange(period).prevStart);
+
     let requestsReady = false;
     let reservationsReady = false;
 
@@ -663,7 +667,7 @@ function ReportsAnalytics() {
 
     const unsubscribers = [
       onSnapshot(
-        collection(db, "document_requests"),
+        query(collection(db, "document_requests"), where("created_at", ">=", since)),
         (snapshot) => {
           setRequests(
             snapshot.docs.map((item) => {
@@ -688,30 +692,7 @@ function ReportsAnalytics() {
       ),
 
       onSnapshot(
-        collection(db, "document_request_details"),
-        (snapshot) => {
-          const grouped: Record<
-            string,
-            Record<string, unknown>[]
-          > = {};
-
-          snapshot.docs.forEach((item) => {
-            const data = item.data();
-            const requestId = text(data.request_id);
-
-            if (requestId) {
-              (grouped[requestId] ||= []).push(data);
-            }
-          });
-
-          setRequestDetails(grouped);
-        },
-        (e) =>
-          console.error("Could not load request details:", e)
-      ),
-
-      onSnapshot(
-        collection(db, "itemReservations"),
+        query(collection(db, "itemReservations"), where("createdAt", ">=", since)),
         (snapshot) => {
           setReservations(
             snapshot.docs.map((item) => {
@@ -736,52 +717,55 @@ function ReportsAnalytics() {
         },
         fail("item reservations")
       ),
-
-      onSnapshot(
-        collection(db, "itemReservationDetails"),
-        (snapshot) => {
-          const grouped: Record<
-            string,
-            Record<string, unknown>[]
-          > = {};
-
-          snapshot.docs.forEach((item) => {
-            const data = item.data();
-            const reservationId = text(data.reservationId);
-
-            if (reservationId) {
-              (grouped[reservationId] ||= []).push(data);
-            }
-          });
-
-          setReservationDetails(grouped);
-        },
-        (e) =>
-          console.error("Could not load reservation items:", e)
-      ),
-
-      onSnapshot(
-        collection(db, "accounts"),
-        (snapshot) => {
-          const students = snapshot.docs
-            .map((item) => item.data())
-            .filter((data) => data.role === "student");
-
-          setStudentAccounts(students);
-
-          setActiveStudents(
-            students.filter(
-              (student) =>
-                text(student.status).toLowerCase() === "active"
-            ).length
-          );
-        },
-        (e) => console.error("Could not load accounts:", e)
-      ),
     ];
 
     return () => unsubscribers.forEach((stop) => stop());
+  }, [period]);
+
+  /*
+   * Student accounts for the population analytics: students only, read
+   * once when the page opens instead of live-syncing every account.
+   */
+  useEffect(() => {
+    let cancelled = false;
+
+    getDocs(query(collection(db, "accounts"), where("role", "==", "student")))
+      .then((snapshot) => {
+        if (cancelled) return;
+        const students = snapshot.docs.map((item) => item.data());
+
+        setStudentAccounts(students);
+        setActiveStudents(
+          students.filter(
+            (student) => text(student.status).toLowerCase() === "active"
+          ).length
+        );
+      })
+      .catch((e) => console.error("Could not load accounts:", e));
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  /* Documents / items are only needed for the current period's records. */
+  const currentStart = getRange(period).start;
+
+  const requestDetails = useDetailsFor(
+    "document_request_details",
+    "request_id",
+    requests
+      .filter((item) => item.createdMs >= currentStart && item.status !== "DRAFT")
+      .map((item) => item.requestId)
+  );
+
+  const reservationDetails = useDetailsFor(
+    "itemReservationDetails",
+    "reservationId",
+    reservations
+      .filter((item) => item.createdMs >= currentStart && item.embedded.length === 0)
+      .map((item) => item.reservationId)
+  );
 
   /* ---------- STUDENT POPULATION ANALYTICS ---------- */
 

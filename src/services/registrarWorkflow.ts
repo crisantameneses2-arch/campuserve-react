@@ -14,7 +14,7 @@ export type RegistrarActor = {
 };
 
 export type ClaimingPeriod = "AM" | "PM";
-const DEFAULT_DAILY_CLAIMING_CAPACITY = 100;
+const DEFAULT_DAILY_CLAIMING_CAPACITY = 30;
 let defaultScheduleEnsure: Promise<void> | null = null;
 
 const scheduleWindowEnd = (from: Date) => new Date(from.getFullYear(), from.getMonth() + 1, 7);
@@ -33,7 +33,17 @@ const validateFutureWeekday = (claimDate: string) => {
 export async function ensureDefaultClaimingSchedules() {
   if (!defaultScheduleEnsure) {
     defaultScheduleEnsure = (async () => {
-      const snapshot = await getDocs(collection(db, "claimingSchedules"));
+      const [snapshot, requestSnapshot] = await Promise.all([
+        getDocs(collection(db, "claimingSchedules")),
+        getDocs(collection(db, "document_requests")),
+      ]);
+      const assignedCounts = new Map<string, number>();
+      requestSnapshot.docs.forEach((item) => {
+        const data = item.data();
+        const scheduleId = String(data.claiming_schedule_id || "");
+        if (!scheduleId || ["COMPLETED", "EXPIRED", "DECLINED", "CANCELLED"].includes(String(data.status || ""))) return;
+        assignedCounts.set(scheduleId, (assignedCounts.get(scheduleId) || 0) + 1);
+      });
       const byDatePeriod = new Map<string, (typeof snapshot.docs)[number]>();
       snapshot.docs.forEach((item) => {
         const data = item.data();
@@ -80,7 +90,23 @@ export async function ensureDefaultClaimingSchedules() {
           const existing = byDatePeriod.get(key);
           if (existing) {
             const data = existing.data();
-            if (data.isHeadDefault) continue;
+            if (data.isHeadDefault) {
+              const baseCapacity = Math.ceil(DEFAULT_DAILY_CLAIMING_CAPACITY / 2);
+              const accountAdditions = { ...(data.accountAdditions || {}) } as Record<string, number>;
+              const capacity = baseCapacity + Object.values(accountAdditions).reduce((sum, value) => sum + Number(value || 0), 0);
+              const available = Math.max(0, capacity - (assignedCounts.get(existing.id) || 0));
+              batch.set(existing.ref, {
+                isHeadDefault: true,
+                isAutoDefault: true,
+                baseCapacity,
+                accountAdditions,
+                slotCapacity: capacity,
+                availableSlot: available,
+                availableSlots: available,
+                updatedAt: serverTimestamp(),
+              }, { merge: true });
+              continue;
+            }
             const oldCapacity = Number(data.slotCapacity || 0);
             const oldAvailable = Number(data.availableSlot ?? data.availableSlots ?? oldCapacity);
             const baseCapacity = Math.ceil(DEFAULT_DAILY_CLAIMING_CAPACITY / 2);

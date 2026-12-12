@@ -2,6 +2,7 @@ import { useStudentTranslation } from "../../dashboards/StudentDashboard/student
 import { DOCUMENTS, type DocumentDefinition } from "../../constants/documents";
 import { formatPeso } from "./formatPeso";
 import { useIconPaint } from "./iconPaint";
+import { useState } from "react";
 import CheckMark from "../CheckMark";
 
 export interface SelectedDocument {
@@ -37,6 +38,7 @@ export default function StepDocuments({
   documents = DOCUMENTS,
 }: StepDocumentsProps) {
   const { t } = useStudentTranslation();
+  const [openInfo, setOpenInfo] = useState<string | null>(null);
   return (
     <section className="rwx-screen">
       <div className="rwx-screen-heading">
@@ -68,22 +70,31 @@ export default function StepDocuments({
           );
 
           const inputId = `rwx-doc-${document.id}`;
+          const infoId = `${inputId}-info`;
+          const infoOpen = openInfo === document.id;
+          const priceUnavailable = document.price === null && document.id !== "others";
 
           return (
             <div
               key={document.id}
               className={`rwx-doc ${selected ? "is-selected" : ""}`}
             >
+              <div className="rwx-doc__head">
               <label className="rwx-doc__main" htmlFor={inputId}>
                 <input
                   id={inputId}
                   className="rwx-visually-hidden"
                   type="checkbox"
                   checked={Boolean(selected)}
+                  disabled={priceUnavailable && !selected}
                   onChange={() =>
                     onToggleDocument(document.id)
                   }
                 />
+
+                <span className="rwx-doc__check" aria-hidden="true">
+                  <CheckMark size="14px" />
+                </span>
 
                 <span className="rwx-doc__symbol" aria-hidden="true">
                   <DocumentIcon id={document.id} />
@@ -93,19 +104,40 @@ export default function StepDocuments({
                   <strong>{t(document.name)}</strong>
 
                   <small>
-                    {document.price !== null
-                      ? `${formatPeso(document.price)} per copy`
-                      : t("Specify a document not listed here")}
+                  {priceUnavailable
+                    ? document.id === "others"
+                      ? t("Price will be set by the Cashier")
+                      : t("Temporarily unavailable until the Registrar sets a price")
+                    : `${formatPeso(document.price)} per copy`}
                   </small>
                   <small className="rwx-doc__limits">
                     {`Max ${document.maxPerTransaction} per request${document.maxPer7Days ? ` · ${document.maxPer7Days} per 7 days` : ""}${document.maxPer30Days ? ` · ${document.maxPer30Days} per 30 days` : ""}`}
                   </small>
                 </span>
-
-                <span className="rwx-doc__check" aria-hidden="true">
-                  <CheckMark size="14px" />
-                </span>
               </label>
+
+              <button
+                type="button"
+                className="rwx-doc__info"
+                aria-expanded={infoOpen}
+                aria-controls={infoId}
+                aria-label={t("About {document}", { document: t(document.name) })}
+                title={t("About this document")}
+                onClick={() => setOpenInfo(infoOpen ? null : document.id)}
+              >
+                <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+                  <circle cx="10" cy="10" r="8.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                  <circle cx="10" cy="6.4" r="1.1" fill="currentColor" />
+                  <path d="M10 9.2v5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                </svg>
+              </button>
+              </div>
+
+              {infoOpen && (
+                <div id={infoId} className="rwx-doc__about">
+                  <p>{t(DOCUMENT_INFO[document.id] ?? DOCUMENT_INFO.others)}</p>
+                </div>
+              )}
 
               {selected && (
                 <div className="rwx-doc__extra">
@@ -186,7 +218,9 @@ export default function StepDocuments({
                         ? copiesPerMember
                           ? t("{amount} per member", { amount: formatPeso(selected.subtotal) })
                           : formatPeso(selected.subtotal)
-                        : t("Price set by registrar")}
+                        : document.id === "others"
+                          ? t("Cashier will set the price")
+                          : t("Price not set; ask the Registrar")}
                     </span>
                   </div>
                 </div>
@@ -199,9 +233,22 @@ export default function StepDocuments({
   );
 }
 
+/** Short explanation shown by each document's info button. */
+const DOCUMENT_INFO: Record<string, string> = {
+  tor: "Your official record of every subject taken, with grades and units earned. Often needed for transferring, board exams, further studies and employment.",
+  diploma: "A replacement for a diploma that was lost or damaged. Only one copy can be issued.",
+  transfer: "Releases your school records to the school you are transferring to (Honorable Dismissal).",
+  cav: "Certifies that your school records are authentic. Usually needed for work or study abroad.",
+  authentication: "The Registrar stamps and signs photocopies of your school documents to confirm they match the originals. Priced per set.",
+  certified_true_copy: "A photocopy of one of your school records, stamped and signed by the Registrar as a true copy of the original.",
+  report_rating: "Shows your grades for a specific term or school year. Often needed for scholarships, applications and employment.",
+  certificate_grades: "Certifies the grades you earned, signed by the Registrar. Often needed for scholarships, applications and employment.",
+  others: "Request a school document that is not on this list. The Cashier will confirm the document name and set its price before payment.",
+};
+
 /*
  * Document icons: flat shapes in the dashboard's style, each filled with a
- * soft diagonal gradient in blue, green and yellow. Every document gets
+ * soft diagonal gradient in blue and yellow only. Every document gets
  * its own symbol (scroll, stamp, magnifier, ribbon...) rather than a
  * shared badge.
  */
@@ -221,7 +268,7 @@ function DocumentIcon({ id }: { id: string }) {
       case "tor":
         return (
           <>
-            <rect x="7.5" y="2" width="13" height="17" rx="2.4" fill={p.greenSoft} />
+            <rect x="7.5" y="2" width="13" height="17" rx="2.4" fill={p.yellowSoft} />
             <rect x="3.5" y="5" width="13" height="17" rx="2.4" fill={p.blue} />
             <path {...white} d="M6.8 11.5h6.4M6.8 15h6.4M6.8 18.5h3.8" />
             <path d="M11.5 5h3.4v5.2l-1.7-1.3-1.7 1.3z" fill={p.yellow} />
@@ -235,10 +282,10 @@ function DocumentIcon({ id }: { id: string }) {
             <rect x="6" y="6" width="16" height="11.5" rx="2.2" fill={p.blueSoft} />
             <rect x="2" y="9.5" width="16" height="11.5" rx="2.2" fill={p.blue} />
             <path {...white} d="M5.5 15h9M5.5 18h5.5" />
-            <path d="M12 2.2 21 6l-9 3.8L3 6z" fill={p.green} />
-            <path d="M7 8v2.2c0 1.1 2.2 2 5 2s5-.9 5-2V8l-5 2.1z" fill={p.green} />
-            <path d="M19.5 6.6v4" stroke="#e6a43c" strokeWidth={1.2} strokeLinecap="round" />
-            <circle cx="19.5" cy="11.4" r="1.3" fill={p.yellow} />
+            <path d="M12 2.2 21 6l-9 3.8L3 6z" fill={p.yellow} />
+            <path d="M7 8v2.2c0 1.1 2.2 2 5 2s5-.9 5-2V8l-5 2.1z" fill={p.yellow} />
+            <path d="M19.5 6.6v4" stroke="#3a7fc2" strokeWidth={1.2} strokeLinecap="round" />
+            <circle cx="19.5" cy="11.4" r="1.3" fill={p.blue} />
           </>
         );
 
@@ -256,7 +303,7 @@ function DocumentIcon({ id }: { id: string }) {
               fill="none"
             />
             <path d="M22 2.5 2.5 10.2l8.3 2.9z" fill={p.blue} />
-            <path d="M22 2.5 10.8 13.1l3 8.4z" fill={p.green} />
+            <path d="M22 2.5 10.8 13.1l3 8.4z" fill={p.blueSoft} />
             <path d="m10.8 13.1-.1 6 3.1-3.5z" fill={p.yellow} />
             <path {...white} strokeWidth={1.3} d="m8 10.3 6.6-3.1M10.6 11l3.2-1.5" />
           </>
@@ -268,8 +315,8 @@ function DocumentIcon({ id }: { id: string }) {
           <>
             <rect x="3" y="2.5" width="12.5" height="16" rx="2.4" fill={p.blue} />
             <path {...white} d="M6.3 7h6M6.3 10.5h3.6" />
-            <path d="m17.6 17.6 3.4 3.4" stroke="#2f9c7c" strokeWidth={2.6} strokeLinecap="round" />
-            <circle cx="14.5" cy="14.5" r="4.6" fill={p.green} />
+            <path d="m17.6 17.6 3.4 3.4" stroke="#e6a43c" strokeWidth={2.6} strokeLinecap="round" />
+            <circle cx="14.5" cy="14.5" r="4.6" fill={p.yellow} />
             <circle cx="14.5" cy="14.5" r="2.8" fill={p.yellowSoft} />
           </>
         );
@@ -281,7 +328,7 @@ function DocumentIcon({ id }: { id: string }) {
             <circle cx="12" cy="5.5" r="3.5" fill={p.yellow} />
             <path d="M10.3 8h3.4l.8 5h-5z" fill={p.yellow} />
             <rect x="4" y="12.5" width="16" height="4.5" rx="1.6" fill={p.blue} />
-            <rect x="3.5" y="19" width="17" height="2.5" rx="1.25" fill={p.green} />
+            <rect x="3.5" y="19" width="17" height="2.5" rx="1.25" fill={p.yellow} />
           </>
         );
 
@@ -292,19 +339,20 @@ function DocumentIcon({ id }: { id: string }) {
             <rect x="3" y="2" width="12" height="15.5" rx="2.4" fill={p.blueSoft} />
             <rect x="7.5" y="5.5" width="12" height="15.5" rx="2.4" fill={p.blue} />
             <path {...white} d="M10.5 10h6M10.5 13.5h3.5" />
-            <path d="m14.3 18.6-.8 3.9 2.5-1.3 2.5 1.3-.8-3.9z" fill={p.green} />
+            <path d="m14.3 18.6-.8 3.9 2.5-1.3 2.5 1.3-.8-3.9z" fill={p.yellow} />
             <circle cx="16" cy="17.3" r="3" fill={p.yellow} />
           </>
         );
 
       /* Report of rating: a small bar chart */
       case "report_rating":
+      case "certificate_grades":
         return (
           <>
             <rect x="2.5" y="2.5" width="19" height="19" rx="4.5" fill={p.blueSoft} />
             <rect x="6" y="12" width="3" height="6.5" rx="1.5" fill={p.yellow} />
             <rect x="10.5" y="7" width="3" height="11.5" rx="1.5" fill={p.blue} />
-            <rect x="15" y="10" width="3" height="8.5" rx="1.5" fill={p.green} />
+            <rect x="15" y="10" width="3" height="8.5" rx="1.5" fill={p.yellow} />
           </>
         );
 
@@ -317,7 +365,7 @@ function DocumentIcon({ id }: { id: string }) {
             <path d="M6.3 14h3" stroke="#fff" strokeOpacity={0.55} strokeWidth={1.7} strokeLinecap="round" strokeDasharray="0.1 2.4" />
             <g transform="rotate(45 16 15)">
               <rect x="14.4" y="7" width="3.2" height="11" rx="0.6" fill={p.yellow} />
-              <rect x="14.4" y="5.4" width="3.2" height="2.6" rx="1" fill={p.green} />
+              <rect x="14.4" y="5.4" width="3.2" height="2.6" rx="1" fill={p.blueSoft} />
               <path d="M14.4 18h3.2L16 21.4z" fill={p.yellowSoft} />
             </g>
           </>
@@ -326,7 +374,7 @@ function DocumentIcon({ id }: { id: string }) {
       default:
         return (
           <>
-            <rect x="7.5" y="2" width="13" height="17" rx="2.4" fill={p.greenSoft} />
+            <rect x="7.5" y="2" width="13" height="17" rx="2.4" fill={p.yellowSoft} />
             <rect x="3.5" y="5" width="13" height="17" rx="2.4" fill={p.blue} />
             <path {...white} d="M6.8 11h6.4M6.8 14.5h6.4M6.8 18h3.8" />
           </>

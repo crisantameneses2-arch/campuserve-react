@@ -1883,7 +1883,7 @@ html.cs-dark .irx .irx-card__body small {
 }
 
 html.cs-dark .irx .irx-card__price {
-  color: #b9d8f0;
+  color: #f2f6fa;
 }
 
 html.cs-dark .irx .irx-card__plus {
@@ -1904,7 +1904,7 @@ html.cs-dark .irx .irx-chip--saved.is-active svg {
 }
 
 html.cs-dark .irx .irx-price {
-  color: #b9d8f0;
+  color: #f2f6fa;
 }
 
 html.cs-dark .irx .irx-ribbon {
@@ -3553,6 +3553,33 @@ html.cs-dark .rwx .rwx-doc:focus-within {
   outline: 2px solid #7f97a9;
 }
 
+html.cs-dark .rwx .rwx-doc__info {
+  color: #90a6b7;
+}
+
+html.cs-dark .rwx .rwx-doc__info:hover,
+html.cs-dark .rwx .rwx-doc__info[aria-expanded="true"] {
+  background: #1e374b;
+  color: #45a9e0;
+}
+
+html.cs-dark .rwx .rwx-doc__about {
+  border: 1px solid #233e53;
+  background: #0b1724;
+}
+
+html.cs-dark .rwx .rwx-doc__about p {
+  color: #45a9e0;
+}
+
+html.cs-dark .rwx .rwx-doc__about .rwx-doc__about-limits {
+  color: #90a6b7;
+}
+
+html.cs-dark .rwx .rwx-doc__about strong {
+  color: #45a9e0;
+}
+
 html.cs-dark .rwx .rwx-doc__symbol {
   background: #1e374b;
   color: #45a9e0;
@@ -3564,6 +3591,10 @@ html.cs-dark .rwx .rwx-doc__copy strong {
 
 html.cs-dark .rwx .rwx-doc__copy small {
   color: #859cae;
+}
+
+html.cs-dark .rwx .rwx-doc__copy .rwx-doc__limits {
+  color: #94a9ba;
 }
 
 html.cs-dark .rwx .rwx-doc__check {
@@ -3710,6 +3741,23 @@ html.cs-dark .rwx .rwx-invite-count {
 html.cs-dark .rwx .rwx-invite-count.is-full {
   background: #2e3c43;
   color: #ddb88a;
+}
+
+html.cs-dark .rwx .rwx-qty-limit {
+  color: #90a6b7;
+}
+
+html.cs-dark .rwx .rwx-resume__body p {
+  color: #45a9e0;
+}
+
+html.cs-dark .rwx .rwx-resume__summary li {
+  background: #1f384c;
+  color: #45a9e0;
+}
+
+html.cs-dark .rwx .rwx-resume__body .rwx-resume__note {
+  color: #90a6b7;
 }
 
 /* ---- src/components/messaging/Messaging.css ---- */

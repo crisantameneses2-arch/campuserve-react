@@ -7,6 +7,7 @@ import {
 import { createPortal } from "react-dom";
 
 import StepProgress from "../../components/document-request/StepProgress";
+import DailyRequestCapacity from "../../components/request-capacity/DailyRequestCapacity";
 import PaperPlaneAnimation from "../../components/PaperPlaneAnimation/PaperPlaneAnimation";
 import StepMethod from "../../components/document-request/StepMethod";
 import StepDocuments, {
@@ -72,6 +73,62 @@ type RequestStatus =
   | "COMPLETED"
   | "CANCELLED"
   | string;
+
+/* =========================================================
+   SAVED PROGRESS
+========================================================= */
+
+/*
+ * The wizard unmounts when the student opens another page, so its
+ * progress is kept in sessionStorage (this browser tab only). On return
+ * the student chooses to continue it or start a new request.
+ */
+type SavedProgress = {
+  currentStep: number;
+  furthestStep: number;
+  requestMethod: "OWN" | "WITH_OTHERS";
+  groupRequestId: string | null;
+  confirmedGroupSignature: string | null;
+  selectedDocuments: SelectedDocument[];
+  purpose: string;
+};
+
+function progressKey(studentId: string) {
+  return `campuserve:request-progress:${studentId}`;
+}
+
+function readSavedProgress(studentId: string): SavedProgress | null {
+  try {
+    const raw = sessionStorage.getItem(progressKey(studentId));
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as Partial<SavedProgress>;
+    if (
+      typeof saved.currentStep !== "number" ||
+      !Array.isArray(saved.selectedDocuments)
+    ) {
+      return null;
+    }
+    return {
+      currentStep: Math.min(3, Math.max(1, saved.currentStep)),
+      furthestStep: Math.min(3, Math.max(1, saved.furthestStep ?? saved.currentStep)),
+      requestMethod: saved.requestMethod === "WITH_OTHERS" ? "WITH_OTHERS" : "OWN",
+      groupRequestId: saved.groupRequestId ?? null,
+      confirmedGroupSignature: saved.confirmedGroupSignature ?? null,
+      selectedDocuments: saved.selectedDocuments,
+      purpose: saved.purpose ?? "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function clearSavedProgress(studentId: string) {
+  try {
+    sessionStorage.removeItem(progressKey(studentId));
+  } catch {
+    // Storage unavailable (e.g. private mode): nothing to clear.
+  }
+}
 
 /* =========================================================
    COMPONENT
@@ -489,6 +546,93 @@ export default function DocumentRequestWizard({
     requestMethod === "WITH_OTHERS" &&
     confirmedGroupSignature !== null &&
     confirmedGroupSignature === groupSignature;
+
+  /* =======================================================
+     SAVED PROGRESS - CONTINUE OR START NEW
+  ======================================================= */
+
+  /*
+   * Unfinished progress found when the page opens. While it is set the
+   * "Continue or start new?" pop-up shows and nothing is saved over it.
+   * Opening a specific group draft skips the question.
+   */
+  const [resumeOffer, setResumeOffer] = useState<SavedProgress | null>(
+    () => (draftRequestId ? null : readSavedProgress(studentId))
+  );
+
+  function continueSavedRequest() {
+    if (!resumeOffer) return;
+    setRequestMethod(resumeOffer.requestMethod);
+    setGroupRequestId(resumeOffer.groupRequestId);
+    setConfirmedGroupSignature(resumeOffer.confirmedGroupSignature);
+    setSelectedDocuments(resumeOffer.selectedDocuments);
+    setPurpose(resumeOffer.purpose);
+    setCurrentStep(resumeOffer.currentStep);
+    setFurthestStep(resumeOffer.furthestStep);
+    setError("");
+    setResumeOffer(null);
+  }
+
+  function startNewRequest() {
+    clearSavedProgress(studentId);
+    setResumeOffer(null);
+  }
+
+  /* Escape keeps the saved request (the choice that loses nothing). */
+  useEffect(() => {
+    if (!resumeOffer) return;
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") continueSavedRequest();
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  /* Save progress as the student works; forget it once submitted. */
+  useEffect(() => {
+    if (resumeOffer) return;
+
+    const hasProgress =
+      currentStep > 1 ||
+      requestMethod === "WITH_OTHERS" ||
+      selectedDocuments.length > 0 ||
+      purpose.trim() !== "";
+
+    if (successRequestId || !hasProgress) {
+      clearSavedProgress(studentId);
+      return;
+    }
+
+    const progress: SavedProgress = {
+      currentStep,
+      furthestStep,
+      requestMethod,
+      groupRequestId,
+      confirmedGroupSignature,
+      selectedDocuments,
+      purpose,
+    };
+
+    try {
+      sessionStorage.setItem(progressKey(studentId), JSON.stringify(progress));
+    } catch {
+      // Storage full or unavailable: the request still works, it just
+      // won't be offered for continuing later.
+    }
+  }, [
+    resumeOffer,
+    successRequestId,
+    studentId,
+    currentStep,
+    furthestStep,
+    requestMethod,
+    groupRequestId,
+    confirmedGroupSignature,
+    selectedDocuments,
+    purpose,
+  ]);
 
   /* =======================================================
      STEP 1 - ADD GROUP MEMBER
@@ -1250,13 +1394,13 @@ export default function DocumentRequestWizard({
 
         /*
          * The request is now submitted
-         * to the Registrar side.
+         * directly to the Cashier.
          *
          * From this point onward,
          * members cannot be added/removed.
          */
         setGroupRequestStatus(
-          "PENDING"
+          "APPROVED"
         );
 
         setSuccessRequestId(
@@ -1388,6 +1532,7 @@ export default function DocumentRequestWizard({
     return (
       <div className="rwx">
         <section className="rwx-shell">
+          <DailyRequestCapacity />
           <div className={`rwx-success is-${successPhase}`} aria-live="polite">
             {successPhase === "details" && (
             <div className="rwx-success__head">
@@ -1408,7 +1553,7 @@ export default function DocumentRequestWizard({
             </h2>
 
             <p className="rwx-success__in" style={{ animationDelay: "0.5s" }}>
-              {t("Your document request has been submitted to the Registrar. You can follow its progress from your dashboard.")}
+              {t("Your request has been sent to the Cashier. After payment is confirmed, it will automatically enter the processing queue. You can track its status from your dashboard.")}
             </p>
 
             </div>
@@ -1453,7 +1598,7 @@ export default function DocumentRequestWizard({
                 <dt>{t("Status")}</dt>
                 <dd>
                   <span className="rwx-status rwx-status--pending">
-                    {t("Pending")}
+                    {t("Awaiting payment")}
                   </span>
                 </dd>
               </div>
@@ -1509,6 +1654,7 @@ export default function DocumentRequestWizard({
   return (
     <div className="rwx">
       <section className="rwx-shell">
+        <DailyRequestCapacity />
         <StepProgress
           currentStep={currentStep}
           furthestStep={furthestStep}
@@ -1745,6 +1891,71 @@ export default function DocumentRequestWizard({
           )}
         </div>
       </section>
+
+      {resumeOffer && createPortal(
+        <div className="rwx">
+          <div className="rwx-modal-backdrop">
+            <div
+              className="rwx-confirm rwx-resume"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="rwx-resume-title"
+              aria-describedby="rwx-resume-text"
+            >
+              <h2 id="rwx-resume-title">{t("Continue your request?")}</h2>
+
+              <div className="rwx-resume__body">
+                <p id="rwx-resume-text">
+                  {t("You have a document request you haven't finished. Do you want to continue where you left off, or start a new one?")}
+                </p>
+
+                <ul className="rwx-resume__summary">
+                  <li>
+                    {t(resumeOffer.requestMethod === "WITH_OTHERS" ? "Group request" : "Solo request")}
+                  </li>
+                  <li>
+                    {t("Step {step} of 3", { step: resumeOffer.currentStep })}
+                  </li>
+                  {resumeOffer.selectedDocuments.length > 0 && (
+                    <li>
+                      {t(
+                        resumeOffer.selectedDocuments.length === 1 ? "{count} document" : "{count} documents",
+                        { count: resumeOffer.selectedDocuments.length }
+                      )}
+                    </li>
+                  )}
+                </ul>
+
+                {resumeOffer.groupRequestId && (
+                  <p className="rwx-resume__note">
+                    {t("Starting a new request won't delete your group draft or the invitations you sent.")}
+                  </p>
+                )}
+              </div>
+
+              <div className="rwx-resume__actions">
+                <button
+                  type="button"
+                  className="rwx-btn rwx-btn--secondary"
+                  onClick={startNewRequest}
+                >
+                  {t("Start a new request")}
+                </button>
+
+                <button
+                  type="button"
+                  className="rwx-btn rwx-btn--primary"
+                  onClick={continueSavedRequest}
+                  autoFocus
+                >
+                  {t("Continue")}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

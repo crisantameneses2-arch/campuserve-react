@@ -291,3 +291,22 @@ html.cs-dark .student-login-intro {
     --intro-edge-space: calc(48px + max(9px, env(safe-area-inset-top), env(safe-area-inset-bottom)));
   }
 }
+
+/* The whole intro can be tapped to skip it. */
+.student-login-intro:not(.is-leaving) {
+  cursor: pointer;
+}
+
+.student-login-intro__statusline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+}
+
+.student-login-intro__hint {
+  color: #c4d8eecc;
+  font-size: 0.78rem;
+  font-weight: 600;
+}

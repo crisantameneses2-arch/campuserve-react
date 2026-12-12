@@ -219,6 +219,12 @@
   text-decoration: underline;
 }
 
+/* Steps not finished yet: a hollow circle with a broken outline. */
+.rwx .rwx-step:not(.is-current):not(.is-complete) .rwx-step-number {
+  border-style: dashed;
+  background: transparent;
+}
+
 /* ---------- Recap ("your request so far") ---------- */
 
 
@@ -919,6 +925,66 @@
   outline-offset: 2px;
 }
 
+/* Card header: the selectable label plus the info button on the right */
+.rwx .rwx-doc__head {
+  display: flex;
+  align-items: center;
+}
+
+.rwx .rwx-doc__head .rwx-doc__main {
+  flex: 1;
+  min-width: 0;
+  padding-right: 8px;
+}
+
+.rwx .rwx-doc__info {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  margin-right: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--rwx-muted);
+  cursor: pointer;
+  transition: background 0.16s, color 0.16s;
+}
+
+.rwx .rwx-doc__info:hover,
+.rwx .rwx-doc__info[aria-expanded="true"] {
+  background: #e8f3f9;
+  color: var(--rwx-blue-700);
+}
+
+.rwx .rwx-doc__about {
+  display: grid;
+  gap: 6px;
+  margin: 0 16px 14px 106px;
+  padding: 10px 12px;
+  border: 1px solid #dce8ef;
+  border-radius: 10px;
+  background: #f4f9fd;
+  animation: rwx-reveal 0.2s ease both;
+}
+
+.rwx .rwx-doc__about p {
+  margin: 0;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
+  line-height: 1.5;
+  color: #3d6680;
+}
+
+.rwx .rwx-doc__about .rwx-doc__about-limits {
+  color: var(--rwx-muted);
+}
+
+.rwx .rwx-doc__about strong {
+  color: #245a7a;
+}
+
 .rwx .rwx-doc__main {
   display: flex;
   align-items: center;
@@ -986,7 +1052,7 @@
 .rwx .rwx-doc__extra {
   display: grid;
   gap: 12px;
-  padding: 0 16px 14px 71px;
+  padding: 0 16px 14px 106px;
   animation: rwx-reveal 0.2s ease both;
 }
 
@@ -1445,6 +1511,7 @@
     font-size: calc(10.5px * var(--student-text-scale, 1));
   }
 
+
   .rwx .rwx-choice-grid,
   .rwx .rwx-doc-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -1495,6 +1562,10 @@
 
   .rwx .rwx-doc__extra {
     padding-left: 16px;
+  }
+
+  .rwx .rwx-doc__about {
+    margin-left: 16px;
   }
 
   .rwx .rwx-member {
@@ -1710,4 +1781,68 @@
 .rwx .rwx-invite-count.is-full {
   background: #fff3df;
   color: #a5600b;
+}
+
+/* Per-document limits under the copies picker */
+.rwx .rwx-qty-limit {
+  margin: 8px 0 0;
+  font-size: calc(11px * var(--student-text-scale, 1));
+  font-weight: 600;
+  color: var(--rwx-muted);
+}
+
+/* ---------- "Continue your request?" pop-up ---------- */
+
+.rwx .rwx-resume {
+  width: min(460px, 100%);
+}
+
+.rwx .rwx-resume__body {
+  display: grid;
+  gap: 12px;
+  padding: 18px 24px 6px;
+}
+
+.rwx .rwx-resume__body p {
+  margin: 0;
+  font-size: calc(13px * var(--student-text-scale, 1));
+  line-height: 1.55;
+  color: #3d6680;
+}
+
+.rwx .rwx-resume__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rwx .rwx-resume__summary li {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e6f2f9;
+  font-size: calc(11.5px * var(--student-text-scale, 1));
+  font-weight: 700;
+  color: #1e6896;
+}
+
+.rwx .rwx-resume__body .rwx-resume__note {
+  font-size: calc(11.5px * var(--student-text-scale, 1));
+  color: #718da2;
+}
+
+.rwx .rwx-resume__actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 16px 24px 20px;
+}
+
+@media (max-width: 520px) {
+  .rwx .rwx-resume__actions .rwx-btn {
+    flex: 1;
+  }
 }

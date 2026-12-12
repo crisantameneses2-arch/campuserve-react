@@ -4,10 +4,10 @@ import { auth } from "../../firebase";
 /**
  * Signs out and returns to the login screen.
  *
- * The logged-in account lives in App's React state, and App's
- * onAuthStateChanged listener is currently commented out, so signing out of
- * Firebase alone would leave the dashboard on screen. Reloading at the root
- * clears that state and shows the login page.
+ * App's onAuthStateChanged listener clears a Firebase-backed account on
+ * sign-out, but the testing-only dashboard shortcuts have no Firebase session
+ * to sign out of. Reloading at the root clears every kind of session and also
+ * resets the URL (e.g. away from /admin), then shows the login page.
  */
 export async function logout() {
   try {
