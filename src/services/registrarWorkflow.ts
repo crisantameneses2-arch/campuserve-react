@@ -2,8 +2,10 @@ import {
   collection,
   doc,
   getDocs,
+  query,
   runTransaction,
   serverTimestamp,
+  where,
   writeBatch,
 } from "firebase/firestore";
 import { db } from "../../firebase";
@@ -33,17 +35,7 @@ const validateFutureWeekday = (claimDate: string) => {
 export async function ensureDefaultClaimingSchedules() {
   if (!defaultScheduleEnsure) {
     defaultScheduleEnsure = (async () => {
-      const [snapshot, requestSnapshot] = await Promise.all([
-        getDocs(collection(db, "claimingSchedules")),
-        getDocs(collection(db, "document_requests")),
-      ]);
-      const assignedCounts = new Map<string, number>();
-      requestSnapshot.docs.forEach((item) => {
-        const data = item.data();
-        const scheduleId = String(data.claiming_schedule_id || "");
-        if (!scheduleId || ["COMPLETED", "EXPIRED", "DECLINED", "CANCELLED"].includes(String(data.status || ""))) return;
-        assignedCounts.set(scheduleId, (assignedCounts.get(scheduleId) || 0) + 1);
-      });
+      const snapshot = await getDocs(collection(db, "claimingSchedules"));
       const byDatePeriod = new Map<string, (typeof snapshot.docs)[number]>();
       snapshot.docs.forEach((item) => {
         const data = item.data();
@@ -56,6 +48,36 @@ export async function ensureDefaultClaimingSchedules() {
         }
       });
 
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const windowEnd = scheduleWindowEnd(today);
+      // Only existing default schedules in the maintained window need their
+      // assigned requests recounted. Other requests cannot affect these slots.
+      const defaultScheduleIds: string[] = [];
+      for (const schedule of byDatePeriod.values()) {
+        const data = schedule.data();
+        if (!data.isHeadDefault || !/^\d{4}-\d{2}-\d{2}$/.test(data.claimDate)) continue;
+        const date = new Date(`${data.claimDate}T00:00:00`);
+        if (date >= today && date <= windowEnd && date.getDay() !== 0 && date.getDay() !== 6) {
+          defaultScheduleIds.push(schedule.id);
+        }
+      }
+
+      const assignedCounts = new Map<string, number>();
+      for (let start = 0; start < defaultScheduleIds.length; start += 30) {
+        const scheduleIds = defaultScheduleIds.slice(start, start + 30);
+        const assignedRequests = await getDocs(query(
+          collection(db, "document_requests"),
+          where("claiming_schedule_id", "in", scheduleIds),
+        ));
+        assignedRequests.forEach((item) => {
+          const data = item.data();
+          if (["COMPLETED", "EXPIRED", "DECLINED", "CANCELLED"].includes(String(data.status || ""))) return;
+          const scheduleId = String(data.claiming_schedule_id || "");
+          assignedCounts.set(scheduleId, (assignedCounts.get(scheduleId) || 0) + 1);
+        });
+      }
+
       let batch = writeBatch(db);
       let writes = 0;
       const flush = async () => {
@@ -65,8 +87,6 @@ export async function ensureDefaultClaimingSchedules() {
         writes = 0;
         await committingBatch.commit();
       };
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
       const retentionCutoff = new Date(today);
       retentionCutoff.setDate(retentionCutoff.getDate() - 30);
       const retentionCutoffKey = `${retentionCutoff.getFullYear()}-${String(retentionCutoff.getMonth() + 1).padStart(2, "0")}-${String(retentionCutoff.getDate()).padStart(2, "0")}`;
@@ -78,7 +98,6 @@ export async function ensureDefaultClaimingSchedules() {
         }
       });
       if (writes >= 450) await flush();
-      const windowEnd = scheduleWindowEnd(today);
       for (let offset = 0; ; offset += 1) {
         const date = new Date(today);
         date.setDate(date.getDate() + offset);
