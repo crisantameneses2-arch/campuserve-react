@@ -17,9 +17,7 @@ import {
     getDocs,
     onSnapshot,
     doc,
-    query,
     updateDoc,
-    where,
     serverTimestamp,
     type DocumentData,
     type QueryDocumentSnapshot,
@@ -406,7 +404,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
     const [liveUnreadCount, setLiveUnreadCount] = useState(0);
 
-    const previousReservationsRef = useRef<Map<string, any>>(new Map());
+    const previousReservationsRef = useRef(new Map<string, DocumentData>());
 
     const hasInitialReservationSnapshot = useRef(false);
     // =========================
@@ -625,41 +623,23 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
      */
     const expiringRef = useRef(false);
 
-    const expireOldReservations = async () => {
+    const expireOldReservations = async (
+        reservationsToCheck: Iterable<[string, DocumentData]> = previousReservationsRef.current
+    ) => {
         if (expiringRef.current) return;
         expiringRef.current = true;
 
         try {
-            const snapshot = await getDocs(
-                query(
-                    collection(db, "itemReservations"),
-                    where("status", "in", [
-                        "Pending",
-                        "PENDING",
-                        "pending",
-                        "Unpaid",
-                        "UNPAID",
-                        "unpaid",
-                    ])
-                )
+            const now = Date.now();
+            const expiredCandidates = Array.from(reservationsToCheck).filter(
+                ([, data]) => shouldExpireReservation(data, toMillis(data.createdAt), now)
             );
 
-            for (const reservationDoc of snapshot.docs) {
-                if (
-                    !shouldExpireReservation(
-                        reservationDoc.data(),
-                        toMillis(reservationDoc.data().createdAt),
-                        Date.now()
-                    )
-                ) {
-                    continue;
-                }
-
+            for (const [reservationDocId, data] of expiredCandidates) {
                 try {
+                    const reservationRef = doc(db, "itemReservations", reservationDocId);
                     const didExpire = await runTransaction(db, async (transaction) => {
-                        const currentReservation = await transaction.get(
-                            reservationDoc.ref
-                        );
+                        const currentReservation = await transaction.get(reservationRef);
 
                         if (!currentReservation.exists()) return false;
 
@@ -716,7 +696,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                             );
                         }
 
-                        transaction.update(reservationDoc.ref, {
+                        transaction.update(reservationRef, {
                             status: "Expired",
                             stockReserved: false,
                             expiredAt: serverTimestamp(),
@@ -727,16 +707,15 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                         return true;
                     });
 
-                    const data = reservationDoc.data();
                     const studentId = String(data.studentId || "");
 
                     // Same notification the daily job sends (written once).
                     if (didExpire && studentId) {
                         const reservationId = String(
-                            data.reservationId || reservationDoc.id
+                            data.reservationId || reservationDocId
                         );
 
-                        void notifyOnce(`expired-${reservationDoc.id}`, {
+                        void notifyOnce(`expired-${reservationDocId}`, {
                             audience: studentAudience(studentId),
                             type: "CANCELLED",
                             title: "Reservation Expired",
@@ -748,7 +727,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 } catch (error) {
                     // One bad record must not stop the others.
                     console.error(
-                        `Could not expire reservation ${reservationDoc.id}:`,
+                        `Could not expire reservation ${reservationDocId}:`,
                         error
                     );
                 }
@@ -761,28 +740,11 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
         }
     };
 
-    // Check for unpaid reservations past 24 hours while the dashboard is
-    // open: on load, then every 5 minutes.
-    useEffect(() => {
-        void expireOldReservations();
-
-        const timer = window.setInterval(
-            () => void expireOldReservations(),
-            5 * 60 * 1000
-        );
-
-        return () => window.clearInterval(timer);
-    }, []);
-
-
     const loadReservations = async () => {
 
         setLoadingReservations(true);
 
         try {
-            await expireOldReservations();
-
-
             const reservationSnapshot = await getDocs(
                 collection(db, "itemReservations")
             );
@@ -791,6 +753,9 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 reservationSnapshot.docs.map(toReservation);
 
             setReservations(sortNewestFirst(reservationData));
+            await expireOldReservations(
+                reservationSnapshot.docs.map((document) => [document.id, document.data()])
+            );
 
         } catch (error) {
 
@@ -822,7 +787,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 // First snapshot: remember existing reservations.
                 // Do not notify the user about old records.
                 if (!hasInitialReservationSnapshot.current) {
-                    const initialReservations = new Map<string, any>();
+                    const initialReservations = new Map<string, DocumentData>();
 
                     snapshot.docs.forEach((document) => {
                         initialReservations.set(
@@ -833,6 +798,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                     previousReservationsRef.current = initialReservations;
                     hasInitialReservationSnapshot.current = true;
+                    void expireOldReservations();
 
                     return;
                 }
@@ -928,7 +894,17 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             }
         );
 
-        return () => unsubscribe();
+        // Reuse the listener's documents every five minutes. Only candidates
+        // that appear to be overdue are read again inside a transaction.
+        const expiryTimer = window.setInterval(
+            () => void expireOldReservations(),
+            5 * 60 * 1000
+        );
+
+        return () => {
+            window.clearInterval(expiryTimer);
+            unsubscribe();
+        };
     }, []);
 
     // =========================
