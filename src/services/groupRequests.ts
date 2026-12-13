@@ -102,10 +102,7 @@ export async function assertSameCollege(hostId: string, inviteeId: string) {
 export type InvitationStatus = "PENDING" | "ACCEPTED" | "DECLINED";
 
 export async function assignGroupPickup(requestId: string, studentId: string) {
-  // Demo mode has no server or sign-in token; its stand-in /api answers.
-  const token = import.meta.env.MODE === "demo"
-    ? "demo"
-    : await auth.currentUser?.getIdToken();
+  const token = await auth.currentUser?.getIdToken();
   if (!token) throw new Error("Sign in to assign pickup.");
 
   const response = await fetch(`${API_BASE}/api/group-pickup`, {
