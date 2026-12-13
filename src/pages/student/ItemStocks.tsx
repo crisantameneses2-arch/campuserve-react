@@ -12,22 +12,12 @@ import { db } from "../../../firebase";
 import "./ItemStocks.css";
 import { isRetiredItem } from "../../components/items/retiredItems";
 import { getItemDisplayName, getItemDisplayOrder } from "../../components/items/itemDisplayName";
+import { readStockLevels, type StockLevels } from "../../services/inventoryStock";
 
-type InventoryItem = {
+type InventoryItem = StockLevels & {
   id: string;
   itemName: string;
   size: string;
-
-  totalStock: number;
-  onlineStock: number;
-  walkInStock: number;
-
-  availableOnline: number;
-  availableWalkIn: number;
-
-  reservedQuantity: number;
-
-  status: string;
 };
 
 const categories = [
@@ -74,11 +64,16 @@ export default function ItemStocks() {
     const unsubscribe = onSnapshot(
       inventoryQuery,
       (snapshot) => {
-        const items: InventoryItem[] = snapshot.docs.map(
-          (doc) => ({
+        const items: InventoryItem[] = snapshot.docs.map((doc) => {
+          const data = doc.data();
+
+          return {
             id: doc.id,
-            ...doc.data(),
-          })) as InventoryItem[];
+            itemName: String(data.itemName ?? ""),
+            size: String(data.size ?? "N/A"),
+            ...readStockLevels(data),
+          };
+        });
 
         // ROTC items are no longer offered.
         setInventory(items.filter((item) => !isRetiredItem(item.itemName)));
@@ -165,11 +160,11 @@ export default function ItemStocks() {
 
                 <div className="online-stock">
                   <span>
-                    {t("Available Online")}
+                    {t("Available")}
                   </span>
 
                   <strong>
-                    {item.availableOnline}
+                    {item.availableStock}
                   </strong>
                 </div>
 
@@ -185,31 +180,17 @@ export default function ItemStocks() {
                 </div>
 
                 <div>
-                  <span>Online</span>
-                  <strong>
-                    {item.onlineStock}
-                  </strong>
-                </div>
-
-                <div>
                   <span>{t("Reserved")}</span>
                   <strong>
                     {item.reservedQuantity}
                   </strong>
                 </div>
 
-                <div>
-                  <span>{t("Walk-in")}</span>
-                  <strong>
-                    {item.availableWalkIn}
-                  </strong>
-                </div>
-
               </div>
 
               <div className="stock-status">
-                {item.availableOnline > 0
-                  ? `${item.availableOnline} available online`
+                {item.availableStock > 0
+                  ? t("{count} available", { count: item.availableStock })
                   : t("Currently unavailable")}
               </div>
 

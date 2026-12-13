@@ -308,7 +308,16 @@ function CashierDashboard({ account }: CashierDashboardProps) {
       onSnapshot(
         query(
           collection(db, "itemReservations"),
-          where("status", "in", ["Pending", "PENDING", "pending"])
+          // Reservations go straight to Pending; "Unpaid" is the older
+          // name for the same stage, kept so those can still be paid.
+          where("status", "in", [
+            "Pending",
+            "PENDING",
+            "pending",
+            "Unpaid",
+            "UNPAID",
+            "unpaid",
+          ])
         ),
         (snapshot) => {
           pendingReservations = snapshot;
@@ -613,7 +622,19 @@ function CashierDashboard({ account }: CashierDashboardProps) {
           updates.processing_started_by_name =
             account.name || account.email || "Cashier";
         } else {
-          // Item reservations retain their existing payment behavior.
+          // Only a reservation still holding its stock can be paid: one
+          // that expired (24 hours unpaid) or was cancelled has given the
+          // stock back.
+          const currentStatus = String(currentData.status || "").toLowerCase();
+          if (
+            !["pending", "unpaid"].includes(currentStatus) ||
+            currentData.stockReserved === false
+          ) {
+            throw new Error(
+              `This reservation is no longer awaiting payment (status: ${currentData.status || "unknown"}).`
+            );
+          }
+
           updates.status = "PAID";
 
           claimingCode =

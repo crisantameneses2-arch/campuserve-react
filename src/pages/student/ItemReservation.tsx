@@ -20,6 +20,13 @@ import {
   assertReservationSizeAllowed,
 } from "../../services/settings";
 import { logActivity } from "../../services/activityLog";
+import {
+  quantitiesByInventory,
+  readStockLevels,
+  reserveStock,
+  stockFields,
+  stockStatus,
+} from "../../services/inventoryStock";
 
 import ItemImage from "../../components/items/ItemImage";
 import CheckMark from "../../components/CheckMark";
@@ -35,13 +42,9 @@ type InventoryItem = {
   itemName: string;
   size: string;
 
+  /** One shared pool: see services/inventoryStock. */
   totalStock: number;
-  onlineStock: number;
-  walkInStock: number;
-
-  availableOnline: number;
-  availableWalkIn: number;
-
+  availableStock: number;
   reservedQuantity: number;
 
   status: string;
@@ -281,29 +284,16 @@ export default function ItemReservation({
           (inventoryDoc) => {
             const data = inventoryDoc.data();
 
-            const totalStock = Number(data.totalStock ?? 0);
-            const onlineStock = Number(data.onlineStock ?? 0);
-            const walkInStock = Number(data.walkInStock ?? 0);
+            const levels = readStockLevels(data);
 
-            const availableOnline = Number(data.availableOnline ?? 0);
-            const availableWalkIn = Number(data.availableWalkIn ?? 0);
-
-            const reservedQuantity = Number(data.reservedQuantity ?? 0);
             return {
               id: inventoryDoc.id,
               itemName: String(data.itemName ?? ""),
               size: String(data.size ?? "N/A"),
 
-              totalStock,
-              onlineStock,
-              walkInStock,
+              ...levels,
 
-              availableOnline,
-              availableWalkIn,
-
-              reservedQuantity,
-
-              status: String(data.status ?? "Unavailable"),
+              status: stockStatus(levels.availableStock),
 
               price: Number(data.price ?? 0),
 
@@ -438,8 +428,8 @@ export default function ItemReservation({
           sizeCount: sizes.filter((stock) => stock.size !== "N/A").length,
           minPrice: prices.length ? Math.min(...prices) : 0,
           maxPrice: prices.length ? Math.max(...prices) : 0,
-          totalAvailableOnline: sizes.reduce(
-            (total, stock) => total + stock.availableOnline,
+          totalAvailable: sizes.reduce(
+            (total, stock) => total + stock.availableStock,
             0
           ),
           imageUrl: sizes.find((stock) => stock.imageUrl)?.imageUrl,
@@ -478,7 +468,7 @@ export default function ItemReservation({
 
     // Items with a single size are pre-selected.
     setSelectedSize(
-      sizes.length === 1 && sizes[0].availableOnline > 0
+      sizes.length === 1 && sizes[0].availableStock > 0
         ? sizes[0].size
         : null
     );
@@ -585,18 +575,29 @@ export default function ItemReservation({
 
 
           // ========================================
-          // READ INVENTORY DOCUMENTS
+          // READ INVENTORY DOCUMENTS (all reads before any write)
           // ========================================
 
-          const inventorySnapshots = await Promise.all(
-            inventoryRefs.map((inventoryRef) =>
+          const [existingReservation, ...inventorySnapshots] = await Promise.all([
+            transaction.get(reservationRef),
+            ...inventoryRefs.map((inventoryRef) =>
               transaction.get(inventoryRef)
-            )
-          );
+            ),
+          ]);
+
+          // A repeated submit must not hold the stock twice.
+          if (existingReservation.exists()) {
+            throw new Error(
+              t("This reservation was already submitted.")
+            );
+          }
 
           // ========================================
-          // CHECK STOCK ONLY
+          // CHECK THE SHARED STOCK FOR EVERY ITEM
+          // The whole cart is rejected if any item is short.
           // ========================================
+
+          const cartQuantities = quantitiesByInventory(cart);
 
           for (let i = 0; i < cart.length; i++) {
             const cartItem = cart[i];
@@ -611,18 +612,18 @@ export default function ItemReservation({
               );
             }
 
-            const inventoryData = inventorySnapshot.data();
-
-            const availableOnline = Number(
-              inventoryData.availableOnline ?? 0
+            const { availableStock } = readStockLevels(
+              inventorySnapshot.data()
             );
+            const requested =
+              cartQuantities.get(cartItem.inventoryId) || 0;
 
-            if (availableOnline < cartItem.quantity) {
+            if (availableStock < requested) {
               throw new Error(
-                t("Not enough online stock for {item} ({size}). Available: {count}.", {
+                t("Not enough stock for {item} ({size}). Available: {count}.", {
                   item: t(getItemDisplayName(cartItem.itemName)),
                   size: cartItem.size,
-                  count: availableOnline,
+                  count: availableStock,
                 })
               );
             }
@@ -664,35 +665,31 @@ export default function ItemReservation({
 
           // ========================================
           // RESERVE INVENTORY IMMEDIATELY
+          // availableStock -= qty, reservedQuantity += qty
+          // (once per inventory document, even if it appears twice)
+          // ========================================
+
+          const reservedIds = new Set<string>();
+
           for (let i = 0; i < cart.length; i++) {
-            const cartItem = cart[i];
-            const inventorySnapshot = inventorySnapshots[i];
+            const inventoryId = cart[i].inventoryId;
 
-            const inventoryData = inventorySnapshot.data();
+            if (reservedIds.has(inventoryId)) continue;
+            reservedIds.add(inventoryId);
 
-            if (!inventoryData) {
-              throw new Error("Inventory data not found.");
-            }
-
-            const availableOnline = Number(
-              inventoryData.availableOnline ?? 0
+            const levels = reserveStock(
+              readStockLevels(inventorySnapshots[i].data()),
+              cartQuantities.get(inventoryId) || 0,
+              `${cart[i].itemName} (${cart[i].size})`
             );
 
-            const reservedQuantity = Number(
-              inventoryData.reservedQuantity ?? 0
-            );
-
-            transaction.update(inventoryRefs[i], {
-              availableOnline:
-                availableOnline - cartItem.quantity,
-
-              reservedQuantity:
-                reservedQuantity + cartItem.quantity,
-            });
+            transaction.update(inventoryRefs[i], stockFields(levels));
           }
+
           // CREATE RESERVATION
           // Stock has already been reserved above.
-          // General Office must NOT reserve it again.
+          // Nobody reserves it again: Pending → (Cashier) Paid → (General Office) Claimed.
+          // Unpaid after 24 hours, it expires and the stock comes back.
 
           transaction.set(reservationRef, {
             reservationId,
@@ -710,10 +707,11 @@ export default function ItemReservation({
 
             totalAmount: verifiedTotalAmount,
 
-            status: "Unpaid",
+            status: "Pending",
             stockReserved: true,
 
             createdAt: serverTimestamp(),
+            reservedAt: serverTimestamp(),
           });
         }
       );
@@ -817,7 +815,7 @@ export default function ItemReservation({
               </h2>
 
               <p className="irx-success__in" style={{ animationDelay: "0.5s" }}>
-                {t("Your reservation has been sent to the General Office. Pay at the Cashier; once the General Office approves it, claim your items within seven (7) days, or it will be cancelled. You can follow its progress from your dashboard.")}
+                {t("Your reservation has been sent to the General Office and the items are set aside for you. Pay at the Cashier within 24 hours, or the reservation expires and the items go back to stock. Once paid, claim your items at the General Office. You can follow its progress from your dashboard.")}
               </p>
 
             </div>
@@ -870,7 +868,7 @@ export default function ItemReservation({
                   <div>
                     <dt>{t("Status")}</dt>
                     <dd>
-                      <span className="irx-success__status">{t("Unpaid")}</span>
+                      <span className="irx-success__status">{t("Pending")}</span>
                     </dd>
                   </div>
                 </dl>
@@ -1047,11 +1045,11 @@ export default function ItemReservation({
         : formatPrice(Math.min(...prices)); // lowest size price until a size is chosen
 
     const maxQuantity = selectedInventory
-      ? Math.min(5, selectedInventory.availableOnline)
+      ? Math.min(5, selectedInventory.availableStock)
       : 0;
 
-    const totalOnline = sortedSelectedSizes.reduce(
-      (total, item) => total + item.availableOnline,
+    const totalAvailable = sortedSelectedSizes.reduce(
+      (total, item) => total + item.availableStock,
       0
     );
 
@@ -1075,11 +1073,11 @@ export default function ItemReservation({
           {/* IMAGE */}
 
           <div className={`irx-hero irx-tone--${tone}`}>
-            {totalOnline > 0 && totalOnline <= 5 && (
+            {totalAvailable > 0 && totalAvailable <= 5 && (
               <span className="irx-ribbon irx-ribbon--tall">{t("Few left")}</span>
             )}
 
-            {totalOnline === 0 && (
+            {totalAvailable === 0 && (
               <span className="irx-ribbon irx-ribbon--tall irx-ribbon--muted">
                 {t("Sold out")}
               </span>
@@ -1114,7 +1112,7 @@ export default function ItemReservation({
                   aria-label={t("Choose a size")}
                 >
                   {sortedSelectedSizes.map((item) => {
-                    const soldOut = item.availableOnline <= 0;
+                    const soldOut = item.availableStock <= 0;
                     const active = selectedSize === item.size;
 
                     return (
@@ -1132,7 +1130,7 @@ export default function ItemReservation({
                         title={
                           soldOut
                             ? t("Out of stock")
-                            : `${t("{count} left", { count: item.availableOnline })} · ${formatPrice(item.price ?? 0)}`
+                            : `${t("{count} left", { count: item.availableStock })} · ${formatPrice(item.price ?? 0)}`
                         }
                       >
                         {item.size === "N/A" ? t("One") : sizeLabel(item.size)}
@@ -1144,10 +1142,10 @@ export default function ItemReservation({
 
               <p className="irx-stock">
                 {selectedInventory
-                  ? selectedInventory.availableOnline > 0
-                    ? t("{count} left for online reservation", { count: selectedInventory.availableOnline })
+                  ? selectedInventory.availableStock > 0
+                    ? t("{count} left", { count: selectedInventory.availableStock })
                     : t("Out of stock")
-                  : totalOnline > 0
+                  : totalAvailable > 0
                     ? t("Choose a size to see how many are left.")
                     : t("This item is currently out of stock.")}
               </p>
@@ -1258,8 +1256,8 @@ export default function ItemReservation({
             !
           </span>
           <p>
-            <strong>{t("Claim Period: 7 Days After Approval")}</strong>
-            {t("Once the General Office approves your reservation, pick up your items within 7 days, or it's cancelled and the items go back to stock.")}
+            <strong>{t("Payment Period: 24 Hours")}</strong>
+            {t("Pay at the Cashier within 24 hours of reserving, or the reservation expires and the items go back to stock. Once paid, claim your items at the General Office.")}
           </p>
         </div>
       </div>
@@ -1345,11 +1343,11 @@ export default function ItemReservation({
                 </span>
 
                 <span className="irx-card__body">
-                  {product.totalAvailableOnline === 0 ? (
+                  {product.totalAvailable === 0 ? (
                     <span className="irx-badge irx-badge--muted">
                       {t("Sold out")}
                     </span>
-                  ) : product.totalAvailableOnline <= 5 ? (
+                  ) : product.totalAvailable <= 5 ? (
                     <span className="irx-badge">{t("Few left")}</span>
                   ) : null}
 

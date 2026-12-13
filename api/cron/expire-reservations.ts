@@ -1,27 +1,37 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
+import {
+  RESERVATION_EXPIRY_MS,
+  quantitiesByInventory,
+  readStockLevels,
+  releaseStock,
+  shouldExpireReservation,
+  stockFields,
+} from "../../src/services/inventoryStock.js";
 
 /*
- * Daily job (see "crons" in vercel.json): cancels item reservations that
- * were approved by the General Office but not claimed within 7 days.
+ * Daily job (see "crons" in vercel.json): expires item reservations that
+ * were not paid within 24 hours.
  *
- * For each expired reservation it does what the General Office's Cancel
- * button does for an approved reservation:
- *   - gives the set-aside stock back (inventory.reservedQuantity -= qty)
- *   - marks the reservation Cancelled, with a reason and cancelledAt
- * then notifies the student (in the app, plus email when they allow it).
+ * Workflow: Pending → (Cashier) Paid → (General Office) Claimed.
+ * A reservation still Pending (or "Unpaid", the older name) 24 hours after
+ * it was made, and still holding stock, is expired:
+ *   - its stock goes back to the shared pool
+ *     (inventory.availableStock += qty, inventory.reservedQuantity -= qty)
+ *   - it is marked Expired, with expiredAt, and stockReserved: false
+ * then the student is notified (in the app, plus email when they allow it).
  *
- * The 7 days count from approvedAt, which the Approve button saves.
- * Reservations approved before that existed have no approvedAt: their
- * clock starts the first time this job sees them.
+ * Paid, Claimed, Cancelled and Expired reservations are never touched.
+ * stockReserved is checked and cleared inside the same transaction, so the
+ * stock comes back once, even when the General Office dashboard (which
+ * runs the same check while it is open) gets there first.
  *
  * Only Vercel's scheduler may run it (Authorization: Bearer CRON_SECRET).
- * Add ?dryRun=1 to list what would be cancelled without changing anything.
+ * Add ?dryRun=1 to list what would expire without changing anything.
  */
 
-const CLAIM_DAYS = 7;
-const CLAIM_MS = CLAIM_DAYS * 24 * 60 * 60 * 1000;
+const EXPIRY_HOURS = RESERVATION_EXPIRY_MS / (60 * 60 * 1000);
 
 function getDb() {
   if (getApps().length > 0) return getFirestore();
@@ -49,13 +59,6 @@ function toMillis(value: unknown): number {
   return Number.isNaN(date.getTime()) ? 0 : date.getTime();
 }
 
-type ReservationItem = {
-  inventoryId?: string;
-  itemName?: string;
-  size?: string;
-  quantity?: number;
-};
-
 export default async function handler(
   req: VercelRequest,
   res: VercelResponse
@@ -72,103 +75,127 @@ export default async function handler(
     const db = getDb();
     const now = Date.now();
 
-    const approved = await db
+    const awaitingPayment = await db
       .collection("itemReservations")
-      .where("status", "==", "approved")
+      .where("status", "in", [
+        "Pending",
+        "PENDING",
+        "pending",
+        "Unpaid",
+        "UNPAID",
+        "unpaid",
+      ])
       .get();
 
-    const clockStarted: string[] = [];
-    const cancelled: string[] = [];
-    const waiting: { id: string; daysLeft: number }[] = [];
+    const expired: string[] = [];
+    const waiting: { id: string; hoursLeft: number }[] = [];
+    const failed: { id: string; error: string }[] = [];
 
-    for (const snapshot of approved.docs) {
+    for (const snapshot of awaitingPayment.docs) {
       const data = snapshot.data();
-      const approvedAt = toMillis(data.approvedAt);
       const reservationId = String(data.reservationId || snapshot.id);
+      const createdAt = toMillis(data.createdAt);
 
-      // Approved before approvedAt was recorded: start the clock now.
-      if (!approvedAt) {
-        clockStarted.push(reservationId);
-        if (!dryRun) {
-          await snapshot.ref.update({ approvedAt: FieldValue.serverTimestamp() });
-        }
-        continue;
-      }
-
-      if (now - approvedAt < CLAIM_MS) {
-        waiting.push({
-          id: reservationId,
-          daysLeft: Math.ceil((CLAIM_MS - (now - approvedAt)) / 86_400_000),
-        });
-        continue;
-      }
-
-      cancelled.push(reservationId);
-      if (dryRun) continue;
-
-      // Give the stock back and cancel, all or nothing.
-      const didCancel = await db.runTransaction(async (transaction) => {
-        const fresh = await transaction.get(snapshot.ref);
-
-        if (fresh.data()?.status !== "approved") return false;
-
-        const items: ReservationItem[] = Array.isArray(fresh.data()?.items)
-          ? fresh.data()?.items
-          : [];
-
-        // Total quantity per inventory document.
-        const giveBack = new Map<string, number>();
-        for (const item of items) {
-          const quantity = Number(item.quantity || 0);
-          if (!item.inventoryId || quantity <= 0) continue;
-          giveBack.set(item.inventoryId, (giveBack.get(item.inventoryId) || 0) + quantity);
-        }
-
-        const inventoryRefs = [...giveBack.keys()].map((id) =>
-          db.collection("inventory").doc(id)
-        );
-        const inventorySnaps = await Promise.all(
-          inventoryRefs.map((ref) => transaction.get(ref))
-        );
-
-        inventorySnaps.forEach((inventory, index) => {
-          if (!inventory.exists) return;
-          const quantity = giveBack.get(inventoryRefs[index].id) || 0;
-          const reserved = Number(inventory.data()?.reservedQuantity || 0);
-          transaction.update(inventoryRefs[index], {
-            reservedQuantity: Math.max(0, reserved - quantity),
+      if (!shouldExpireReservation(data, createdAt, now)) {
+        if (data.stockReserved === true && createdAt > 0) {
+          waiting.push({
+            id: reservationId,
+            hoursLeft: Math.max(
+              0,
+              Math.ceil((RESERVATION_EXPIRY_MS - (now - createdAt)) / 3_600_000)
+            ),
           });
-        });
-
-        transaction.update(snapshot.ref, {
-          status: "Cancelled",
-          cancellationReason: `Not claimed within ${CLAIM_DAYS} days of approval.`,
-          cancelledAt: FieldValue.serverTimestamp(),
-          autoCancelled: true,
-        });
-
-        return true;
-      });
-
-      if (!didCancel) {
-        cancelled.pop();
+        }
         continue;
       }
+
+      if (dryRun) {
+        expired.push(reservationId);
+        continue;
+      }
+
+      // Give the stock back and expire, all or nothing.
+      let didExpire = false;
+
+      try {
+        didExpire = await db.runTransaction(async (transaction) => {
+          const fresh = await transaction.get(snapshot.ref);
+          const current = fresh.data();
+
+          // Paid, expired or released since the list was read.
+          if (
+            !current ||
+            !shouldExpireReservation(current, toMillis(current.createdAt), Date.now())
+          ) {
+            return false;
+          }
+
+          const quantities = quantitiesByInventory(current.items);
+
+          const inventoryRefs = [...quantities.keys()].map((id) =>
+            db.collection("inventory").doc(id)
+          );
+          const inventorySnaps = await Promise.all(
+            inventoryRefs.map((ref) => transaction.get(ref))
+          );
+
+          inventorySnaps.forEach((inventory, index) => {
+            // A deleted item has no stock to give back.
+            if (!inventory.exists) return;
+
+            const quantity = quantities.get(inventoryRefs[index].id) || 0;
+
+            transaction.update(
+              inventoryRefs[index],
+              stockFields(releaseStock(readStockLevels(inventory.data()), quantity))
+            );
+          });
+
+          transaction.update(snapshot.ref, {
+            status: "Expired",
+            stockReserved: false,
+            expiredAt: FieldValue.serverTimestamp(),
+            cancellationReason: `Not paid within ${EXPIRY_HOURS} hours.`,
+            autoExpired: true,
+          });
+
+          return true;
+        });
+      } catch (error) {
+        // One bad record must not stop the others.
+        failed.push({
+          id: reservationId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        continue;
+      }
+
+      if (!didExpire) continue;
+
+      expired.push(reservationId);
 
       // Tell the student (in the app; the email follows their setting).
       const studentId = String(data.studentId || "");
       if (!studentId) continue;
 
-      const notification = await db.collection("notifications").add({
-        audience: `student:${studentId}`,
-        type: "CANCELLED",
-        title: "Reservation Cancelled",
-        message: `Your reservation ${reservationId} was cancelled because it wasn't claimed within ${CLAIM_DAYS} days of approval. The items went back to stock.`,
-        kind: "ITEM",
-        relatedId: reservationId,
-        readBy: [],
-        createdAt: Timestamp.now(),
-      });
+      // Same id the General Office dashboard uses, so it is written once.
+      const notification = db.collection("notifications").doc(`expired-${snapshot.id}`);
+
+      try {
+        await notification.create({
+          audience: `student:${studentId}`,
+          type: "CANCELLED",
+          title: "Reservation Expired",
+          message: `Your reservation ${reservationId} expired because it wasn't paid within ${EXPIRY_HOURS} hours. The items went back to stock.`,
+          kind: "ITEM",
+          relatedId: reservationId,
+          readBy: [],
+          createdAt: Timestamp.now(),
+        });
+      } catch {
+        // Already sent.
+        continue;
+      }
 
       const baseUrl = (
         process.env.APP_BASE_URL ||
@@ -186,11 +213,11 @@ export default async function handler(
 
     console.log(
       `${dryRun ? "[dry run] " : ""}expire-reservations: ` +
-        `${cancelled.length} cancelled, ${clockStarted.length} clocks started, ` +
-        `${waiting.length} still within ${CLAIM_DAYS} days`
+        `${expired.length} expired, ${waiting.length} still within ${EXPIRY_HOURS} hours` +
+        (failed.length ? `, ${failed.length} failed` : "")
     );
 
-    return res.status(200).json({ dryRun, cancelled, clockStarted, waiting });
+    return res.status(200).json({ dryRun, expired, waiting, failed });
   } catch (error) {
     console.error("expire-reservations error:", error);
     return res.status(500).json({

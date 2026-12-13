@@ -121,22 +121,16 @@ function schedules() {
   return result;
 }
 
+/* One shared stock pool: availableStock + reservedQuantity = totalStock. */
 function item(name: string, size: string, price: number, stock: number) {
-  const online = Math.ceil(stock / 2);
-  const walkIn = stock - online;
   return {
     itemName: name,
     size,
     price,
     totalStock: stock,
-    onlineStock: online,
-    walkInStock: walkIn,
-    availableOnline: online,
-    availableWalkIn: walkIn,
+    availableStock: stock,
     reservedQuantity: 0,
-    soldOnline: 0,
-    soldWalkIn: 0,
-    status: "In Stock",
+    status: "Available",
   };
 }
 
@@ -158,6 +152,10 @@ function inventory() {
   add("Female - Fabric Set", ["N/A"], 450, 30);
   add("Male - Fabric Set", ["N/A"], 480, 30);
   add("ID Lace", ["N/A"], 60, 100);
+
+  // IR-DEMO01 (Pending) holds one PE Set (M).
+  result["pe-set-m"].availableStock = 19;
+  result["pe-set-m"].reservedQuantity = 1;
   return result;
 }
 
@@ -285,8 +283,8 @@ function notifications() {
   add("demo-n3", "student:22-LN-0101", "INFO", "Welcome to CampuServe", "You can request documents, reserve items and track everything from your dashboard.", null, null, 72);
   add("demo-n4", "student:22-LN-0204", "STATUS", "Request approved", "Your request DR-DEMO02 was approved. Pay at the Cashier using payment stub PS-DEMO02.", "DOCUMENT", "DR-DEMO02", 48);
   add("demo-n5", "student:22-LN-0305", "STATUS", "Documents released", "Your request DR-DEMO03 was released. Thank you!", "DOCUMENT", "DR-DEMO03", 15 * 24, ["22-LN-0305"]);
-  add("demo-n6", "student:22-LN-0405", "STATUS", "Reservation approved", "Your reservation IR-DEMO01 was approved. Pay at the Cashier, then claim it at the General Office.", "ITEM", "IR-DEMO01", 20);
-  add("demo-n7", "role:general_office", "SUBMITTED", "New item reservation", "Nicole Ramirez reserved PE Set (M).", "ITEM", "IR-DEMO01", 26);
+  add("demo-n6", "student:22-LN-0405", "SUBMITTED", "Reservation received", "Your reservation IR-DEMO01 is set aside for you. Pay at the Cashier within 24 hours, then claim it at the General Office.", "ITEM", "IR-DEMO01", 6);
+  add("demo-n7", "role:general_office", "SUBMITTED", "New item reservation", "Nicole Ramirez reserved PE Set (M).", "ITEM", "IR-DEMO01", 6);
   add("demo-n8", "role:registrar", "REMINDER", "Claiming slots running low", "Fewer than 10 claiming slots are left for next week's morning schedule.", "SCHEDULE", null, 3);
   return result;
 }
@@ -294,7 +292,7 @@ function notifications() {
 /* Item reservations in different stages, for General Office and Cashier. */
 function itemReservations() {
   const line = (inventoryId: string, itemName: string, size: string, quantity: number, price: number) => ({
-    inventoryId, itemName, size, quantity, price, subtotal: quantity * price, purchaseType: "Online",
+    inventoryId, itemName, size, quantity, price, subtotal: quantity * price,
   });
   return {
     "IR-DEMO01": {
@@ -307,7 +305,8 @@ function itemReservations() {
       totalAmount: 520,
       status: "Pending",
       stockReserved: true,
-      createdAt: ts(26 * 60 * 60 * 1000),
+      // Pending reservations expire after 24 hours unpaid.
+      createdAt: ts(6 * 60 * 60 * 1000),
     },
     "IR-DEMO02": {
       reservationId: "IR-DEMO02",
@@ -321,7 +320,7 @@ function itemReservations() {
       paymentStatus: "PAID",
       payment_confirmed_at: ts(9 * DAY),
       claimedAt: ts(8 * DAY),
-      stockReserved: true,
+      stockReserved: false,
       createdAt: ts(10 * DAY),
     },
   };

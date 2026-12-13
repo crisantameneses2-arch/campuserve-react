@@ -8,16 +8,21 @@ import {
 } from "firebase/firestore";
 
 import { db } from "../../firebase";
+import {
+  quantitiesByInventory,
+  readStockLevels,
+  reserveStock,
+  stockFields,
+  stockStatus,
+} from "./inventoryStock";
 
+/** One shared stock pool: see ./inventoryStock. */
 export type InventoryItem = {
   id: string;
   itemName: string;
   size: string;
   totalStock: number;
-  onlineStock: number;
-  walkInStock: number;
-  availableOnline: number;
-  availableWalkIn: number;
+  availableStock: number;
   reservedQuantity: number;
   status: string;
 };
@@ -45,12 +50,20 @@ export async function getInventory(): Promise<InventoryItem[]> {
   );
 
   return snapshot.docs
-    .map((document) => ({
-      id: document.id,
-      ...(document.data() as Omit<InventoryItem, "id">),
-    }))
+    .map((document): InventoryItem => {
+      const data = document.data();
+      const levels = readStockLevels(data);
+
+      return {
+        id: document.id,
+        itemName: String(data.itemName ?? ""),
+        size: String(data.size ?? ""),
+        ...levels,
+        status: stockStatus(levels.availableStock),
+      };
+    })
     // ROTC items are no longer offered.
-    .filter((item) => !isRetiredItem((item as { itemName?: string }).itemName));
+    .filter((item) => !isRetiredItem(item.itemName));
 }
 
 export async function getClaimingSchedules(): Promise<
@@ -152,8 +165,11 @@ export async function createItemReservation(
     }
 
     // ----------------------------------------
-    // CHECK INVENTORY
+    // CHECK THE SHARED STOCK
+    // The whole cart is rejected if any item is short.
     // ----------------------------------------
+
+    const quantities = quantitiesByInventory(cartItems);
 
     for (
       let index = 0;
@@ -162,15 +178,16 @@ export async function createItemReservation(
     ) {
       const cartItem = cartItems[index];
 
-      const inventoryData =
-        inventorySnapshots[index].data();
+      const { availableStock } = readStockLevels(
+        inventorySnapshots[index].data()
+      );
 
-      const available =
-        inventoryData?.availableOnline ?? 0;
-
-      if (available < cartItem.quantity) {
+      if (
+        availableStock <
+        (quantities.get(cartItem.inventoryId) || 0)
+      ) {
         throw new Error(
-          `${cartItem.itemName} (${cartItem.size}) does not have enough online stock.`
+          `Not enough stock available for ${cartItem.itemName} (${cartItem.size}). Available: ${availableStock}.`
         );
       }
     }
@@ -189,6 +206,7 @@ export async function createItemReservation(
       scheduleId: schedule.id,
 
       status: "PENDING",
+      stockReserved: true,
 
       totalAmount,
 
@@ -223,7 +241,10 @@ export async function createItemReservation(
 
     // ----------------------------------------
     // UPDATE INVENTORY
+    // availableStock -= qty, reservedQuantity += qty
     // ----------------------------------------
+
+    const updatedIds = new Set<string>();
 
     for (
       let index = 0;
@@ -232,32 +253,19 @@ export async function createItemReservation(
     ) {
       const cartItem = cartItems[index];
 
-      const inventoryRef =
-        inventoryReferences[index];
+      if (updatedIds.has(cartItem.inventoryId)) continue;
+      updatedIds.add(cartItem.inventoryId);
 
-      const inventoryData =
-        inventorySnapshots[index].data();
+      const levels = reserveStock(
+        readStockLevels(inventorySnapshots[index].data()),
+        quantities.get(cartItem.inventoryId) || 0,
+        `${cartItem.itemName} (${cartItem.size})`
+      );
 
-      const oldAvailable =
-        inventoryData?.availableOnline ?? 0;
-
-      const oldReserved =
-        inventoryData?.reservedQuantity ?? 0;
-
-      transaction.update(inventoryRef, {
-        availableOnline:
-          oldAvailable - cartItem.quantity,
-
-        reservedQuantity:
-          oldReserved + cartItem.quantity,
-
-        status:
-          oldAvailable -
-            cartItem.quantity <=
-          0
-            ? "full"
-            : "available",
-      });
+      transaction.update(
+        inventoryReferences[index],
+        stockFields(levels)
+      );
     }
 
     // ----------------------------------------

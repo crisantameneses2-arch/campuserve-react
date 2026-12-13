@@ -19,7 +19,7 @@ type Store = Record<string, Record<string, Data>>;
 
 // Bump when the sample data in seed.ts changes: browsers holding an older
 // copy then start over with the new sample data automatically.
-const STORAGE_KEY = "campuserve-demo-db-v3";
+const STORAGE_KEY = "campuserve-demo-db-v4"; // v4: one shared inventory stock pool
 
 /* ---------------- Timestamp + special values ---------------- */
 

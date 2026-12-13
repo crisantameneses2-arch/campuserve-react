@@ -35,7 +35,6 @@ type ItemLine = {
   name: string;
   size: string;
   quantity: number;
-  channel: string;
   subtotal: number;
 };
 
@@ -46,6 +45,7 @@ type StatusKey =
   | "approved"
   | "claimed"
   | "cancelled"
+  | "expired"
   | "other";
 
 type Row = {
@@ -84,6 +84,7 @@ const STATUS_LABELS: Record<StatusKey, string> = {
   approved: "Approved",
   claimed: "Claimed",
   cancelled: "Cancelled",
+  expired: "Expired",
   other: "Other",
 };
 
@@ -95,6 +96,7 @@ const STATUS_CLASSES: Record<StatusKey, string> = {
   approved: "approved",
   claimed: "completed",
   cancelled: "cancelled",
+  expired: "cancelled",
   other: "other",
 };
 
@@ -105,6 +107,7 @@ const FILTER_OPTIONS: StatusKey[] = [
   "approved",
   "claimed",
   "cancelled",
+  "expired",
 ];
 
 /**
@@ -122,6 +125,7 @@ function normalizeStatus(raw: unknown): StatusKey {
   if (value === "claimed") return "claimed";
   if (value === "cancelled" || value === "canceled")
     return "cancelled";
+  if (value === "expired") return "expired";
 
   return value ? "other" : "pending";
 }
@@ -281,7 +285,6 @@ function buildItems(
       name: text(item.itemName) || "Item",
       size: text(item.size),
       quantity: num(item.quantity),
-      channel: item.purchaseType === "Walk-in" ? "Walk-in" : "Online",
       subtotal:
         num(item.subtotal) || num(item.price) * num(item.quantity),
     }));
@@ -292,7 +295,6 @@ function buildItems(
     name: text(item.itemName) || "Item",
     size: text(item.size),
     quantity: num(item.quantity),
-    channel: "Online",
     subtotal:
       num(item.subtotal) || num(item.unitPrice) * num(item.quantity),
   }));
@@ -549,7 +551,7 @@ function ItemReservations() {
         </div>
 
         <div className="reservation-stat active">
-          <span>Paid / Approved</span>
+          <span>Paid</span>
           <strong>{stats.approved}</strong>
         </div>
 
@@ -855,7 +857,6 @@ function ItemReservations() {
                     <th>Item</th>
                     <th>Size</th>
                     <th>Qty</th>
-                    <th>Type</th>
                     <th>Subtotal</th>
                   </tr>
                 </thead>
@@ -865,7 +866,6 @@ function ItemReservations() {
                       <td>{item.name}</td>
                       <td>{item.size || "—"}</td>
                       <td>{item.quantity}</td>
-                      <td>{item.channel}</td>
                       <td>{money(item.subtotal)}</td>
                     </tr>
                   ))}
