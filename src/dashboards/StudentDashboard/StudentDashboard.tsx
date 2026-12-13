@@ -139,6 +139,7 @@ export type StudentTransaction = {
 
 const ACTIVE_STATUSES = [
   "PENDING",
+  "PAID", // item reservations ready to claim
   "APPROVED",
   "PROCESSING",
   "READY_FOR_PICKUP",
@@ -165,11 +166,10 @@ const PAGE_TITLES: Record<DashboardPage, string> = {
 /** How long a cancelled or declined request or reservation stays in Live tracking. */
 const CANCELLED_TRACKING_MS = 24 * 60 * 60 * 1000;
 
+/* Item reservations: Pending (pay within 24 hours) → Paid → Claimed. */
 const TRACKING_STEPS = [
-  "UNPAID",
   "PENDING",
   "PAID",
-  "APPROVED",
   "CLAIMED",
 ];
 
@@ -589,19 +589,21 @@ export default function StudentDashboard({
         // Received by the student: no longer tracked.
         if (status === "CLAIMED" || status === "COMPLETED") return false;
 
-        // Cancelled or declined requests and reservations stay visible
-        // for 24 hours only.
+        // Cancelled, declined or expired requests and reservations stay
+        // visible for 24 hours only.
         if (
           status === "CANCELLED" ||
           status === "CANCELED" ||
           status === "SHREDDED" ||
-          status === "DECLINED"
+          status === "DECLINED" ||
+          status === "EXPIRED"
         ) {
           const details = transaction.details ?? {};
           const endedAt = getTime(
             details.cancelled_at ?? // document requests
               details.declined_at ??
               details.cancelledAt ?? // item reservations
+              details.expiredAt ?? // item reservations, unpaid 24 hours
               details.updated_at ??
               details.updatedAt
           );
@@ -625,11 +627,12 @@ export default function StudentDashboard({
     [trackingTransactions]
   );
 
-  /* approved item reservations, shown as tickets on Claim & release */
+  /* paid item reservations (ready to claim at the General Office), shown
+     as tickets on Claim & release; APPROVED is the older name */
   const readyItemReservations = useMemo(
     () =>
       itemTransactions.filter((transaction) =>
-        ["APPROVED", "READY_FOR_PICKUP", "READY"].includes(
+        ["PAID", "APPROVED", "READY_FOR_PICKUP", "READY"].includes(
           normalizeStatus(transaction.status)
         )
       ),
@@ -1209,6 +1212,7 @@ export default function StudentDashboard({
               {activePage === "itemReservation" && (
                 <ItemReservation
                   studentId={studentId}
+                  account={account}
                   onBack={() => go("dashboard")}
                 />
               )}
@@ -2190,7 +2194,8 @@ function TrackingContent({
   const showClaimingDetails =
     status === "APPROVED" ||
     status === "CLAIMED" ||
-    status === "READY_FOR_PICKUP";
+    status === "READY_FOR_PICKUP" ||
+    (!isDocument && status === "PAID");
 
   // Separate tracking steps
   const documentSteps = [
@@ -2230,25 +2235,23 @@ function TrackingContent({
       activeIndex = 0;
     }
   } else {
-    // INVENTORY TRACKING — PRESERVE EXISTING LOGIC
+    // ITEM RESERVATION TRACKING: Pending → Paid → Claimed
+    // (UNPAID and APPROVED are older names for Pending and Paid.)
 
     if (
       status === "CLAIMED" ||
       status === "COMPLETED"
     ) {
-      activeIndex = 4;
+      activeIndex = 2;
     } else if (
+      status === "PAID" ||
       status === "APPROVED" ||
       status === "PROCESSING" ||
       status === "READY_FOR_PICKUP" ||
       status === "RESCHEDULED"
     ) {
-      activeIndex = 3;
-    } else if (status === "PAID") {
-      activeIndex = 2;
-    } else if (status === "PENDING") {
       activeIndex = 1;
-    } else if (status === "UNPAID") {
+    } else {
       activeIndex = 0;
     }
   }

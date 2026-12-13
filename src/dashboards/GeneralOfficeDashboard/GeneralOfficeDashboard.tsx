@@ -3,7 +3,9 @@ import CampuServeLogo from "../../components/CampuServeLogo";
 import { useNotifications } from "../../hooks/useNotifications";
 import {
     markNotificationRead,
+    notifyOnce,
     roleAudience,
+    studentAudience,
 } from "../../services/notifications";
 import "./GeneralOfficeDashboard.css";
 import { signOut } from "firebase/auth";
@@ -15,8 +17,9 @@ import {
     getDocs,
     onSnapshot,
     doc,
+    query,
     updateDoc,
-    // addDoc,
+    where,
     serverTimestamp,
     type DocumentData,
     type QueryDocumentSnapshot,
@@ -25,6 +28,21 @@ import {
 
 import { db } from "../../../firebase";
 import { logActivity } from "../../services/activityLog";
+import {
+    AWAITING_PAYMENT_STATUSES,
+    PAID_STATUSES,
+    claimStock,
+    normalizedStatus,
+    quantitiesByInventory,
+    readStockLevels,
+    releaseStock,
+    reserveStock,
+    setTotalStock,
+    shouldExpireReservation,
+    stockFields,
+    stockStatus,
+} from "../../services/inventoryStock";
+import { downloadXlsx, type XlsxCell } from "../../utils/xlsx";
 
 /* const inventoryFilters = [
     "All",
@@ -44,6 +62,10 @@ import { logActivity } from "../../services/activityLog";
 // =========================
 // INVENTORY TYPE
 // =========================
+//
+// One shared stock pool (services/inventoryStock):
+//   availableStock + reservedQuantity = totalStock
+// There is no Online / Walk-in split and no 70/30 allocation.
 
 type InventoryItem = {
     id: string;
@@ -52,13 +74,9 @@ type InventoryItem = {
     price: number;
 
     totalStock: number;
-
-    availableOnline: number;
-    availableWalkIn: number;
-
+    availableStock: number;
     reservedQuantity: number;
-    soldOnline: number;
-    soldWalkIn: number;
+
     status: string;
 };
 
@@ -74,8 +92,47 @@ type ReservationItem = {
     quantity: number;
     size: string;
     subtotal: number;
-    purchaseType: "Walk-in" | "Online";
 };
+
+const emptyRequestItem = (): ReservationItem => ({
+    inventoryId: "",
+    itemName: "",
+    price: 0,
+    quantity: 1,
+    size: "",
+    subtotal: 0,
+});
+
+// Statuses that share one list (older records use "Unpaid" / "approved").
+const isAwaitingPayment = (status: string) =>
+    AWAITING_PAYMENT_STATUSES.includes(normalizedStatus(status));
+
+const isPaid = (status: string) =>
+    PAID_STATUSES.includes(normalizedStatus(status));
+
+/** Firestore Timestamp (or date-like value) -> milliseconds, 0 if missing. */
+function toMillis(value: unknown): number {
+    if (!value) return 0;
+    const timestamp = value as { toMillis?: () => number };
+    if (typeof timestamp.toMillis === "function") return timestamp.toMillis();
+    const date = new Date(value as string | number);
+    return Number.isNaN(date.getTime()) ? 0 : date.getTime();
+}
+
+/** yyyy-mm-dd in local time, for <input type="date">. */
+function dateInputValue(date: Date): string {
+    const pad = (value: number) => String(value).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Group inventory names for the dashboard stock summary. */
+function inventoryGroup(itemName: string): string {
+    const name = itemName.trim().toLowerCase();
+    if (name.includes("id lace")) return "ID Lace";
+    if (name.startsWith("pe ")) return "PE Uniform";
+    if (name.includes("female") || name.includes("male")) return "School Uniform";
+    return "Other Items";
+}
 
 
 // =========================
@@ -123,7 +180,8 @@ function toInventoryItem(
     document: QueryDocumentSnapshot<DocumentData>
 ): InventoryItem {
 
-    const data = document.data() as any;
+    const data = document.data();
+    const levels = readStockLevels(data);
 
     return {
         id: document.id,
@@ -131,16 +189,10 @@ function toInventoryItem(
         size: data.size || "",
         price: Number(data.price) || 0,
 
-        totalStock: Number(data.totalStock) || 0,
+        ...levels,
 
-        availableOnline: Number(data.availableOnline) || 0,
-        availableWalkIn: Number(data.availableWalkIn) || 0,
-
-        reservedQuantity: Number(data.reservedQuantity) || 0,
-        soldOnline: Number(data.soldOnline) || 0,
-        soldWalkIn: Number(data.soldWalkIn) || 0,
-
-        status: data.status || "In Stock",
+        // Always follows the shared available stock.
+        status: stockStatus(levels.availableStock),
     };
 }
 
@@ -172,11 +224,6 @@ function toReservation(
 
                 subtotal:
                     Number(item.subtotal) || 0,
-
-                purchaseType:
-                    item.purchaseType === "Walk-in"
-                        ? "Walk-in"
-                        : "Online",
             }))
             : [];
 
@@ -226,9 +273,30 @@ function toReservation(
         cancellationReason:
             data.cancellationReason || "",
 
+        payment_confirmed_at:
+            data.payment_confirmed_at || null,
+
         items: items,
     };
 }
+
+/*
+ * When the sale happened: claimedAt, or for older claimed records that
+ * never saved it, the payment time, then the reservation time.
+ */
+function saleMillis(reservation: ItemReservation): number {
+    return (
+        toMillis(reservation.claimedAt) ||
+        toMillis(reservation.payment_confirmed_at) ||
+        toMillis(reservation.createdAt)
+    );
+}
+
+const reservationQuantity = (reservation: ItemReservation) =>
+    reservation.items.reduce(
+        (total, item) => total + Number(item.quantity || 0),
+        0
+    );
 
 /* Newest reservation first. */
 function sortNewestFirst(list: ItemReservation[]): ItemReservation[] {
@@ -264,8 +332,11 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
     const [reservationSearch, setReservationSearch] = useState("");
     const [claimingSearch, setClaimingSearch] = useState("");
 
-    const [reportType, setReportType] =
-        useState<"All" | "Online" | "Walk-in">("All");
+    // Sales report period: the inputs, and the range applied to the report.
+    // Empty means no limit on that side.
+    const [reportFromInput, setReportFromInput] = useState("");
+    const [reportToInput, setReportToInput] = useState("");
+    const [reportRange, setReportRange] = useState({ from: "", to: "" });
 
     // =========================
     // INVENTORY STATE
@@ -353,20 +424,12 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
         mobileNumber: "",
         program: "",
         pickupDate: "",
-        status: "Unpaid",
         totalAmount: 0,
         items: [] as ReservationItem[],
     });
 
-    const [newRequestItem, setNewRequestItem] = useState<ReservationItem>({
-        inventoryId: "",
-        itemName: "",
-        price: 0,
-        quantity: 1,
-        size: "",
-        subtotal: 0,
-        purchaseType: "Walk-in",
-    });
+    const [newRequestItem, setNewRequestItem] =
+        useState<ReservationItem>(emptyRequestItem);
 
     const [transactionFilter, setTransactionFilter] = useState("All");
     const [transactionSearch, setTransactionSearch] = useState("");
@@ -383,13 +446,19 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
     const [selectedInventoryItem, setSelectedInventoryItem] =
         useState<InventoryItem | null>(null);
 
+    // Only price and total stock are edited here. Reserved stock belongs to
+    // the reservations holding it; available stock follows from both.
     const [editStock, setEditStock] = useState({
         price: 0,
         totalStock: 0,
-        availableOnline: 0,
-        availableWalkIn: 0,
-        reservedQuantity: 0,
     });
+
+    // The item as it is now (live), so Reserved/Available stay current
+    // while the modal is open.
+    const liveEditItem = selectedInventoryItem
+        ? inventory.find((item) => item.id === selectedInventoryItem.id) ||
+          selectedInventoryItem
+        : null;
 
     const openEditStockModal = (item: InventoryItem) => {
         setSelectedInventoryItem(item);
@@ -397,76 +466,66 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
         setEditStock({
             price: Number(item.price || 0),
             totalStock: Number(item.totalStock || 0),
-            availableOnline: Number(item.availableOnline || 0),
-            availableWalkIn: Number(item.availableWalkIn || 0),
-            reservedQuantity: Number(item.reservedQuantity || 0),
         });
-
         setShowEditStockModal(true);
     };
 
     // =========================
     // SAVE EDITED STOCK
     // =========================
+    //
+    // New total stock; units held by active reservations stay held:
+    //   availableStock = totalStock - reservedQuantity
+    // Read and written in one transaction, so a reservation made while the
+    // modal was open is not lost.
 
     const saveEditedStock = async () => {
+
         if (!selectedInventoryItem) {
             return;
         }
 
         const price = Number(editStock.price);
-        const totalStock = Number(editStock.totalStock);
+        const newTotal = Number(editStock.totalStock);
 
-        // Keep the reservation quantity already stored in Firestore.
-        const reservedQuantity = Number(
-            selectedInventoryItem.reservedQuantity || 0
-        );
-
-        if (price < 0 || totalStock < 0) {
-            alert("Stock values cannot be negative.");
+        if (!Number.isFinite(price) || price < 0) {
+            alert("Price cannot be negative.");
             return;
         }
 
-        // 70% online allocation
-        const onlineAllocation = Math.floor(totalStock * 0.70);
-
-        // 30% walk-in allocation
-        const walkInAllocation =
-            totalStock - onlineAllocation;
-
-        // Existing reservations cannot exceed the new online allocation.
-        if (reservedQuantity > onlineAllocation) {
-            alert(
-                "Reserved quantity cannot be greater than the online stock allocation."
-            );
+        if (!Number.isInteger(newTotal) || newTotal < 0) {
+            alert("Total stock must be a whole number of zero or more.");
             return;
         }
-
-        // Reservation quantities are already deducted from availableOnline.
-        const availableOnline =
-            onlineAllocation - reservedQuantity;
-
-        const availableWalkIn =
-            walkInAllocation;
 
         try {
-            await updateDoc(
-                doc(
+
+            const saved = await runTransaction(db, async (transaction) => {
+                const inventoryRef = doc(
                     db,
                     "inventory",
                     selectedInventoryItem.id
-                ),
-                {
-                    price,
-                    totalStock,
+                );
 
-                    availableOnline,
-                    availableWalkIn,
+                const snapshot = await transaction.get(inventoryRef);
 
-                    // Keep the existing reservation count.
-                    reservedQuantity,
+                if (!snapshot.exists()) {
+                    throw new Error("This inventory item no longer exists.");
                 }
-            );
+
+                // Throws if the new total is below what is reserved.
+                const levels = setTotalStock(
+                    readStockLevels(snapshot.data()),
+                    newTotal
+                );
+
+                transaction.update(inventoryRef, {
+                    price,
+                    ...stockFields(levels),
+                });
+
+                return levels;
+            });
 
             void logActivity(
                 logActor,
@@ -474,10 +533,9 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 `Updated stock for ${selectedInventoryItem.itemName} (${selectedInventoryItem.size}).`,
                 {
                     price,
-                    totalStock,
-                    availableOnline,
-                    availableWalkIn,
-                    reservedQuantity,
+                    totalStock: saved.totalStock,
+                    availableStock: saved.availableStock,
+                    reservedQuantity: saved.reservedQuantity,
                 }
             );
 
@@ -486,12 +544,13 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
 
         } catch (error) {
-            console.error(
-                "Error updating stock:",
-                error
-            );
 
-            alert("Failed to update stock.");
+            console.error("Error updating stock:", error);
+            alert(
+                error instanceof Error
+                    ? error.message
+                    : "Failed to update stock."
+            );
         }
     };
 
@@ -534,28 +593,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             );
 
             const inventoryData: InventoryItem[] =
-                inventorySnapshot.docs.map((document) => {
-
-                    const data = document.data() as any;
-
-                    return {
-                        id: document.id,
-                        itemName: data.itemName || "",
-                        size: data.size || "",
-                        price: Number(data.price) || 0,
-
-                        totalStock: Number(data.totalStock) || 0,
-
-                        availableOnline: Number(data.availableOnline) || 0,
-                        availableWalkIn: Number(data.availableWalkIn) || 0,
-
-                        reservedQuantity: Number(data.reservedQuantity) || 0,
-                        soldOnline: Number(data.soldOnline) || 0,
-                        soldWalkIn: Number(data.soldWalkIn) || 0,
-
-                        status: data.status || "In Stock",
-                    };
-                });
+                inventorySnapshot.docs.map(toInventoryItem);
 
             setInventory(inventoryData);
 
@@ -576,160 +614,165 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
     /* Manual refresh (Refresh button); the live listener below keeps the
        list up to date on its own. */
 
+    /*
+     * Pending (unpaid) reservations older than 24 hours expire and their
+     * stock goes back to the shared pool:
+     *   availableStock += qty, reservedQuantity -= qty
+     * Paid, Claimed, Cancelled and Expired reservations never expire.
+     * stockReserved is checked and cleared in the same transaction, so the
+     * stock comes back once even if this runs twice (or alongside the
+     * daily expire-reservations job).
+     */
+    const expiringRef = useRef(false);
+
     const expireOldReservations = async () => {
+        if (expiringRef.current) return;
+        expiringRef.current = true;
+
         try {
             const snapshot = await getDocs(
-                collection(db, "itemReservations")
+                query(
+                    collection(db, "itemReservations"),
+                    where("status", "in", [
+                        "Pending",
+                        "PENDING",
+                        "pending",
+                        "Unpaid",
+                        "UNPAID",
+                        "unpaid",
+                    ])
+                )
             );
 
-            const expirationTime = 72 * 60 * 60 * 1000;
-            const now = Date.now();
-
             for (const reservationDoc of snapshot.docs) {
-                const reservation = reservationDoc.data();
-
-                const createdAt = reservation.createdAt?.toMillis
-                    ? reservation.createdAt.toMillis()
-                    : null;
-
-                const paymentStatus = String(
-                    reservation.payment_status || "UNPAID"
-                ).toUpperCase();
-
-                const status = String(
-                    reservation.status || ""
-                ).toLowerCase();
-
-                // Only expire unpaid reservations older than 72 hours.
                 if (
-                    !createdAt ||
-                    now - createdAt < expirationTime ||
-                    (paymentStatus === "PAID" || status === "paid") ||
-                    ["claimed", "completed", "cancelled", "expired"].includes(status) ||
-                    reservation.stockReserved !== true
+                    !shouldExpireReservation(
+                        reservationDoc.data(),
+                        toMillis(reservationDoc.data().createdAt),
+                        Date.now()
+                    )
                 ) {
                     continue;
                 }
 
-                await runTransaction(db, async (transaction) => {
-                    const currentReservation = await transaction.get(
-                        reservationDoc.ref
-                    );
+                try {
+                    const didExpire = await runTransaction(db, async (transaction) => {
+                        const currentReservation = await transaction.get(
+                            reservationDoc.ref
+                        );
 
-                    if (!currentReservation.exists()) return;
+                        if (!currentReservation.exists()) return false;
 
-                    const currentData = currentReservation.data();
+                        const currentData = currentReservation.data();
 
-
-                    const currentStatus = String(
-                        currentData.status || ""
-                    ).toLowerCase();
-
-                    const currentPaymentStatus = String(
-                        currentData.payment_status || "UNPAID"
-                    ).toUpperCase();
-
-                    const currentCreatedAt =
-                        currentData.createdAt?.toMillis
-                            ? currentData.createdAt.toMillis()
-                            : null;
-
-                    if (
-                        currentData.stockReserved !== true ||
-                        !currentCreatedAt ||
-                        Date.now() - currentCreatedAt < expirationTime ||
-                        (currentPaymentStatus === "PAID" || currentStatus === "paid") ||
-                        ["claimed", "completed", "cancelled", "expired"].includes(currentStatus)
-                    ) {
-                        return;
-                    }
-
-                    const quantities = new Map<string, {
-                        online: number;
-                        walkIn: number;
-                    }>();
-
-                    for (const item of currentData.items || []) {
-                        if (!item.inventoryId) continue;
-
-                        const quantity = Number(item.quantity) || 0;
-                        if (quantity <= 0) continue;
-
-                        const existing = quantities.get(item.inventoryId) || {
-                            online: 0,
-                            walkIn: 0,
-                        };
-
-                        if (item.purchaseType === "Walk-in") {
-                            existing.walkIn += quantity;
-                        } else {
-                            existing.online += quantity;
+                        // Paid, expired or released since the list was read.
+                        if (
+                            !shouldExpireReservation(
+                                currentData,
+                                toMillis(currentData.createdAt),
+                                Date.now()
+                            )
+                        ) {
+                            return false;
                         }
 
-                        quantities.set(item.inventoryId, existing);
-                    }
-
-                    const inventoryUpdates = [];
-
-                    // Read all inventory documents before writing.
-                    for (const [inventoryId, quantity] of quantities) {
-                        const inventoryRef = doc(
-                            db,
-                            "inventory",
-                            inventoryId
+                        const quantities = quantitiesByInventory(
+                            currentData.items
                         );
 
-                        const inventorySnapshot = await transaction.get(
-                            inventoryRef
-                        );
+                        // Read all inventory documents before writing.
+                        const inventoryUpdates = [];
 
-                        if (!inventorySnapshot.exists()) {
-                            throw new Error(
-                                `Inventory item ${inventoryId} not found. Reservation was not expired.`
+                        for (const [inventoryId, quantity] of quantities) {
+                            const inventoryRef = doc(
+                                db,
+                                "inventory",
+                                inventoryId
+                            );
+
+                            const inventorySnapshot = await transaction.get(
+                                inventoryRef
+                            );
+
+                            // A deleted item has no stock to give back.
+                            if (!inventorySnapshot.exists()) continue;
+
+                            inventoryUpdates.push({
+                                ref: inventoryRef,
+                                levels: readStockLevels(
+                                    inventorySnapshot.data()
+                                ),
+                                quantity,
+                            });
+                        }
+
+                        // Restore the reserved stock to the shared pool.
+                        for (const update of inventoryUpdates) {
+                            transaction.update(
+                                update.ref,
+                                stockFields(
+                                    releaseStock(update.levels, update.quantity)
+                                )
                             );
                         }
 
-                        inventoryUpdates.push({
-                            ref: inventoryRef,
-                            data: inventorySnapshot.data(),
-                            quantity,
+                        transaction.update(reservationDoc.ref, {
+                            status: "Expired",
+                            stockReserved: false,
+                            expiredAt: serverTimestamp(),
+                            cancellationReason:
+                                "Not paid within 24 hours.",
                         });
-                    }
 
-                    // Restore the reserved stock.
-                    for (const update of inventoryUpdates) {
-                        const data = update.data;
-
-                        transaction.update(update.ref, {
-                            availableOnline:
-                                Number(data.availableOnline || 0) +
-                                update.quantity.online,
-
-                            availableWalkIn:
-                                Number(data.availableWalkIn || 0) +
-                                update.quantity.walkIn,
-
-                            reservedQuantity: Math.max(
-                                0,
-                                Number(data.reservedQuantity || 0) -
-                                update.quantity.online -
-                                update.quantity.walkIn
-                            ),
-                        });
-                    }
-
-                    transaction.update(reservationDoc.ref, {
-                        status: "Expired",
-                        stockReserved: false,
-                        expiredAt: serverTimestamp(),
+                        return true;
                     });
-                });
+
+                    const data = reservationDoc.data();
+                    const studentId = String(data.studentId || "");
+
+                    // Same notification the daily job sends (written once).
+                    if (didExpire && studentId) {
+                        const reservationId = String(
+                            data.reservationId || reservationDoc.id
+                        );
+
+                        void notifyOnce(`expired-${reservationDoc.id}`, {
+                            audience: studentAudience(studentId),
+                            type: "CANCELLED",
+                            title: "Reservation Expired",
+                            message: `Your reservation ${reservationId} expired because it wasn't paid within 24 hours. The items went back to stock.`,
+                            kind: "ITEM",
+                            relatedId: reservationId,
+                        });
+                    }
+                } catch (error) {
+                    // One bad record must not stop the others.
+                    console.error(
+                        `Could not expire reservation ${reservationDoc.id}:`,
+                        error
+                    );
+                }
             }
 
         } catch (error) {
             console.error("Error expiring old reservations:", error);
+        } finally {
+            expiringRef.current = false;
         }
     };
+
+    // Check for unpaid reservations past 24 hours while the dashboard is
+    // open: on load, then every 5 minutes.
+    useEffect(() => {
+        void expireOldReservations();
+
+        const timer = window.setInterval(
+            () => void expireOldReservations(),
+            5 * 60 * 1000
+        );
+
+        return () => window.clearInterval(timer);
+    }, []);
 
 
     const loadReservations = async () => {
@@ -955,98 +998,58 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 }
 
                 const reservationData = reservationSnapshot.data();
+                const currentStatus = normalizedStatus(reservationData.status);
 
-                if (reservationData.status?.toLowerCase() === "cancelled") {
+                if (currentStatus === "cancelled") {
                     throw new Error("This reservation is already cancelled.");
                 }
 
-                stockWasReserved = reservationData.stockReserved === true;
-
-                const items = reservationData.items || [];
-
-                const purchaseType = items[0]?.purchaseType || "Online";
-
-                // Group quantities by inventory ID
-                const quantities = new Map<string, number>();
-
-                for (const item of items) {
-                    if (!item.inventoryId) continue;
-
-                    if ((item.purchaseType || "Online") !== purchaseType) {
-                        throw new Error(
-                            "A reservation cannot contain different purchase types."
-                        );
-                    }
-
-                    const quantity = Number(item.quantity || 0);
-
-                    if (quantity <= 0) continue;
-
-                    quantities.set(
-                        item.inventoryId,
-                        (quantities.get(item.inventoryId) || 0) + quantity
+                if (["claimed", "completed", "expired"].includes(currentStatus)) {
+                    throw new Error(
+                        `This reservation is already ${currentStatus} and can't be cancelled.`
                     );
                 }
 
-                // Read inventory documents
-                const inventorySnapshots = [];
+                // Held stock goes back once: stockReserved is cleared below.
+                stockWasReserved = reservationData.stockReserved === true;
 
-                for (const [inventoryId, quantity] of quantities) {
-                    const inventoryRef = doc(db, "inventory", inventoryId);
-                    const snapshot = await transaction.get(inventoryRef);
+                if (stockWasReserved) {
+                    const quantities = quantitiesByInventory(
+                        reservationData.items
+                    );
 
-                    if (!snapshot.exists()) {
-                        throw new Error(
-                            `Inventory item not found: ${inventoryId}`
-                        );
+                    // Read inventory documents before writing.
+                    const inventoryUpdates = [];
+
+                    for (const [inventoryId, quantity] of quantities) {
+                        const inventoryRef = doc(db, "inventory", inventoryId);
+                        const snapshot = await transaction.get(inventoryRef);
+
+                        // A deleted item has no stock to give back.
+                        if (!snapshot.exists()) continue;
+
+                        inventoryUpdates.push({
+                            ref: inventoryRef,
+                            levels: readStockLevels(snapshot.data()),
+                            quantity,
+                        });
                     }
 
-                    inventorySnapshots.push({
-                        ref: inventoryRef,
-                        data: snapshot.data(),
-                        quantity,
-                        inventoryId,
-                    });
-                }
-
-                // Release reserved stock
-                if (stockWasReserved) {
-                    for (const item of inventorySnapshots) {
-                        const reservedQuantity = Number(
-                            item.data.reservedQuantity ?? 0
+                    // availableStock += qty, reservedQuantity -= qty
+                    for (const update of inventoryUpdates) {
+                        transaction.update(
+                            update.ref,
+                            stockFields(
+                                releaseStock(update.levels, update.quantity)
+                            )
                         );
-
-                        if (reservedQuantity < item.quantity) {
-                            throw new Error(
-                                `Invalid reserved quantity for ${item.inventoryId}.`
-                            );
-                        }
-
-                        if (purchaseType === "Walk-in") {
-                            transaction.update(item.ref, {
-                                availableWalkIn:
-                                    Number(item.data.availableWalkIn ?? 0) +
-                                    item.quantity,
-
-                                reservedQuantity:
-                                    reservedQuantity - item.quantity,
-                            });
-                        } else {
-                            transaction.update(item.ref, {
-                                availableOnline:
-                                    Number(item.data.availableOnline ?? 0) +
-                                    item.quantity,
-
-                                reservedQuantity:
-                                    reservedQuantity - item.quantity,
-                            });
-                        }
                     }
                 }
 
                 transaction.update(reservationRef, {
                     status: "Cancelled",
                     cancellationReason: cancellationReason.trim(),
+                    cancelledAt: serverTimestamp(),
                     stockReserved: false,
                 });
             });
@@ -1085,157 +1088,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
 
     // =========================
-    // UPDATE STATUS TO PENDING
-    // =========================
-
-
-    const updateStatusToPending = async (
-        reservationId: string
-    ) => {
-        try {
-            await runTransaction(db, async (transaction) => {
-
-                const reservationRef = doc(
-                    db,
-                    "itemReservations",
-                    reservationId
-                );
-
-                const reservationSnap =
-                    await transaction.get(reservationRef);
-
-                if (!reservationSnap.exists()) {
-                    throw new Error("Reservation not found.");
-                }
-
-                const reservationData = reservationSnap.data();
-
-                if (
-                    reservationData.status?.toLowerCase() === "pending" ||
-                    reservationData.status?.toLowerCase() === "approved"
-                ) {
-                    throw new Error(
-                        "This reservation has already been processed."
-                    );
-                }
-
-                // Stock was already reserved when the student submitted.
-                transaction.update(reservationRef, {
-                    status: "Pending",
-                });
-            });
-
-            alert(
-                "Reservation moved to Pending successfully."
-            );
-
-        } catch (error) {
-            console.error(
-                "Error updating reservation to pending:",
-                error
-            );
-
-            alert(
-                error instanceof Error
-                    ? error.message
-                    : "Failed to update reservation."
-            );
-        }
-    };
-
-
-    // =========================
-    // COMPLETE / APPROVE
-    // RESERVATION
-    // =========================
-
-    // =========================
-
-    const completeReservation = async (
-        reservationId: string
-    ) => {
-
-        try {
-
-            const reservation =
-                reservations.find(
-                    (item) => item.id === reservationId
-                );
-
-            if (!reservation) {
-                alert("Reservation not found.");
-                return;
-            }
-
-            if (!reservation.claimStubId) {
-                alert(
-                    "No claiming code found. Please ask the Cashier to confirm payment."
-                );
-                return;
-            }
-
-            if (
-                reservation.status?.toLowerCase() ===
-                "approved"
-            ) {
-                alert("This reservation is already approved.");
-                return;
-            }
-
-
-
-            // =========================
-            // CONFIRM RELEASE DATE
-            // =========================
-
-            const confirmCompletion = window.confirm(
-                "Before completing this reservation, please confirm:\n\n" +
-                "Has the claiming/release date already been set correctly?\n\n" +
-                "Click OK to proceed or Cancel to review the date."
-            );
-
-            if (!confirmCompletion) {
-                return;
-            }
-
-            // =========================
-            // DEDUCT STOCK + ADD TO
-            // RESERVED / SOLD COUNTERS
-            // =========================
-
-
-
-            // =========================
-            // UPDATE RESERVATION
-            // =========================
-
-            await updateDoc(
-                doc(db, "itemReservations", reservationId),
-                {
-                    status: "approved",
-                }
-            );
-
-            void logActivity(
-                logActor,
-                "RESERVATION_APPROVED",
-                `Approved reservation ${reservationId}.`
-            );
-
-            alert(
-                "Reservation approved successfully."
-            );
-        } catch (error) {
-
-            console.error(
-                "Error completing reservation:",
-                error
-            );
-            alert("Failed to approve reservation.");
-        }
-    };
-
-    // =========================
     // ADD REQUEST ITEM
     // =========================
 
@@ -1245,7 +1097,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             !newRequestItem.inventoryId ||
             !newRequestItem.itemName ||
             !newRequestItem.size ||
-            !newRequestItem.purchaseType ||
             newRequestItem.quantity <= 0
         ) {
             alert("Please complete the item details.");
@@ -1254,6 +1105,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
         // =========================
         // CHECK AVAILABLE STOCK
+        // (counting what is already on this request)
         // =========================
 
         const inventoryItem = inventory.find(
@@ -1261,15 +1113,17 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
         );
 
         if (inventoryItem) {
-            const available =
-                newRequestItem.purchaseType === "Walk-in"
-                    ? Number(inventoryItem.availableWalkIn ?? 0)
-                    : Number(inventoryItem.availableOnline ?? 0);
+            const alreadyAdded = newRequest.items
+                .filter((item) => item.inventoryId === inventoryItem.id)
+                .reduce((total, item) => total + Number(item.quantity || 0), 0);
 
-            if (newRequestItem.quantity > available) {
+            const available = inventoryItem.availableStock;
+
+            if (alreadyAdded + newRequestItem.quantity > available) {
                 alert(
-                    `Not enough ${newRequestItem.purchaseType} stock for ${inventoryItem.itemName}.\n\n` +
-                    `Available: ${available}`
+                    `Not enough stock for ${inventoryItem.itemName} (${inventoryItem.size}).\n\n` +
+                    `Available: ${available}` +
+                    (alreadyAdded > 0 ? ` (${alreadyAdded} already on this request)` : "")
                 );
                 return;
             }
@@ -1284,7 +1138,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             price: Number(newRequestItem.price || 0),
             quantity: Number(newRequestItem.quantity || 0),
             subtotal: subtotal,
-            purchaseType: newRequestItem.purchaseType,
         };
 
         setNewRequest((previous) => ({
@@ -1293,15 +1146,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             totalAmount: previous.totalAmount + subtotal,
         }));
 
-        setNewRequestItem({
-            inventoryId: "",
-            itemName: "",
-            price: 0,
-            quantity: 1,
-            size: "",
-            subtotal: 0,
-            purchaseType: "Walk-in",
-        });
+        setNewRequestItem(emptyRequestItem());
     };
 
     // =========================
@@ -1332,16 +1177,33 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
     };
 
     // =========================
-    // CLAIM RESERVATION
+    // COMPLETE RESERVATION
     // =========================
     //
-    // STATUS and reserveditem deduction
-    // STOCK WAS ALREADY
-    // DEDUCTED AT APPROVE.
+    // Paid → Complete → Claimed. No approval step.
+    // The held units leave inventory as a sale:
+    //   totalStock -= qty, reservedQuantity -= qty
+    // (availableStock is unchanged: those units were already taken out
+    // of it when the student reserved.)
+    // stockReserved is checked and cleared in the same transaction, so
+    // stock is never deducted twice.
     //
 
+    const completeReservation = async (reservationId: string) => {
+        const reservation = reservations.find(
+            (item) => item.id === reservationId
+        );
 
-    const claimReservation = async (reservationId: string) => {
+        if (
+            !window.confirm(
+                `Hand over the items for ${reservation?.reservationId || reservationId}` +
+                `${reservation?.fullName ? ` (${reservation.fullName})` : ""} ` +
+                "and mark the reservation as Claimed?"
+            )
+        ) {
+            return;
+        }
+
         try {
             await runTransaction(db, async (transaction) => {
                 const reservationRef = doc(
@@ -1360,49 +1222,32 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                 const reservationData = reservationSnapshot.data();
 
-                if (reservationData.status?.toLowerCase() !== "approved") {
+                if (normalizedStatus(reservationData.status) === "claimed") {
+                    throw new Error("This reservation is already claimed.");
+                }
+
+                if (!isPaid(reservationData.status)) {
                     throw new Error(
-                        "Only approved reservations can be marked as claimed."
+                        "Only paid reservations can be completed. The Cashier confirms the payment first."
                     );
                 }
 
                 if (reservationData.stockReserved !== true) {
                     throw new Error(
-                        "This reservation does not have reserved stock."
+                        "This reservation does not hold any stock, so it can't be completed. Check the inventory records."
                     );
                 }
 
-                const items = reservationData.items || [];
+                const quantities = quantitiesByInventory(
+                    reservationData.items
+                );
 
-                if (items.length === 0) {
+                if (quantities.size === 0) {
                     throw new Error("This reservation has no items.");
                 }
 
-                const purchaseType = items[0].purchaseType || "Online";
-
-                const quantities = new Map<string, number>();
-
-                for (const item of items) {
-                    if (!item.inventoryId) continue;
-
-                    if ((item.purchaseType || "Online") !== purchaseType) {
-                        throw new Error(
-                            "A reservation cannot contain different purchase types."
-                        );
-                    }
-
-                    const quantity = Number(item.quantity || 0);
-
-                    if (quantity <= 0) continue;
-
-                    quantities.set(
-                        item.inventoryId,
-                        (quantities.get(item.inventoryId) || 0) + quantity
-                    );
-                }
-
                 // Read all inventory documents first
-                const inventorySnapshots = [];
+                const inventoryUpdates = [];
 
                 for (const [inventoryId, quantity] of quantities) {
                     const inventoryRef = doc(db, "inventory", inventoryId);
@@ -1414,35 +1259,22 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                         );
                     }
 
-                    inventorySnapshots.push({
+                    const data = snapshot.data();
+
+                    inventoryUpdates.push({
                         ref: inventoryRef,
-                        data: snapshot.data(),
-                        quantity,
-                        inventoryId,
+                        // Throws if the stock records can't cover this claim.
+                        levels: claimStock(
+                            readStockLevels(data),
+                            quantity,
+                            `${data.itemName || inventoryId} (${data.size || "—"})`
+                        ),
                     });
                 }
 
-                // Deduct physical stock
-                for (const item of inventorySnapshots) {
-                    const totalStock = Number(item.data.totalStock ?? 0);
-                    const reservedQuantity = Number(
-                        item.data.reservedQuantity ?? 0
-                    );
-
-                    if (
-                        totalStock < item.quantity ||
-                        reservedQuantity < item.quantity
-                    ) {
-                        throw new Error(
-                            `Invalid stock quantity for ${item.inventoryId}.`
-                        );
-                    }
-
-                    transaction.update(item.ref, {
-                        totalStock: totalStock - item.quantity,
-                        reservedQuantity:
-                            reservedQuantity - item.quantity,
-                    });
+                // Units leave inventory as completed sales.
+                for (const update of inventoryUpdates) {
+                    transaction.update(update.ref, stockFields(update.levels));
                 }
 
                 transaction.update(reservationRef, {
@@ -1455,16 +1287,16 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             void logActivity(
                 logActor,
                 "RESERVATION_CLAIMED",
-                `Marked reservation ${reservationId} as claimed.`
+                `Completed reservation ${reservationId}; marked as claimed.`
             );
 
 
             alert(
-                "Reservation successfully claimed! Inventory has been updated."
+                "Reservation completed and marked as Claimed. Inventory has been updated."
             );
 
         } catch (error) {
-            console.error("Error claiming reservation:", error);
+            console.error("Error completing reservation:", error);
 
             alert(
                 error instanceof Error
@@ -1481,7 +1313,14 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
     // =========================
 
 
+    const addingRequestRef = useRef(false);
+
     const addNewRequest = async () => {
+        // A double click must not reserve the stock twice.
+        if (addingRequestRef.current) {
+            return;
+        }
+
         if (
             !newRequest.fullName.trim() ||
             !newRequest.studentId.trim() ||
@@ -1496,6 +1335,8 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             return;
         }
 
+        addingRequestRef.current = true;
+
         try {
             const reservationId =
                 newRequest.reservationId.trim() ||
@@ -1509,7 +1350,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 quantity: Number(item.quantity || 0),
                 size: item.size,
                 subtotal: Number(item.subtotal || 0),
-                purchaseType: item.purchaseType || "Online",
             }));
 
             // Validate item quantities
@@ -1519,27 +1359,8 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 }
             }
 
-            // Group quantities by inventory and purchase type
-            const quantities = new Map<
-                string,
-                { inventoryId: string; purchaseType: string; quantity: number }
-            >();
-
-            for (const item of reservationItems) {
-                const key = `${item.inventoryId}|${item.purchaseType}`;
-
-                const existing = quantities.get(key);
-
-                if (existing) {
-                    existing.quantity += item.quantity;
-                } else {
-                    quantities.set(key, {
-                        inventoryId: item.inventoryId,
-                        purchaseType: item.purchaseType,
-                        quantity: item.quantity,
-                    });
-                }
-            }
+            // Units per inventory item (one shared stock pool).
+            const quantities = quantitiesByInventory(reservationItems);
 
             // Create reservation document reference
             const reservationRef = doc(
@@ -1547,14 +1368,10 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
             );
 
             await runTransaction(db, async (transaction) => {
-                // Get all required inventory documents first
-                const inventoryIds = [
-                    ...new Set(reservationItems.map((item) => item.inventoryId)),
-                ];
+                // Read every inventory document first.
+                const inventoryUpdates = [];
 
-                const inventorySnapshots = new Map();
-
-                for (const inventoryId of inventoryIds) {
+                for (const [inventoryId, quantity] of quantities) {
                     const inventoryRef = doc(db, "inventory", inventoryId);
                     const snapshot = await transaction.get(inventoryRef);
 
@@ -1564,87 +1381,25 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                         );
                     }
 
-                    inventorySnapshots.set(inventoryId, {
+                    const data = snapshot.data();
+
+                    inventoryUpdates.push({
                         ref: inventoryRef,
-                        data: snapshot.data(),
+                        // Throws (and nothing is reserved) if any item is short.
+                        levels: reserveStock(
+                            readStockLevels(data),
+                            quantity,
+                            `${data.itemName || inventoryId} (${data.size || "—"})`
+                        ),
                     });
                 }
 
-                // Calculate stock changes
-                const stockChanges = new Map<
-                    string,
-                    {
-                        availableOnline: number;
-                        availableWalkIn: number;
-                        reservedQuantity: number;
-
-                    }
-                >();
-
-                for (const inventoryId of inventoryIds) {
-                    stockChanges.set(inventoryId, {
-                        availableOnline: 0,
-                        availableWalkIn: 0,
-                        reservedQuantity: 0,
-
-                    });
+                // availableStock -= qty, reservedQuantity += qty
+                for (const update of inventoryUpdates) {
+                    transaction.update(update.ref, stockFields(update.levels));
                 }
 
-                // Check availability and calculate holds
-                for (const item of quantities.values()) {
-                    const inventory = inventorySnapshots.get(item.inventoryId);
-                    const changes = stockChanges.get(item.inventoryId);
-
-                    if (!inventory || !changes) {
-                        throw new Error("Inventory information is missing.");
-                    }
-
-                    if (item.purchaseType === "Walk-in") {
-                        const availableWalkIn = Number(
-                            inventory.data.availableWalkIn ?? 0
-                        );
-
-                        if (availableWalkIn < item.quantity) {
-                            throw new Error(
-                                `Not enough Walk-in stock. Available: ${availableWalkIn}`
-                            );
-                        }
-
-                        changes.availableWalkIn -= item.quantity;
-                        changes.reservedQuantity += item.quantity;
-
-                    } else {
-                        const availableOnline = Number(
-                            inventory.data.availableOnline ?? 0
-                        );
-
-                        if (availableOnline < item.quantity) {
-                            throw new Error(
-                                `Not enough Online stock. Available: ${availableOnline}`
-                            );
-                        }
-
-                        changes.availableOnline -= item.quantity;
-                        changes.reservedQuantity += item.quantity;
-                    };
-                    transaction.update(inventory.ref, {
-                        availableOnline:
-                            Number(inventory.data.availableOnline ?? 0) +
-                            changes.availableOnline,
-
-                        availableWalkIn:
-                            Number(inventory.data.availableWalkIn ?? 0) +
-                            changes.availableWalkIn,
-
-                        reservedQuantity:
-                            Number(inventory.data.reservedQuantity ?? 0) +
-                            changes.reservedQuantity,
-
-
-                    });
-                }
-
-                // Create reservation
+                // Create reservation: Pending until the Cashier confirms payment.
                 transaction.set(reservationRef, {
                     reservationId,
 
@@ -1657,7 +1412,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                     pickupDate: newRequest.pickupDate,
 
-                    status: newRequest.status || "Unpaid",
+                    status: "Pending",
 
                     totalAmount: Number(newRequest.totalAmount || 0),
 
@@ -1680,7 +1435,9 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 }
             );
 
-            alert("New request added successfully. Stock has been reserved.");
+            alert(
+                "New request added. Stock has been reserved; the reservation is Pending until it is paid at the Cashier (it expires after 24 hours unpaid)."
+            );
 
             setShowAddRequestModal(false);
 
@@ -1692,20 +1449,11 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                 mobileNumber: "",
                 program: "",
                 pickupDate: "",
-                status: "Unpaid",
                 totalAmount: 0,
                 items: [],
             });
 
-            setNewRequestItem({
-                inventoryId: "",
-                itemName: "",
-                price: 0,
-                quantity: 1,
-                size: "",
-                subtotal: 0,
-                purchaseType: "Walk-in",
-            });
+            setNewRequestItem(emptyRequestItem());
 
 
         } catch (error) {
@@ -1716,6 +1464,8 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                     ? error.message
                     : "Failed to add request. Please try again."
             );
+        } finally {
+            addingRequestRef.current = false;
         }
     };
 
@@ -1723,26 +1473,24 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
     // =========================
     // COUNT RESERVATIONS
     // =========================
+    //
+    // Pending (awaiting payment) → Paid (ready to complete) → Claimed.
+    // Older records may say "Unpaid" (= Pending) or "approved" (= Paid).
 
     const pendingReservations =
-        reservations.filter(
-            (reservation) =>
-                reservation.status.toLowerCase() === "unpaid"
+        reservations.filter((reservation) =>
+            isAwaitingPayment(reservation.status)
         );
 
-    const approvedReservations =
-        reservations.filter(
-            (reservation) =>
-                reservation.status.toLowerCase() ===
-                "pending" ||
-                reservation.status.toLowerCase() === "paid" ||
-                reservation.status.toLowerCase() === "approved"
+    const paidReservations =
+        reservations.filter((reservation) =>
+            isPaid(reservation.status)
         );
 
     const claimedReservations =
         reservations.filter(
             (reservation) =>
-                reservation.status.toLowerCase() === "claimed"
+                normalizedStatus(reservation.status) === "claimed"
         );
 
     const [showCancelModal, setShowCancelModal] = useState(false);
@@ -1751,115 +1499,196 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
     const [cancellationReason, setCancellationReason] = useState("");
 
     // =========================
-    // REPORT FILTER HELPERS
+    // REPORT PERIOD
     // =========================
+    //
+    // One Sales Report (every sale uses the shared stock). The From/To
+    // dates are inclusive, local time; an empty side has no limit.
 
-    const itemMatchesReport = (item: ReservationItem) =>
-        reportType === "All" || item.purchaseType === reportType;
+    const reportFromMs = reportRange.from
+        ? new Date(`${reportRange.from}T00:00:00`).getTime()
+        : -Infinity;
 
-    const reservationMatchesReport = (reservation: ItemReservation) =>
-        reservation.items.some(itemMatchesReport);
+    const reportToMs = reportRange.to
+        ? new Date(`${reportRange.to}T23:59:59.999`).getTime()
+        : Infinity;
 
-    const getReportItems = (reservation: ItemReservation) =>
-        reservation.items.filter(itemMatchesReport);
+    const inReportRange = (millis: number) =>
+        millis >= reportFromMs && millis <= reportToMs;
 
-    const getReportAmount = (reservation: ItemReservation) =>
-        getReportItems(reservation).reduce(
-            (total, item) => total + Number(item.subtotal || 0),
-            0
-        );
+    const reportHasRange = Boolean(reportRange.from || reportRange.to);
 
-    const getTypeStats = (type: "All" | "Online" | "Walk-in") => {
+    const formatReportDate = (value: string) =>
+        new Date(`${value}T00:00:00`).toLocaleDateString(undefined, {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+        });
 
-        const matches = (item: ReservationItem) =>
-            type === "All" || item.purchaseType === type;
+    const reportPeriodLabel = !reportHasRange
+        ? "All dates"
+        : reportRange.from && reportRange.to
+            ? reportRange.from === reportRange.to
+                ? formatReportDate(reportRange.from)
+                : `${formatReportDate(reportRange.from)} – ${formatReportDate(reportRange.to)}`
+            : reportRange.from
+                ? `From ${formatReportDate(reportRange.from)}`
+                : `Up to ${formatReportDate(reportRange.to)}`;
 
-        const matchingReservations = claimedReservations.filter(
-            (reservation) => reservation.items.some(matches)
-        );
+    const applyReportRange = (from: string, to: string) => {
+        if (from && to && from > to) {
+            alert("The From date must be on or before the To date.");
+            return;
+        }
 
-        const sales = matchingReservations.reduce(
-            (total, reservation) =>
-                total +
-                reservation.items
-                    .filter(matches)
-                    .reduce(
-                        (sum, item) => sum + Number(item.subtotal || 0),
-                        0
-                    ),
-            0
-        );
+        setReportFromInput(from);
+        setReportToInput(to);
+        setReportRange({ from, to });
+    };
 
-        const quantity = matchingReservations.reduce(
-            (total, reservation) =>
-                total +
-                reservation.items
-                    .filter(matches)
-                    .reduce(
-                        (sum, item) => sum + Number(item.quantity || 0),
-                        0
-                    ),
-            0
-        );
+    const applyReportPreset = (preset: "today" | "week" | "month") => {
+        const today = new Date();
+        const start = new Date(today);
+        const end = new Date(today);
 
-        return {
-            transactions: matchingReservations.length,
-            sales,
-            quantity,
-            average:
-                matchingReservations.length > 0
-                    ? sales / matchingReservations.length
-                    : 0,
-        };
+        if (preset === "week") {
+            // Monday to Sunday.
+            const fromMonday = (today.getDay() + 6) % 7;
+            start.setDate(today.getDate() - fromMonday);
+            end.setDate(start.getDate() + 6);
+        }
+
+        if (preset === "month") {
+            start.setDate(1);
+            end.setMonth(today.getMonth() + 1, 0);
+        }
+
+        applyReportRange(dateInputValue(start), dateInputValue(end));
     };
 
     // =========================
-    // REPORT STATISTICS
+    // SALES (claimed reservations in the period)
+    // =========================
+    //
+    // Only Claimed reservations are sales. Pending, Paid, Expired and
+    // Cancelled ones are never counted.
+
+    const reportClaimed = claimedReservations
+        .filter((reservation) => inReportRange(saleMillis(reservation)))
+        .sort((a, b) => saleMillis(b) - saleMillis(a));
+
+    const totalSales = reportClaimed.reduce(
+        (total, reservation) => total + Number(reservation.totalAmount || 0),
+        0
+    );
+
+    const totalItemsSold = reportClaimed.reduce(
+        (total, reservation) => total + reservationQuantity(reservation),
+        0
+    );
+
+    const averageTransaction =
+        reportClaimed.length > 0 ? totalSales / reportClaimed.length : 0;
+
+    // Reservations made in the period, by status.
+    const reportReservations = reservations.filter((reservation) =>
+        inReportRange(toMillis(reservation.createdAt))
+    );
+
+    const reportStatusCount = (matches: (status: string) => boolean) =>
+        reportReservations.filter((reservation) => matches(reservation.status))
+            .length;
+
+    const reportStatusRows = [
+        { label: "Pending (awaiting payment)", count: reportStatusCount(isAwaitingPayment) },
+        { label: "Paid (ready to complete)", count: reportStatusCount(isPaid) },
+        { label: "Claimed", count: reportStatusCount((status) => normalizedStatus(status) === "claimed") },
+        { label: "Expired", count: reportStatusCount((status) => normalizedStatus(status) === "expired") },
+        { label: "Cancelled", count: reportStatusCount((status) => normalizedStatus(status) === "cancelled") },
+    ];
+
+    // =========================
+    // EXCEL EXPORT
     // =========================
 
-    const currentStats = getTypeStats(reportType);
+    const exportSalesReport = () => {
+        if (reportClaimed.length === 0) {
+            alert("There are no completed sales in the selected period to export.");
+            return;
+        }
 
-    const totalSales = currentStats.sales;
-    const totalItemsSold = currentStats.quantity;
-    const averageTransaction = currentStats.average;
+        const round = (value: number) => Math.round(value * 100) / 100;
+        const money = (value: number) => ({ money: round(value) });
+        const dateTime = (millis: number) =>
+            millis ? new Date(millis).toLocaleString() : "";
 
-    const reportAllReservations =
-        reservations.filter(reservationMatchesReport);
+        const headerRow = 9;
 
-    const reportPending =
-        pendingReservations.filter(reservationMatchesReport);
+        const rows: XlsxCell[][] = [
+            ["CampuServe Sales Report"],
+            ["Period", reportPeriodLabel],
+            ["Generated", new Date().toLocaleString()],
+            [],
+            ["Total Transactions", reportClaimed.length],
+            ["Total Quantity Sold", totalItemsSold],
+            ["Total Sales (PHP)", money(totalSales)],
+            ["Average Transaction (PHP)", money(averageTransaction)],
+            [],
+            // rows[headerRow]
+            [
+                "Reservation ID",
+                "Claim Stub ID",
+                "Student ID",
+                "Student Name",
+                "Program",
+                "Items",
+                "Quantity",
+                "Total Amount (PHP)",
+                "Paid At",
+                "Claimed At",
+            ],
+            ...reportClaimed.map((reservation): XlsxCell[] => [
+                reservation.reservationId,
+                reservation.claimStubId,
+                reservation.studentId,
+                reservation.fullName,
+                reservation.program,
+                reservation.items
+                    .map(
+                        (item) =>
+                            `${item.itemName}${item.size ? ` (${item.size})` : ""} x${item.quantity}`
+                    )
+                    .join("; "),
+                reservationQuantity(reservation),
+                money(Number(reservation.totalAmount || 0)),
+                dateTime(toMillis(reservation.payment_confirmed_at)),
+                dateTime(saleMillis(reservation)),
+            ]),
+        ];
 
-    const reportApproved =
-        approvedReservations.filter(reservationMatchesReport);
+        downloadXlsx("CampuServe_Sales_Report.xlsx", "Sales Report", rows, {
+            columnWidths: [26, 16, 14, 26, 30, 48, 10, 18, 22, 22],
+            boldRows: [0, headerRow],
+        });
 
-    const reportClaimed =
-        claimedReservations.filter(reservationMatchesReport);
-
-    const reportCancelled =
-        reservations
-            .filter(
-                (reservation) =>
-                    reservation.status.toLowerCase() === "cancelled"
-            )
-            .filter(reservationMatchesReport);
+        void logActivity(
+            logActor,
+            "REPORT_EXPORTED",
+            `Exported the sales report (${reportPeriodLabel}).`,
+            {
+                transactions: reportClaimed.length,
+                totalSales: round(totalSales),
+            }
+        );
+    };
 
     // =========================
     // REPORT INVENTORY
     // =========================
     //
-    // AVAILABLE IS ALWAYS
-    // DERIVED, NEVER STORED:
-    //
-    //  available = totalStock - reservedQuantity
-    //
-    // =========================
+    // Shared stock: availableStock + reservedQuantity = totalStock.
 
-    const getAvailable = (item: InventoryItem) =>
-        Math.max(
-            0,
-            Number(item.totalStock || 0) -
-            Number(item.reservedQuantity || 0)
-        );
+    const getAvailable = (item: InventoryItem) => item.availableStock;
 
     const totalStock = inventory.reduce(
         (total, item) =>
@@ -1882,6 +1711,23 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
         (item) => getAvailable(item) <= 5
     );
 
+    // Dashboard stock summary, one row per item group.
+    const inventoryGroups = Object.values(
+        inventory.reduce<
+            Record<string, { name: string; total: number; available: number; reserved: number }>
+        >((groups, item) => {
+            const name = inventoryGroup(item.itemName);
+            const group = groups[name] || { name, total: 0, available: 0, reserved: 0 };
+
+            group.total += item.totalStock;
+            group.available += item.availableStock;
+            group.reserved += item.reservedQuantity;
+            groups[name] = group;
+
+            return groups;
+        }, {})
+    ).sort((a, b) => a.name.localeCompare(b.name));
+
 
     // =========================
     // TOP ITEMS
@@ -1897,7 +1743,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
     reportClaimed.forEach((reservation) => {
 
-        getReportItems(reservation).forEach((item) => {
+        reservation.items.forEach((item) => {
 
             if (!itemSales[item.itemName]) {
                 itemSales[item.itemName] = {
@@ -1948,7 +1794,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
         matchesReservationSearch(reservation, requestSearch)
     );
 
-    const filteredApproved = approvedReservations.filter((reservation) =>
+    const filteredPaid = paidReservations.filter((reservation) =>
         matchesReservationSearch(reservation, reservationSearch)
     );
 
@@ -1958,10 +1804,13 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
     const filteredTransactions = reservations.filter((reservation) => {
 
+        const status = normalizedStatus(reservation.status);
+
         const matchesStatus =
             transactionFilter === "All" ||
-            reservation.status.toLowerCase() ===
-            transactionFilter.toLowerCase();
+            (transactionFilter === "Pending" && isAwaitingPayment(status)) ||
+            (transactionFilter === "Paid" && isPaid(status)) ||
+            status === transactionFilter.toLowerCase();
 
         const search = transactionSearch.trim().toLowerCase();
 
@@ -2335,7 +2184,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                 <div>
                                     <p>Pending Reservations</p>
                                     <h2>{pendingReservations.length}</h2>
-                                    <span>Needs review</span>
+                                    <span>Awaiting payment</span>
                                 </div>
 
                             </div>
@@ -2351,9 +2200,9 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                 </div>
 
                                 <div>
-                                    <p>Approved Reservations</p>
-                                    <h2>{approvedReservations.length}</h2>
-                                    <span>Ready for processing</span>
+                                    <p>Paid Reservations</p>
+                                    <h2>{paidReservations.length}</h2>
+                                    <span>Ready to complete</span>
                                 </div>
 
                             </div>
@@ -2477,77 +2326,51 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                                 </button>
 
-                                <div className="inventory-item">
+                                {inventoryGroups.length === 0 ? (
 
-                                    <div className="inventory-info">
-                                        <h3>PE Uniform</h3>
-                                        <p>870 total stock</p>
-                                    </div>
+                                    <p className="inventory-message">
+                                        {loadingInventory
+                                            ? "Loading inventory..."
+                                            : "No inventory items found."}
+                                    </p>
 
-                                    <div className="stock-bar">
-                                        <div
-                                            className="stock-progress"
-                                            style={{ width: "78%" }}
-                                        ></div>
-                                    </div>
+                                ) : (
 
-                                    <span>78%</span>
+                                    inventoryGroups.map((group) => {
+                                        const percent = group.total > 0
+                                            ? Math.round((group.available / group.total) * 100)
+                                            : 0;
 
-                                </div>
+                                        return (
 
-                                <div className="inventory-item">
+                                            <div className="inventory-item" key={group.name}>
 
-                                    <div className="inventory-info">
-                                        <h3>School Uniform</h3>
-                                        <p>2,300 total stock</p>
-                                    </div>
+                                                <div className="inventory-info">
+                                                    <h3>{group.name}</h3>
+                                                    <p>
+                                                        {group.available.toLocaleString()} available of{" "}
+                                                        {group.total.toLocaleString()} total
+                                                        {group.reserved > 0
+                                                            ? ` · ${group.reserved.toLocaleString()} reserved`
+                                                            : ""}
+                                                    </p>
+                                                </div>
 
-                                    <div className="stock-bar">
-                                        <div
-                                            className="stock-progress"
-                                            style={{ width: "84%" }}
-                                        ></div>
-                                    </div>
+                                                <div className="stock-bar">
+                                                    <div
+                                                        className="stock-progress"
+                                                        style={{ width: `${percent}%` }}
+                                                    ></div>
+                                                </div>
 
-                                    <span>84%</span>
+                                                <span>{percent}%</span>
 
-                                </div>
+                                            </div>
 
-                                <div className="inventory-item">
+                                        );
+                                    })
 
-                                    <div className="inventory-info">
-                                        <h3>ROTC Uniform</h3>
-                                        <p>1,250 total stock</p>
-                                    </div>
-
-                                    <div className="stock-bar">
-                                        <div
-                                            className="stock-progress"
-                                            style={{ width: "70%" }}
-                                        ></div>
-                                    </div>
-
-                                    <span>70%</span>
-
-                                </div>
-
-                                <div className="inventory-item">
-
-                                    <div className="inventory-info">
-                                        <h3>ID Lace</h3>
-                                        <p>600 total stock</p>
-                                    </div>
-
-                                    <div className="stock-bar">
-                                        <div
-                                            className="stock-progress"
-                                            style={{ width: "60%" }}
-                                        ></div>
-                                    </div>
-
-                                    <span>60%</span>
-
-                                </div>
+                                )}
 
                             </section>
 
@@ -2624,8 +2447,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                 <th>Price</th>
                                                 <th>Total Stock</th>
                                                 <th>Reserved</th>
-                                                <th>Available Online</th>
-                                                <th>Available Walk-in</th>
+                                                <th>Available</th>
                                                 <th>Status</th>
                                                 <th>Action</th>
                                             </tr>
@@ -2641,8 +2463,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                     <td>₱{item.price.toLocaleString()}</td>
                                                     <td>{item.totalStock}</td>
                                                     <td>{item.reservedQuantity}</td>
-                                                    <td>{item.availableOnline}</td>
-                                                    <td>{item.availableWalkIn}</td>
+                                                    <td><strong>{item.availableStock}</strong></td>
                                                     <td>
                                                         <span
                                                             className={`inventory-status ${item.status
@@ -2690,7 +2511,11 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                                 <div>
                                     <h2>Requests</h2>
-                                    <p>Review pending item reservations.</p>
+                                    <p>
+                                        Pending reservations, awaiting payment at the
+                                        Cashier. Stock is held for 24 hours; unpaid
+                                        reservations then expire and the stock returns.
+                                    </p>
                                 </div>
 
                                 <div
@@ -2755,7 +2580,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                 <th>Mobile</th>
                                                 <th>Items</th>
                                                 <th>Total</th>
-                                                <th>Purchase Type</th>
                                                 <th>Status</th>
                                                 <th>Action</th>
 
@@ -2846,25 +2670,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                                                     </td>
 
-                                                    <td>
-
-                                                        {reservation.items.map(
-                                                            (item, index) => (
-
-                                                                <div
-                                                                    key={index}
-                                                                    style={{
-                                                                        marginBottom:
-                                                                            "6px",
-                                                                    }}
-                                                                >
-                                                                    {item.purchaseType}
-                                                                </div>
-
-                                                            )
-                                                        )}
-
-                                                    </td>
 
                                                     <td>
 
@@ -2885,15 +2690,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                             }}
                                                         >
 
-                                                            <button
-                                                                onClick={() =>
-                                                                    updateStatusToPending(
-                                                                        reservation.id
-                                                                    )
-                                                                }
-                                                            >
-                                                                Accept
-                                                            </button>
 
                                                             <button
                                                                 onClick={() => {
@@ -2943,7 +2739,11 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                                 <div>
                                     <h2>Reservations</h2>
-                                    <p>View and manage item reservations.</p>
+                                    <p>
+                                        Paid reservations. Complete one when the
+                                        student picks up the items: it becomes
+                                        Claimed and the stock leaves inventory.
+                                    </p>
                                 </div>
 
                                 <div
@@ -2979,10 +2779,10 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                     Loading reservations...
                                 </p>
 
-                            ) : filteredApproved.length === 0 ? (
+                            ) : filteredPaid.length === 0 ? (
 
                                 <p className="inventory-message">
-                                    No approved reservations found.
+                                    No paid reservations waiting to be completed.
                                 </p>
 
                             ) : (
@@ -3003,7 +2803,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                 <th>Pickup</th>
                                                 <th>Claim Stub ID</th>
                                                 <th>Total</th>
-                                                <th>Purchase Type</th>
                                                 <th>Status</th>
                                                 <th>Action</th>
 
@@ -3013,7 +2812,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                                         <tbody>
 
-                                            {filteredApproved.map((reservation) => (
+                                            {filteredPaid.map((reservation) => (
 
                                                 <tr key={reservation.id}>
 
@@ -3138,25 +2937,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                                                     </td>
 
-                                                    <td>
-
-                                                        {reservation.items.map(
-                                                            (item, index) => (
-
-                                                                <div
-                                                                    key={index}
-                                                                    style={{
-                                                                        marginBottom:
-                                                                            "6px",
-                                                                    }}
-                                                                >
-                                                                    {item.purchaseType}
-                                                                </div>
-
-                                                            )
-                                                        )}
-
-                                                    </td>
 
                                                     <td>
 
@@ -3177,60 +2957,28 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                             }}
                                                         >
 
-                                                            {reservation.status?.toLowerCase() ===
-                                                                "approved" ? (
+                                                            {/* Paid → Complete → Claimed */}
+                                                            <button
+                                                                onClick={() =>
+                                                                    completeReservation(
+                                                                        reservation.id
+                                                                    )
+                                                                }
+                                                            >
+                                                                Complete
+                                                            </button>
 
-                                                                <button
-                                                                    onClick={() =>
-                                                                        claimReservation(
-                                                                            reservation.id
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    Complete
-                                                                </button>
-
-                                                            ) : reservation.status?.toLowerCase() ===
-                                                                "claimed" ? (
-
-                                                                <button disabled>
-                                                                    Claimed
-                                                                </button>
-
-                                                            ) : (
-
-                                                                <>
-
-                                                                    <button
-                                                                        onClick={() =>
-                                                                            completeReservation(
-                                                                                reservation.id
-                                                                            )
-                                                                        }
-                                                                        disabled={
-                                                                            !reservation.claimStubId.trim()
-                                                                        }
-                                                                    >
-                                                                        Approve
-                                                                    </button>
-
-                                                                    <button
-                                                                        onClick={() => {
-                                                                            setSelectedReservationForCancel(
-                                                                                reservation
-                                                                            );
-                                                                            setCancellationReason("");
-                                                                            setShowCancelModal(true);
-                                                                        }}
-                                                                        disabled={
-                                                                            !reservation.claimStubId.trim()
-                                                                        }
-                                                                    >
-                                                                        Cancel
-                                                                    </button>
-
-                                                                </>
-                                                            )}
+                                                            <button
+                                                                onClick={() => {
+                                                                    setSelectedReservationForCancel(
+                                                                        reservation
+                                                                    );
+                                                                    setCancellationReason("");
+                                                                    setShowCancelModal(true);
+                                                                }}
+                                                            >
+                                                                Cancel
+                                                            </button>
 
                                                         </div>
 
@@ -3328,7 +3076,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                 <th>Pickup Date</th>
                                                 <th>Claiming Date</th>
                                                 <th>Total</th>
-                                                <th>Purchase Type</th>
                                                 <th>Status</th>
 
                                             </tr>
@@ -3445,25 +3192,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                                                     </td>
 
-                                                    <td>
-
-                                                        {reservation.items.map(
-                                                            (item, index) => (
-
-                                                                <div
-                                                                    key={index}
-                                                                    style={{
-                                                                        marginBottom:
-                                                                            "6px",
-                                                                    }}
-                                                                >
-                                                                    {item.purchaseType}
-                                                                </div>
-
-                                                            )
-                                                        )}
-
-                                                    </td>
 
                                                     <td>
 
@@ -3506,142 +3234,164 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                             <div className="inventory-page-header">
 
                                 <div>
-                                    <h2>Report Type</h2>
+                                    <h2>Sales Report</h2>
                                     <p>
                                         Showing:{" "}
-                                        <strong>
-                                            {reportType === "All"
-                                                ? "Combined (Online + Walk-in)"
-                                                : reportType}
-                                        </strong>
+                                        <strong>{reportPeriodLabel}</strong>
+                                        {" · "}completed (claimed) reservations only
                                     </p>
                                 </div>
 
-                                <div
-                                    style={{
-                                        display: "flex",
-                                        gap: "10px",
-                                    }}
+                                <button
+                                    className="inventory-refresh-button"
+                                    onClick={exportSalesReport}
+                                    disabled={reportClaimed.length === 0}
+                                    title={
+                                        reportClaimed.length === 0
+                                            ? "No completed sales in this period"
+                                            : "Download CampuServe_Sales_Report.xlsx"
+                                    }
                                 >
-
-                                    {(["All", "Online", "Walk-in"] as const).map(
-                                        (type) => (
-
-                                            <button
-                                                key={type}
-                                                className="inventory-refresh-button"
-                                                onClick={() => setReportType(type)}
-                                                style={{
-                                                    fontWeight:
-                                                        reportType === type
-                                                            ? 700
-                                                            : 400,
-                                                    outline:
-                                                        reportType === type
-                                                            ? "2px solid #4f46e5"
-                                                            : "none",
-                                                }}
-                                            >
-                                                {type === "All"
-                                                    ? "Combined"
-                                                    : type}
-                                            </button>
-
-                                        )
-                                    )}
-
-                                </div>
+                                    ⬇ Export to Excel
+                                </button>
 
                             </div>
 
-                            <div className="inventory-table-container">
+                            <div
+                                style={{
+                                    display: "flex",
+                                    flexWrap: "wrap",
+                                    gap: "10px",
+                                    alignItems: "flex-end",
+                                }}
+                            >
 
-                                <table className="inventory-table">
+                                <label
+                                    style={{
+                                        display: "flex",
+                                        flexDirection: "column",
+                                        gap: "4px",
+                                    }}
+                                >
+                                    From
+                                    <input
+                                        type="date"
+                                        value={reportFromInput}
+                                        max={reportToInput || undefined}
+                                        onChange={(e) =>
+                                            setReportFromInput(e.target.value)
+                                        }
+                                        style={{ padding: "8px" }}
+                                    />
+                                </label>
 
-                                    <thead>
-                                        <tr>
-                                            <th>Type</th>
-                                            <th>Claimed Transactions</th>
-                                            <th>Items Sold</th>
-                                            <th>Total Sales</th>
-                                            <th>Average Transaction</th>
-                                        </tr>
-                                    </thead>
+                                <label
+                                    style={{
+                                        display: "flex",
+                                        flexDirection: "column",
+                                        gap: "4px",
+                                    }}
+                                >
+                                    To
+                                    <input
+                                        type="date"
+                                        value={reportToInput}
+                                        min={reportFromInput || undefined}
+                                        onChange={(e) =>
+                                            setReportToInput(e.target.value)
+                                        }
+                                        style={{ padding: "8px" }}
+                                    />
+                                </label>
 
-                                    <tbody>
+                                <button
+                                    className="inventory-refresh-button"
+                                    onClick={() =>
+                                        applyReportRange(
+                                            reportFromInput,
+                                            reportToInput
+                                        )
+                                    }
+                                >
+                                    Apply Filter
+                                </button>
 
-                                        {(["Online", "Walk-in", "All"] as const).map(
-                                            (type) => {
+                                <button
+                                    className="inventory-refresh-button"
+                                    onClick={() => applyReportRange("", "")}
+                                    disabled={
+                                        !reportHasRange &&
+                                        !reportFromInput &&
+                                        !reportToInput
+                                    }
+                                >
+                                    Clear
+                                </button>
 
-                                                const stats = getTypeStats(type);
+                                <span
+                                    aria-hidden="true"
+                                    style={{
+                                        width: "1px",
+                                        alignSelf: "stretch",
+                                        background: "#d8e0ea",
+                                        margin: "0 4px",
+                                    }}
+                                />
 
-                                                return (
+                                <button
+                                    className="inventory-refresh-button"
+                                    onClick={() => applyReportPreset("today")}
+                                >
+                                    Today
+                                </button>
 
-                                                    <tr key={type}>
+                                <button
+                                    className="inventory-refresh-button"
+                                    onClick={() => applyReportPreset("week")}
+                                >
+                                    This Week
+                                </button>
 
-                                                        <td>
-
-                                                            <strong>
-                                                                {type === "All"
-                                                                    ? "Combined"
-                                                                    : type}
-                                                            </strong>
-
-                                                        </td>
-
-                                                        <td>
-                                                            {stats.transactions}
-                                                        </td>
-
-                                                        <td>
-                                                            {stats.quantity}
-                                                        </td>
-
-                                                        <td>
-
-                                                            ₱
-                                                            {stats.sales.toLocaleString(
-                                                                undefined,
-                                                                {
-                                                                    minimumFractionDigits:
-                                                                        2,
-                                                                    maximumFractionDigits:
-                                                                        2,
-                                                                }
-                                                            )}
-
-                                                        </td>
-
-                                                        <td>
-
-                                                            ₱
-                                                            {stats.average.toLocaleString(
-                                                                undefined,
-                                                                {
-                                                                    minimumFractionDigits:
-                                                                        2,
-                                                                    maximumFractionDigits:
-                                                                        2,
-                                                                }
-                                                            )}
-
-                                                        </td>
-
-                                                    </tr>
-
-                                                );
-                                            }
-                                        )}
-
-                                    </tbody>
-
-                                </table>
+                                <button
+                                    className="inventory-refresh-button"
+                                    onClick={() => applyReportPreset("month")}
+                                >
+                                    This Month
+                                </button>
 
                             </div>
 
                         </section>
 
                         <div className="go-summary">
+
+                            <div className="go-summary-card">
+
+                                <div className="go-card-icon purple">
+                                    📝
+                                </div>
+
+                                <div>
+                                    <p>Total Transactions</p>
+                                    <h2>{reportClaimed.length}</h2>
+                                    <span>Claimed reservations</span>
+                                </div>
+
+                            </div>
+
+                            <div className="go-summary-card">
+
+                                <div className="go-card-icon blue">
+                                    📦
+                                </div>
+
+                                <div>
+                                    <p>Total Quantity Sold</p>
+                                    <h2>{totalItemsSold}</h2>
+                                    <span>Items handed over</span>
+                                </div>
+
+                            </div>
 
                             <div className="go-summary-card">
 
@@ -3665,42 +3415,23 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                             <div className="go-summary-card">
 
-                                <div className="go-card-icon blue">
-                                    📦
+                                <div className="go-card-icon green">
+                                    ₱
                                 </div>
 
                                 <div>
-                                    <p>Items Sold</p>
-                                    <h2>{totalItemsSold}</h2>
-                                    <span>Successfully claimed</span>
-                                </div>
-
-                            </div>
-
-                            <div className="go-summary-card">
-
-                                <div className="go-card-icon purple">
-                                    📝
-                                </div>
-
-                                <div>
-                                    <p>Total Reservations</p>
-                                    <h2>{reportAllReservations.length}</h2>
-                                    <span>All reservations</span>
-                                </div>
-
-                            </div>
-
-                            <div className="go-summary-card">
-
-                                <div className="go-card-icon red">
-                                    ⚠
-                                </div>
-
-                                <div>
-                                    <p>Low Stock</p>
-                                    <h2>{lowStockItems.length}</h2>
-                                    <span>Needs attention</span>
+                                    <p>Average Transaction</p>
+                                    <h2>
+                                        ₱
+                                        {averageTransaction.toLocaleString(
+                                            undefined,
+                                            {
+                                                minimumFractionDigits: 2,
+                                                maximumFractionDigits: 2,
+                                            }
+                                        )}
+                                    </h2>
+                                    <span>Per claimed reservation</span>
                                 </div>
 
                             </div>
@@ -3714,8 +3445,8 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                 <div>
                                     <h2>Inventory Overview</h2>
                                     <p>
-                                        Current stock condition and
-                                        availability.
+                                        Current shared stock (not limited to the
+                                        selected period).
                                     </p>
                                 </div>
 
@@ -3732,7 +3463,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                     <div>
                                         <p>Total Stock</p>
                                         <h2>{totalStock}</h2>
-                                        <span>All inventory</span>
+                                        <span>Not yet claimed</span>
                                     </div>
 
                                 </div>
@@ -3746,7 +3477,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                     <div>
                                         <p>Available Stock</p>
                                         <h2>{totalAvailableStock}</h2>
-                                        <span>After reservations</span>
+                                        <span>Can still be reserved</span>
                                     </div>
 
                                 </div>
@@ -3760,30 +3491,21 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                     <div>
                                         <p>Reserved Stock</p>
                                         <h2>{totalReservedStock}</h2>
-                                        <span>Currently reserved</span>
+                                        <span>Held by active reservations</span>
                                     </div>
 
                                 </div>
 
                                 <div className="go-summary-card">
 
-                                    <div className="go-card-icon green">
-                                        ₱
+                                    <div className="go-card-icon red">
+                                        ⚠
                                     </div>
 
                                     <div>
-                                        <p>Average Transaction</p>
-                                        <h2>
-                                            ₱
-                                            {averageTransaction.toLocaleString(
-                                                undefined,
-                                                {
-                                                    minimumFractionDigits: 2,
-                                                    maximumFractionDigits: 2,
-                                                }
-                                            )}
-                                        </h2>
-                                        <span>Per claimed reservation</span>
+                                        <p>Low Stock</p>
+                                        <h2>{lowStockItems.length}</h2>
+                                        <span>5 or fewer available</span>
                                     </div>
 
                                 </div>
@@ -3799,7 +3521,8 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                 <div>
                                     <h2>Reservation Status</h2>
                                     <p>
-                                        Overview of reservation processing.
+                                        Reservations made in the selected period,
+                                        by current status.
                                     </p>
                                 </div>
 
@@ -3818,25 +3541,14 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                                     <tbody>
 
-                                        <tr>
-                                            <td>Pending</td>
-                                            <td>{reportPending.length}</td>
-                                        </tr>
+                                        {reportStatusRows.map((row) => (
 
-                                        <tr>
-                                            <td>Approved</td>
-                                            <td>{reportApproved.length}</td>
-                                        </tr>
+                                            <tr key={row.label}>
+                                                <td>{row.label}</td>
+                                                <td>{row.count}</td>
+                                            </tr>
 
-                                        <tr>
-                                            <td>Claimed</td>
-                                            <td>{reportClaimed.length}</td>
-                                        </tr>
-
-                                        <tr>
-                                            <td>Cancelled</td>
-                                            <td>{reportCancelled.length}</td>
-                                        </tr>
+                                        ))}
 
                                     </tbody>
 
@@ -3853,8 +3565,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                 <div>
                                     <h2>Top Items</h2>
                                     <p>
-                                        Most sold items based on completed
-                                        reservations.
+                                        Most sold items in the selected period.
                                     </p>
                                 </div>
 
@@ -3885,7 +3596,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                         textAlign: "center",
                                                     }}
                                                 >
-                                                    No sales data yet.
+                                                    No sales in this period.
                                                 </td>
 
                                             </tr>
@@ -4027,10 +3738,14 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                             <div className="inventory-page-header">
 
                                 <div>
-                                    <h2>Recent Transactions</h2>
+                                    <h2>Sales</h2>
                                     <p>
-                                        Recently completed item
-                                        reservations.
+                                        Completed reservations in the selected
+                                        period, newest first
+                                        {reportClaimed.length > 10
+                                            ? ` (latest 10 of ${reportClaimed.length}; the Excel export has all of them)`
+                                            : ""}
+                                        .
                                     </p>
                                 </div>
 
@@ -4046,7 +3761,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                             <th>Student</th>
                                             <th>Items</th>
                                             <th>Amount</th>
-                                            <th>Pickup Date</th>
+                                            <th>Claimed At</th>
                                             <th>Status</th>
                                         </tr>
                                     </thead>
@@ -4063,8 +3778,8 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                         textAlign: "center",
                                                     }}
                                                 >
-                                                    No completed transactions
-                                                    yet.
+                                                    No completed sales in this
+                                                    period.
                                                 </td>
 
                                             </tr>
@@ -4095,9 +3810,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                                                         <td>
 
-                                                            {getReportItems(
-                                                                reservation
-                                                            )
+                                                            {reservation.items
                                                                 .map(
                                                                     (item) =>
                                                                         `${item.itemName} (${item.quantity})`
@@ -4111,8 +3824,9 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                             <strong>
 
                                                                 ₱
-                                                                {getReportAmount(
-                                                                    reservation
+                                                                {Number(
+                                                                    reservation.totalAmount ||
+                                                                    0
                                                                 ).toLocaleString(
                                                                     undefined,
                                                                     {
@@ -4128,9 +3842,11 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                         </td>
 
                                                         <td>
-                                                            {
-                                                                reservation.pickupDate
-                                                            }
+                                                            {new Date(
+                                                                saleMillis(
+                                                                    reservation
+                                                                )
+                                                            ).toLocaleString()}
                                                         </td>
 
                                                         <td>
@@ -4206,10 +3922,10 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                         style={{ padding: "8px" }}
                                     >
                                         <option value="All">All</option>
-                                        <option value="Unpaid">Unpaid</option>
                                         <option value="Pending">Pending</option>
-                                        <option value="Approved">Approved</option>
+                                        <option value="Paid">Paid</option>
                                         <option value="Claimed">Claimed</option>
+                                        <option value="Expired">Expired</option>
                                         <option value="Cancelled">Cancelled</option>
                                     </select>
 
@@ -4333,12 +4049,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                                             Qty:{" "}
                                                                             {
                                                                                 item.quantity
-                                                                            }
-
-                                                                            {" | "}
-
-                                                                            {
-                                                                                item.purchaseType
                                                                             }
 
                                                                         </small>
@@ -4707,25 +4417,20 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                                 <div>
 
-                                    <label>Status *</label>
+                                    <label>Status</label>
 
-                                    <select
-                                        value={newRequest.status}
-                                        onChange={(e) =>
-                                            setNewRequest((previous) => ({
-                                                ...previous,
-                                                status: e.target.value,
-                                            }))
-                                        }
+                                    {/* New requests always start Pending (awaiting payment). */}
+                                    <input
+                                        type="text"
+                                        value="Pending"
+                                        readOnly
                                         style={{
                                             width: "100%",
                                             padding: "10px",
                                             marginTop: "6px",
+                                            background: "#f5f7fa",
                                         }}
-                                    >
-                                        <option value="Unpaid">Unpaid</option>
-                                        <option value="Pending">Pending</option>
-                                    </select>
+                                    />
 
                                 </div>
 
@@ -4761,7 +4466,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                     style={{
                                         display: "grid",
                                         gridTemplateColumns:
-                                            "1.5fr 1.5fr 1fr 1fr 0.8fr 1fr auto",
+                                            "1.5fr 1.5fr 1fr 1fr 1fr auto",
                                         gap: "10px",
                                         alignItems: "end",
                                     }}
@@ -4796,7 +4501,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                     subtotal: Number(
                                                         selectedItem?.price || 0
                                                     ),
-                                                    purchaseType: "Online",
                                                 });
                                             }}
                                             style={{
@@ -4823,16 +4527,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                         item.price || 0
                                                     ).toLocaleString()}
                                                     {" | Avail: "}
-                                                    {Math.max(
-                                                        0,
-                                                        Number(
-                                                            item.totalStock || 0
-                                                        ) -
-                                                        Number(
-                                                            item.reservedQuantity ||
-                                                            0
-                                                        )
-                                                    )}
+                                                    {item.availableStock}
 
                                                 </option>
 
@@ -4893,40 +4588,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                 background: "#f5f7fa",
                                             }}
                                         />
-
-                                    </div>
-
-                                    <div>
-
-                                        <label>Purchase Type *</label>
-
-                                        <select
-                                            value={newRequestItem.purchaseType}
-                                            onChange={(e) =>
-                                                setNewRequestItem(
-                                                    (previous) => ({
-                                                        ...previous,
-                                                        purchaseType:
-                                                            e.target
-                                                                .value as
-                                                            | "Online"
-                                                            | "Walk-in",
-                                                    })
-                                                )
-                                            }
-                                            style={{
-                                                width: "100%",
-                                                padding: "10px",
-                                                marginTop: "6px",
-                                            }}
-                                        >
-                                            <option value="Online">
-                                                Online
-                                            </option>
-                                            <option value="Walk-in">
-                                                Walk-in
-                                            </option>
-                                        </select>
 
                                     </div>
 
@@ -5008,7 +4669,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                         <th>Size</th>
                                                         <th>Price</th>
                                                         <th>Quantity</th>
-                                                        <th>Purchase Type</th>
                                                         <th>Subtotal</th>
                                                         <th>Action</th>
 
@@ -5049,11 +4709,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                                                     }
                                                                 </td>
 
-                                                                <td>
-                                                                    {
-                                                                        item.purchaseType
-                                                                    }
-                                                                </td>
 
                                                                 <td>
 
@@ -5203,8 +4858,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
 
                             </p>
 
-                            {selectedReservationForCancel.status?.toLowerCase() ===
-                                "approved" && (
+                            {isPaid(selectedReservationForCancel.status) && (
 
                                     <p
                                         style={{
@@ -5214,8 +4868,8 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                     >
 
                                         ⚠ This reservation is already
-                                        approved. Cancelling it will
-                                        restore the deducted stock.
+                                        paid. Cancelling it returns the
+                                        reserved stock to inventory.
 
                                     </p>
 
@@ -5315,6 +4969,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                 }}
                             >
 
+                                One shared stock for every reservation.
                                 Available is calculated automatically:
                                 Total Stock − Reserved.
 
@@ -5390,11 +5045,12 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                             </div>
 
                             <div style={{ marginBottom: "15px" }}>
-                                <label>Available Online</label>
+
+                                <label>Reserved (held by active reservations)</label>
 
                                 <input
                                     type="number"
-                                    value={editStock.availableOnline}
+                                    value={liveEditItem?.reservedQuantity ?? 0}
                                     readOnly
                                     style={{
                                         width: "100%",
@@ -5402,47 +5058,6 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                         marginTop: "5px",
                                         boxSizing: "border-box",
                                         background: "#f5f7fa",
-                                    }}
-                                />
-                            </div>
-
-                            <div style={{ marginBottom: "15px" }}>
-                                <label>Available Walk-in</label>
-
-                                <input
-                                    type="number"
-                                    value={editStock.availableWalkIn}
-                                    readOnly
-                                    style={{
-                                        width: "100%",
-                                        padding: "10px",
-                                        marginTop: "5px",
-                                        boxSizing: "border-box",
-                                        background: "#f5f7fa",
-                                    }}
-                                />
-                            </div>
-                            <div style={{ marginBottom: "15px" }}>
-
-                                <label>Reserved Quantity</label>
-
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={editStock.reservedQuantity}
-                                    onChange={(e) =>
-                                        setEditStock({
-                                            ...editStock,
-                                            reservedQuantity: Number(
-                                                e.target.value
-                                            ),
-                                        })
-                                    }
-                                    style={{
-                                        width: "100%",
-                                        padding: "10px",
-                                        marginTop: "5px",
-                                        boxSizing: "border-box",
                                     }}
                                 />
 
@@ -5454,7 +5069,10 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                     }}
                                 >
 
-                                    Cannot be greater than Total Stock.
+                                    Changes on its own as students reserve,
+                                    reservations expire or are cancelled, and
+                                    items are claimed. Total Stock cannot be
+                                    less than this.
 
                                 </small>
 
@@ -5469,7 +5087,7 @@ function GeneralOfficeDashboard({ account }: GeneralOfficeDashboardProps) {
                                     value={Math.max(
                                         0,
                                         editStock.totalStock -
-                                        editStock.reservedQuantity
+                                        (liveEditItem?.reservedQuantity ?? 0)
                                     )}
                                     readOnly
                                     style={{

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import {
   collection,
   doc,
@@ -27,13 +27,16 @@ import {
   sortRequestsFIFO,
   ensureDefaultClaimingSchedules,
 } from "../../services/registrarWorkflow";
+import "./RegistrarDesign.css";
 import "./RegistrarDashboard.css";
 import "../../theme/studentFonts.css";
 import CampuServeLogo from "../../components/CampuServeLogo";
 import MessagesPanel from "../../components/messaging/MessagesPanel";
 import UnreadMessagesBadge from "../../components/messaging/UnreadMessagesBadge";
 import DailyRequestCapacity from "../../components/request-capacity/DailyRequestCapacity";
+import { subscribeToDailyRequestCapacity } from "../../services/dailyRequestCapacity";
 import StudentGuide from "../../components/guide/StudentGuide";
+import RegistrarQueue from "./RegistrarQueue";
 import RegistrarUserGuide, { type RegistrarGuideStep, type RegistrarGuideTopic } from "./RegistrarUserGuide";
 import type { GuideStep } from "../../components/guide/guideSteps";
 import OwlHelper from "../../components/owl/OwlHelper";
@@ -159,8 +162,9 @@ const PAGE_TITLES: Record<string, string> = {
 const registrarPreferenceStorageKey = (account: Account) => `campuserve-registrar-preferences-${account.firebaseUid || account.email || "account"}`;
 const registrarNotificationStorageKey = (account: Account) => `registrar-read-request-notifications-${account.firebaseUid || account.email || "account"}`;
 
-function RegistrarMenuIcon({ name, size = 18 }: { name: string; size?: number }) {
+function RegistrarIcon({ name, size = 19 }: { name: string; size?: number }) {
   const props = {
+    className: "rgx-icon",
     width: size,
     height: size,
     viewBox: "0 0 24 24",
@@ -172,6 +176,18 @@ function RegistrarMenuIcon({ name, size = 18 }: { name: string; size?: number })
     "aria-hidden": true as const,
   };
   switch (name) {
+    case "tag": return <svg {...props}><path d="M3 12V5a2 2 0 0 1 2-2h7l9 9-9 9z"/><circle cx="8" cy="8" r="1.4"/></svg>;
+    case "search": return <svg {...props}><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>;
+    case "sun": return <svg {...props}><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>;
+    case "moon": return <svg {...props}><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>;
+    case "menu": return <svg {...props}><path d="M4 6h16M4 12h16M4 18h16"/></svg>;
+    case "logout": return <svg {...props}><path d="M10 5H5v14h5M15 8l4 4-4 4M19 12H9"/></svg>;
+    case "check": return <svg {...props}><path d="m5 12 5 5 9-10"/></svg>;
+    case "x": return <svg {...props}><path d="M6 6l12 12M18 6 6 18"/></svg>;
+    case "shield": return <svg {...props}><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>;
+    case "back": return <svg {...props}><path d="M15 6l-6 6 6 6"/></svg>;
+    case "download": return <svg {...props}><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>;
+    case "id": return <svg {...props}><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4M14 10h4M14 13h3"/></svg>;
     case "overview": return <svg {...props}><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>;
     case "file": return <svg {...props}><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10z"/><path d="M13 3v7h7M8 14h8M8 17h6"/></svg>;
     case "queue": return <svg {...props}><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4" cy="6" r=".7"/><circle cx="4" cy="12" r=".7"/><circle cx="4" cy="18" r=".7"/></svg>;
@@ -188,11 +204,17 @@ function RegistrarMenuIcon({ name, size = 18 }: { name: string; size?: number })
   }
 }
 
-function RegistrarNavLabel({ icon, children }: { icon: string; children: ReactNode }) {
-  return <span className="registrar-nav-label"><RegistrarMenuIcon name={icon}/><span>{children}</span></span>;
-}
+type ServiceArtType = "documents" | "queue" | "schedule" | "reports";
 
-function RegistrarServiceArt({ type }: { type: "documents" | "queue" | "schedule" | "reports" }) {
+/** Illustration for a catalog document, from its name. */
+const catalogArt = (name: string): ServiceArtType => {
+  if (/grade|rating/i.test(name)) return "reports";
+  if (/transfer|other/i.test(name)) return "schedule";
+  if (/true copy|certification/i.test(name)) return "queue";
+  return "documents";
+};
+
+function RegistrarServiceArt({ type }: { type: ServiceArtType }) {
   const colors = {
     documents: ["#d9eafe", "#82b7ea", "#367bb9"],
     queue: ["#d8f2e6", "#83c9a8", "#32805c"],
@@ -348,6 +370,179 @@ const isActiveRescheduledRequest = (request: RequestRecord) =>
   (request.status === "RESCHEDULED" || Boolean(request.rescheduled_at)) &&
   !["COMPLETED", "DECLINED", "CANCELLED"].includes(String(request.status || ""));
 
+/*
+ * What the screen shows for a stored status. Labels only: the stored
+ * values, queries, filters and the Excel export (statusLabel) stay as they
+ * are. PROCESSING and READY_FOR_PICKUP share one name, and EXPIRED shows
+ * as LAPSED_LABEL. To use another word for EXPIRED ("Unpaid, closed",
+ * "Payment missed"), change LAPSED_LABEL.
+ */
+const LAPSED_LABEL = "Lapsed";
+const WAITING_LABEL = "Waiting for pickup";
+
+const displayStatusLabel = (status?: Status) => {
+  switch (status) {
+    case "PENDING":
+    case "APPROVED": return "Awaiting payment";
+    case "PROCESSING":
+    case "READY_FOR_PICKUP": return WAITING_LABEL;
+    case "COMPLETED": return "Picked up";
+    case "EXPIRED": return LAPSED_LABEL;
+    case "RESCHEDULED": return "Rescheduled";
+    case "DECLINED": return "Declined";
+    case "CANCELLED": return "Cancelled";
+    default: return statusLabel(status);
+  }
+};
+
+type StatusTone = "pay" | "wait" | "done" | "lapsed" | "resched" | "closed";
+
+const STATUS_GLYPHS: Record<StatusTone, string> = {
+  pay: "○",
+  wait: "●",
+  done: "✓",
+  lapsed: "✕",
+  resched: "↻",
+  closed: "—",
+};
+
+const requestStatusView = (request: RequestRecord): { tone: StatusTone; label: string } => {
+  const status = request.status || "PENDING";
+  if (isActiveRescheduledRequest(request)) return { tone: "resched", label: "Rescheduled" };
+  if (status === "APPROVED" && request.payment_status === "PAID") return { tone: "wait", label: WAITING_LABEL };
+  if (status === "PENDING" || status === "APPROVED") return { tone: "pay", label: displayStatusLabel(status) };
+  if (status === "PROCESSING" || status === "READY_FOR_PICKUP") return { tone: "wait", label: WAITING_LABEL };
+  if (status === "COMPLETED") return { tone: "done", label: displayStatusLabel(status) };
+  if (status === "EXPIRED") return { tone: "lapsed", label: LAPSED_LABEL };
+  return { tone: "closed", label: displayStatusLabel(status) };
+};
+
+function StatusPill({ tone, label }: { tone: StatusTone; label: string }) {
+  return (
+    <span className={`rgx-pill rgx-pill--${tone}`}>
+      <span className="rgx-pill__glyph" aria-hidden="true">{STATUS_GLYPHS[tone]}</span>
+      {label}
+    </span>
+  );
+}
+
+const initialsOf = (name: string) =>
+  name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "?";
+
+function Avatar({ name }: { name: string }) {
+  const tone = [...name].reduce((total, letter) => total + letter.charCodeAt(0), 0) % 6;
+  return <span className="rgx-ava" data-tone={tone} aria-hidden="true">{initialsOf(name)}</span>;
+}
+
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Counts up to `value` (900 ms, ease-out cubic); instant with reduced motion. */
+function CountUp({ value }: { value: number }) {
+  const target = Number.isFinite(value) ? value : 0;
+  const [shown, setShown] = useState(() => (prefersReducedMotion() ? target : 0));
+  const shownRef = useRef(shown);
+  useEffect(() => {
+    const from = shownRef.current;
+    if (from === target) return undefined;
+    if (prefersReducedMotion()) {
+      shownRef.current = target;
+      setShown(target);
+      return undefined;
+    }
+    let frame = 0;
+    const started = performance.now();
+    const step = (time: number) => {
+      const progress = Math.min(1, (time - started) / 900);
+      const next = Math.round(from + (target - from) * (1 - Math.pow(1 - progress, 3)));
+      shownRef.current = next;
+      setShown(next);
+      if (progress < 1) frame = window.requestAnimationFrame(step);
+    };
+    frame = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(frame);
+  }, [target]);
+  return <>{shown}</>;
+}
+
+/** Ring gauge of today's request limit (read-only; edited in the limit strip). */
+function CapacityGauge() {
+  const [capacity, setCapacity] = useState<{ limit: number; used: number } | null>(null);
+  useEffect(
+    () =>
+      subscribeToDailyRequestCapacity(
+        (value) => setCapacity({ limit: value.limit, used: value.used }),
+        (gaugeError) => console.warn("Could not load the daily request limit:", gaugeError),
+      ),
+    [],
+  );
+  const limit = capacity?.limit || 0;
+  const used = capacity?.used || 0;
+  const remaining = Math.max(0, limit - used);
+  const fraction = limit > 0 ? Math.min(1, used / limit) : 0;
+  const circumference = 2 * Math.PI * 54;
+  return (
+    <div className="rgx-gauge-card">
+      <span className="rgx-eyebrow">DAILY REQUEST LIMIT</span>
+      <div
+        className="rgx-gauge"
+        role="img"
+        aria-label={capacity ? `${remaining} of ${limit} requests left today` : "Loading today's request limit"}
+      >
+        <svg viewBox="0 0 130 130" aria-hidden="true">
+          <defs>
+            <linearGradient id="rgx-gauge-gradient" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#59a9d2" />
+              <stop offset="1" stopColor="#2f80c9" />
+            </linearGradient>
+          </defs>
+          <circle className="rgx-gauge__track" cx="65" cy="65" r="54" />
+          <circle
+            className="rgx-gauge__fill"
+            cx="65"
+            cy="65"
+            r="54"
+            strokeDasharray={circumference}
+            style={{ strokeDashoffset: circumference * (1 - fraction), "--rgx-gauge-empty": circumference } as CSSProperties}
+          />
+        </svg>
+        <div>
+          <b>{capacity ? <CountUp value={remaining} /> : "—"}</b>
+          <span>left today</span>
+        </div>
+      </div>
+      <span className="rgx-muted-sm">{capacity ? `${used} of ${limit} used today` : "Loading…"}</span>
+    </div>
+  );
+}
+
+/** A short burst of confetti from a button (skipped with reduced motion). */
+const burstConfetti = (anchor: DOMRect) => {
+  if (prefersReducedMotion() || typeof document === "undefined") return;
+  const colors = ["#59a9d2", "#2f80c9", "#42a76f", "#f5de57", "#86d0b9"];
+  const x = anchor.left + anchor.width / 2;
+  const y = anchor.top;
+  for (let index = 0; index < 28; index += 1) {
+    const piece = document.createElement("i");
+    piece.className = "rgx-confetti";
+    piece.setAttribute("aria-hidden", "true");
+    piece.style.left = `${x}px`;
+    piece.style.top = `${y}px`;
+    piece.style.background = colors[index % colors.length];
+    piece.style.setProperty("--x", `${(Math.random() * 2 - 1) * 170}px`);
+    piece.style.setProperty("--y", `${-40 - Math.random() * 150}px`);
+    piece.style.setProperty("--r", `${Math.random() * 540}deg`);
+    document.body.appendChild(piece);
+    window.setTimeout(() => piece.remove(), 1100);
+  }
+};
+
+/** The Closed tab: lapsed (EXPIRED), declined and cancelled requests. */
+const isClosedRequest = (request: RequestRecord) =>
+  request.status === "EXPIRED" || request.status === "DECLINED" || request.status === "CANCELLED";
+
 const requestWorkflowOrder = (request: RequestRecord) => {
   const status = String(request.status || "PENDING");
   if (status === "CANCELLED" || status === "DECLINED") return 5;
@@ -408,23 +603,45 @@ const documentName = (detail?: DetailRecord) => {
   return aliases[raw] || detail.document_type || "Document";
 };
 
-const BellIcon = () => (
-  <svg
-    className="topbar-svg-icon"
-    viewBox="0 0 24 24"
-    width="19"
-    height="19"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.8"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-    <path d="M10 21h4" />
-  </svg>
-);
+type NavItem = { page: string; label: string; icon: string; tour?: string };
+
+const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+  {
+    label: "MAIN",
+    items: [
+      { page: "overview", label: "Overview", icon: "overview", tour: "registrar-nav-overview" },
+      { page: "requests", label: "Document Requests", icon: "file", tour: "registrar-nav-requests" },
+      { page: "queue-release", label: "Queue & Release", icon: "queue", tour: "registrar-nav-queue" },
+      { page: "catalog", label: "Document Catalog & Prices", icon: "tag" },
+      { page: "history", label: "Transaction History & Reports", icon: "reports" },
+    ],
+  },
+  {
+    label: "INFORMATION & SUPPORT",
+    items: [
+      { page: "messages", label: "Messages", icon: "messages" },
+      { page: "notifications", label: "Notifications", icon: "bell", tour: "registrar-nav-notifications" },
+      { page: "guide", label: "User Guide", icon: "guide" },
+    ],
+  },
+  {
+    label: "ACCOUNT",
+    items: [
+      { page: "profile", label: "My Profile", icon: "profile" },
+      { page: "settings", label: "Account Settings", icon: "settings" },
+    ],
+  },
+];
+
+/** Older page ids that open one of the pages above. */
+const NAV_ALIASES: Record<string, string> = {
+  reports: "history",
+  schedule: "queue-release",
+  reschedule: "queue-release",
+};
+
+/** Below this width the menu is a drawer or an icon rail, not a column. */
+const COMPACT_MENU_QUERY = "(max-width: 980px)";
 
 export default function RegistrarDashboard({
   account,
@@ -441,7 +658,15 @@ export default function RegistrarDashboard({
   });
   const [activePage, setActivePage] = useState("overview");
   const [requestCategory, setRequestCategory] = useState<RequestCategory>("all");
-  const [menuOpen, setMenuOpen] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(
+    () => typeof window === "undefined" || !window.matchMedia(COMPACT_MENU_QUERY).matches,
+  );
+  /* Visual-only state for the redesigned shell. */
+  const [capacityEditorOpen, setCapacityEditorOpen] = useState(false);
+  const [owlTalking, setOwlTalking] = useState(false);
+  const owlTimerRef = useRef(0);
+  const [savedCatalogId, setSavedCatalogId] = useState("");
+  const bellRef = useRef<HTMLDivElement>(null);
   const [allRequests, setAllRequests] = useState<RequestRecord[]>([]);
   const [schedules, setSchedules] = useState<ScheduleRecord[]>([]);
   const [defaultSchedulesReady, setDefaultSchedulesReady] = useState(false);
@@ -844,7 +1069,7 @@ export default function RegistrarDashboard({
     if (page === "requests" || page === "notifications") setNewRequestToast(null);
     setSelected(null);
     setClaimResult(null);
-    if (window.matchMedia("(max-width: 900px)").matches) {
+    if (window.matchMedia(COMPACT_MENU_QUERY).matches) {
       setMenuOpen(false);
     }
     clearFeedback();
@@ -855,7 +1080,7 @@ export default function RegistrarDashboard({
     setNotificationsOpen(false);
     setNewRequestToast(null);
     setRegistrarGuideSteps(topic.steps);
-    if (window.matchMedia("(max-width: 900px)").matches) setMenuOpen(false);
+    if (window.matchMedia(COMPACT_MENU_QUERY).matches) setMenuOpen(false);
   };
 
   const openSearch = (value: string) => {
@@ -868,6 +1093,47 @@ export default function RegistrarDashboard({
   const clearRequestSearch = () => {
     setSearch("");
     setSelected(null);
+  };
+
+  /* The owl's speech bubble: briefly on arriving at the Overview, and when tapped. */
+  const owlSaysHello = useCallback(() => {
+    setOwlTalking(true);
+    window.clearTimeout(owlTimerRef.current);
+    owlTimerRef.current = window.setTimeout(() => setOwlTalking(false), 2600);
+  }, []);
+  useEffect(() => {
+    if (activePage !== "overview") return undefined;
+    const timer = window.setTimeout(owlSaysHello, 900);
+    return () => window.clearTimeout(timer);
+  }, [activePage, owlSaysHello]);
+  useEffect(() => () => window.clearTimeout(owlTimerRef.current), []);
+
+  /* Close the notifications popover with Escape or a click elsewhere. */
+  useEffect(() => {
+    if (!notificationsOpen) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setNotificationsOpen(false);
+    };
+    const onPointer = (event: PointerEvent) => {
+      if (bellRef.current && !bellRef.current.contains(event.target as Node)) setNotificationsOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [notificationsOpen]);
+
+  /* Student name and profile from the loaded accounts. */
+  const studentProfile = (studentId?: string) => studentAccountsById[normalizeStudentId(studentId)] || {};
+  const studentName = (studentId?: string) => {
+    const profile = studentProfile(studentId);
+    return String(profile.name || profile.full_name || "Student");
+  };
+  const studentCollegeCourse = (studentId?: string) => {
+    const profile = studentProfile(studentId);
+    return [profile.college, profile.course, profile.program].filter(Boolean).map(String).join(" · ") || "Not provided";
   };
 
   const getRequestDocuments = useCallback((
@@ -921,7 +1187,7 @@ export default function RegistrarDashboard({
         case "paid": return request.payment_status === "PAID" && ["APPROVED", "PROCESSING", "READY_FOR_PICKUP"].includes(request.status || "");
         case "rescheduled": return isActiveRescheduledRequest(request);
         case "completed": return request.status === "COMPLETED";
-        case "closed": return request.status === "DECLINED" || request.status === "CANCELLED";
+        case "closed": return isClosedRequest(request);
         default: return true;
       }
     });
@@ -1036,7 +1302,7 @@ export default function RegistrarDashboard({
     setNotificationsOpen(false);
     setNewRequestToast(null);
     setActivePage("notifications");
-    if (window.matchMedia("(max-width: 900px)").matches) setMenuOpen(false);
+    if (window.matchMedia(COMPACT_MENU_QUERY).matches) setMenuOpen(false);
   };
 
   const openNotifications = () => {
@@ -1074,7 +1340,7 @@ export default function RegistrarDashboard({
     }
     setActivePage("queue-release");
     setNotificationsOpen(false);
-    if (window.matchMedia("(max-width: 900px)").matches) setMenuOpen(false);
+    if (window.matchMedia(COMPACT_MENU_QUERY).matches) setMenuOpen(false);
   };
 
   const openUnclaimedRequestNotification = async (notificationId: string, requestId: string | null) => {
@@ -1091,61 +1357,105 @@ export default function RegistrarDashboard({
     setActivePage("requests");
     setNotificationsOpen(false);
     setNewRequestToast(null);
-    if (window.matchMedia("(max-width: 900px)").matches) setMenuOpen(false);
+    if (window.matchMedia(COMPACT_MENU_QUERY).matches) setMenuOpen(false);
   };
 
   const renderNotifications = () => {
     const selectedNotification = notifications.find((request) => request.id === selectedNotificationId) || null;
+    const nothing = notifications.length === 0 && lowSlotNotifications.length === 0 && unclaimedRequestNotifications.length === 0;
     return (
-      <section className="registrar-page">
-        {heading("Notifications", "Recent request updates and pickup reminders.")}
-        <div className="registrar-notification-page">
-          <div className="registrar-notification-page-list" data-tour="registrar-notification-list">
-            {unclaimedRequestNotifications.map((item) => <button type="button" key={item.id} className={`registrar-notification-page-row${item.readBy.includes(registrarId) ? "" : " is-unread"}`} onClick={() => void openUnclaimedRequestNotification(item.id, item.relatedId)}><strong>{item.title}</strong><small>{dateText(item.createdAt)}</small><span>{item.message}</span></button>)}
-            {lowSlotNotifications.map((item) => <button type="button" key={item.id} className={`registrar-notification-page-row${item.readBy.includes(registrarId) ? "" : " is-unread"}`} onClick={() => void openScheduleAlert(item.id)}><strong>{lowSlotNotificationTitle(item.title)}</strong><small>{dateText(item.createdAt)}</small><span>{item.message}</span></button>)}
-            {notifications.length === 0 && lowSlotNotifications.length === 0 && unclaimedRequestNotifications.length === 0 ? <div className="rd-empty">No notifications right now.</div> : notifications.map((request) => (
-              <button type="button" key={request.id} className={`registrar-notification-page-row${request.id === selectedNotificationId ? " is-selected" : ""}${readNotificationIds.includes(request.id) ? "" : " is-unread"}`} onClick={() => openNotification(request)}>
-                <strong>{notificationCopy(request)}</strong>
-                <small>{notificationTime(request)}</small>
-                <span>{request.request_id} · Student {request.student_id}</span>
+      <section className="rgx-page">
+        {pageHead("Notifications", "Recent request updates and pickup reminders.")}
+        <div className="rgx-notes-layout">
+          <div className="rgx-card rgx-pad rgx-notes-list" data-tour="registrar-notification-list">
+            {unclaimedRequestNotifications.map((item) => (
+              <button type="button" key={item.id} className={`rgx-row rgx-note-row${item.readBy.includes(registrarId) ? "" : " is-unread"}`} onClick={() => void openUnclaimedRequestNotification(item.id, item.relatedId)}>
+                <span className="rgx-note-icon rgx-note-icon--done"><RegistrarIcon name="check" /></span>
+                <span className="rgx-row__main"><span className="rgx-eyebrow">UNCLAIMED</span><b>{item.title}</b><span>{item.message}</span><small>{dateText(item.createdAt)}</small></span>
+                {!item.readBy.includes(registrarId) && <span className="rgx-new">New</span>}
+              </button>
+            ))}
+            {lowSlotNotifications.map((item) => (
+              <button type="button" key={item.id} className={`rgx-row rgx-note-row${item.readBy.includes(registrarId) ? "" : " is-unread"}`} onClick={() => void openScheduleAlert(item.id)}>
+                <span className="rgx-note-icon rgx-note-icon--sun"><RegistrarIcon name="bell" /></span>
+                <span className="rgx-row__main"><span className="rgx-eyebrow">PICKUP SLOTS</span><b>{lowSlotNotificationTitle(item.title)}</b><span>{item.message}</span><small>{dateText(item.createdAt)}</small></span>
+                {!item.readBy.includes(registrarId) && <span className="rgx-new">New</span>}
+              </button>
+            ))}
+            {nothing ? (
+              <div className="rgx-empty">
+                <RegistrarServiceArt type="reports" />
+                <p>No notifications right now.</p>
+              </div>
+            ) : notifications.map((request) => (
+              <button type="button" key={request.id} className={`rgx-row rgx-note-row${request.id === selectedNotificationId ? " is-selected" : ""}${readNotificationIds.includes(request.id) ? "" : " is-unread"}`} aria-pressed={request.id === selectedNotificationId} onClick={() => openNotification(request)}>
+                <span className="rgx-note-icon"><RegistrarIcon name="file" /></span>
+                <span className="rgx-row__main"><span className="rgx-eyebrow">REQUEST NOTIFICATION</span><b>{notificationCopy(request)}</b><span>{request.request_id} · Student {request.student_id}</span><small>{notificationTime(request)}</small></span>
+                {!readNotificationIds.includes(request.id) && <span className="rgx-new">New</span>}
               </button>
             ))}
           </div>
-          <div className="registrar-notification-page-detail" data-tour="registrar-notification-detail">
-            {selectedNotification ? <>
-              <span className="rd-detail-label">REQUEST NOTIFICATION</span>
-              <h2>{selectedNotification.request_id}</h2>
-              <div className="rd-detail-grid">
+          <div className="rgx-card rgx-pad rgx-notes-detail" data-tour="registrar-notification-detail" aria-live="polite">
+            {selectedNotification ? <div key={selectedNotification.id} className="rgx-fade-in">
+              <span className="rgx-eyebrow">REQUEST NOTIFICATION</span>
+              <h2 className="rgx-detail-title">{selectedNotification.request_id}</h2>
+              <div className="rgx-fields">
                 <div><span>Request type</span><strong>{selectedNotification.request_method === "WITH_OTHERS" ? "Group document request" : "Solo document request"}</strong></div>
-                <div><span>Student</span><strong>{String(studentAccountsById[normalizeStudentId(selectedNotification.student_id)]?.name || studentAccountsById[normalizeStudentId(selectedNotification.student_id)]?.full_name || "Student")}</strong></div>
+                <div><span>Student</span><strong>{studentName(selectedNotification.student_id)}</strong></div>
                 <div><span>Student ID</span><strong>{selectedNotification.student_id}</strong></div>
-                <div><span>College / Course</span><strong>{[studentAccountsById[normalizeStudentId(selectedNotification.student_id)]?.college, studentAccountsById[normalizeStudentId(selectedNotification.student_id)]?.course, studentAccountsById[normalizeStudentId(selectedNotification.student_id)]?.program].filter(Boolean).map(String).join(" · ") || "Not provided"}</strong></div>
+                <div><span>College / Course</span><strong>{studentCollegeCourse(selectedNotification.student_id)}</strong></div>
                 <div><span>Submitted</span><strong>{dateText(selectedNotification.submitted_at || selectedNotification.created_at)}</strong></div>
-                <div><span>Status</span><strong>{statusLabel(selectedNotification.status)}</strong></div>
+                <div><span>Status</span><strong><StatusPill {...requestStatusView(selectedNotification)} /></strong></div>
                 <div><span>Total amount</span><strong>{money(selectedNotification.total_amount)}</strong></div>
               </div>
-              <h3>Requested documents</h3>
-              <div className="registrar-notification-document-lines">{getRequestDocuments(selectedNotification).map((detail) => <div key={detail.id}><strong>{documentName(detail)}</strong><span>Qty {detail.quantity ?? 1}</span><span>{detail.unit_price != null ? money(detail.subtotal ?? Number(detail.unit_price) * Number(detail.quantity || 1)) : detail.subtotal != null ? money(detail.subtotal) : "Price not set yet"}</span></div>)}</div>
-              {selectedNotification.request_method === "WITH_OTHERS" && <div className="registrar-notification-members">
-                <h3>Accompanying students</h3>
+              <h3 className="rgx-section-label">Requested documents</h3>
+              <div className="rgx-table-wrap">
+                <table className="rgx-table">
+                  <thead><tr><th>Document</th><th>Qty</th><th className="is-num">Amount</th></tr></thead>
+                  <tbody>{getRequestDocuments(selectedNotification).map((detail) => (
+                    <tr key={detail.id}>
+                      <td>{documentName(detail)}</td>
+                      <td>{detail.quantity ?? 1}</td>
+                      <td className="is-num">{detail.unit_price != null ? money(detail.subtotal ?? Number(detail.unit_price) * Number(detail.quantity || 1)) : detail.subtotal != null ? money(detail.subtotal) : "Price not set yet"}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+              {selectedNotification.request_method === "WITH_OTHERS" && <>
+                <h3 className="rgx-section-label">Accompanying students</h3>
                 {groupMembers.filter((member) => member.request_id === selectedNotification.request_id).map((member) => {
-                  const profile = studentAccountsById[normalizeStudentId(member.student_id)] || {};
-                  return <div key={member.id}><strong>{String(profile.name || profile.full_name || "Student")}</strong><span>{member.student_id} · {member.invitation_status || "PENDING"}</span><small>{[profile.course, profile.program, profile.year_level, profile.college].filter(Boolean).map(String).join(" · ") || "Student information not provided"}</small></div>;
+                  const profile = studentProfile(member.student_id);
+                  return (
+                    <div className="rgx-mini" key={member.id}>
+                      <Avatar name={String(profile.name || profile.full_name || "Student")} />
+                      <div className="rgx-mini__main">
+                        <strong>{String(profile.name || profile.full_name || "Student")}</strong>
+                        <span>{member.student_id} · {member.invitation_status || "PENDING"}</span>
+                        <small>{[profile.course, profile.program, profile.year_level, profile.college].filter(Boolean).map(String).join(" · ") || "Student information not provided"}</small>
+                      </div>
+                    </div>
+                  );
                 })}
-              </div>}
-              {selectedNotification.purpose && <><h3>Purpose</h3><p>{selectedNotification.purpose}</p></>}
-              <button type="button" className="primary-button" onClick={() => { setActivePage("requests"); setSelected(selectedNotification); setStatusFilter("ALL"); setSearch(""); setNotificationsOpen(false); setNewRequestToast(null); if (window.matchMedia("(max-width: 900px)").matches) setMenuOpen(false); }}>{"→ Go to Document Requests"}</button>
-            </> : <div className="rd-empty">Choose a notification to view its complete information.</div>}
+              </>}
+              {selectedNotification.purpose && <><h3 className="rgx-section-label">Purpose</h3><p className="rgx-paragraph">{selectedNotification.purpose}</p></>}
+              <button type="button" className="rgx-btn rgx-btn--primary" onClick={() => { setActivePage("requests"); setSelected(selectedNotification); setStatusFilter("ALL"); setSearch(""); setNotificationsOpen(false); setNewRequestToast(null); if (window.matchMedia(COMPACT_MENU_QUERY).matches) setMenuOpen(false); }}>Go to Document Requests <span aria-hidden="true">→</span></button>
+            </div> : (
+              <div className="rgx-empty">
+                <RegistrarServiceArt type="documents" />
+                <p>Choose a notification to view its complete information.</p>
+              </div>
+            )}
           </div>
         </div>
       </section>
     );
   };
-  const releaseClaim = async () => {
-    if (!claimResult) return;
+  /** Resolves to true when the pickup was saved. */
+  const releaseClaim = async (): Promise<boolean> => {
+    if (!claimResult) return false;
     if (claimResult.payment_status !== "PAID") {
       setError("Only a paid document request can be released.");
-      return;
+      return false;
     }
     setBusyId(claimResult.id);
     clearFeedback();
@@ -1190,6 +1500,7 @@ export default function RegistrarDashboard({
         `Pickup confirmed for ${claimResult.request_id}.`,
       );
       setClaimResult(null);
+      return true;
     } catch (releaseError) {
       setClaimResult(null);
       setError(
@@ -1199,9 +1510,14 @@ export default function RegistrarDashboard({
             : "Unknown error"
         }`,
       );
+      return false;
     } finally {
       setBusyId("");
     }
+  };
+  const confirmPickup = async (event: ReactMouseEvent<HTMLButtonElement>) => {
+    const anchor = event.currentTarget.getBoundingClientRect();
+    if (await releaseClaim()) burstConfetti(anchor);
   };
 
   const openFilteredRequests = (
@@ -1360,362 +1676,428 @@ export default function RegistrarDashboard({
     }
   };
 
-  const requestActions = (request: RequestRecord) => (
-    <p className="rd-muted">
-      {request.status === "PENDING" ||
-      (request.status === "APPROVED" && request.payment_status !== "PAID")
-        ? "Waiting for payment."
-        : request.status === "COMPLETED"
-          ? "Picked up and released."
-          : request.status === "EXPIRED"
-            ? "Expired because payment was not received that day."
-            : "Paid and waiting for pickup."}
-    </p>
+  const requestActions = (request: RequestRecord) => {
+    const unpaid =
+      request.status === "PENDING" ||
+      (request.status === "APPROVED" && request.payment_status !== "PAID");
+    const message = unpaid
+      ? "Waiting for payment."
+      : request.status === "COMPLETED"
+        ? "Picked up and released."
+        : request.status === "EXPIRED"
+          ? `${LAPSED_LABEL} because payment was not received that day.`
+          : request.status === "CANCELLED" || request.status === "DECLINED"
+            ? "This request is closed."
+            : "Paid and waiting for pickup.";
+    return (
+      <p className={`rgx-note${unpaid ? " rgx-note--sun" : ""}`}>
+        <RegistrarIcon name={request.status === "COMPLETED" ? "check" : "shield"} />
+        <span>{message}</span>
+      </p>
+    );
+  };
+
+  const pageHead = (title: string, description?: string, actions?: ReactNode) => (
+    <header className="rgx-page__head">
+      <div>
+        <h1>{title}</h1>
+        {description && <p>{description}</p>}
+      </div>
+      {actions && <div className="rgx-page__actions">{actions}</div>}
+    </header>
   );
 
-  const heading = (
-    title: string,
-    description?: string,
-  ) => <div className="page-heading registrar-page-heading-sr"><h1>{title}</h1>{description && <p>{description}</p>}</div>;
-  const renderOverview = () => (
-    <section className="registrar-page">
-      <section className="ugx-hero registrar-overview-hero" data-tour="registrar-overview">
-        <div className="ugx-hero__copy">
-          <span className="ugx-eyebrow">REGISTRAR WORKSPACE</span>
-          <h2>Registrar: {registrarName}</h2>
-          <p>Requests, payments, and pickups at a glance.</p>
-          <span className="registrar-overview-assignment">{registrarAssignmentLabel}</span>
-        </div>
-        <div className="registrar-overview-hero-art" aria-label="CampuServe Owl assistant"><OwlHelper pose="headset" /></div>
-      </section>
-      <div className="stats-grid">
-        <button
-          className="stat-card stat-card-button"
-          onClick={() => openRequestCategory("payment")}
-        >
-          <div className="stat-card-top"><span>Awaiting payment</span></div>
-          <strong>{requests.filter((request) =>
-            request.status === "PENDING" ||
-            request.status === "APPROVED" && request.payment_status !== "PAID",
-          ).length}</strong>
-          <p>Payment not yet recorded</p>
-        </button>
-        <button
-          className="stat-card stat-card-button"
-          onClick={() => changePage("queue-release")}
-        >
-          <div className="stat-card-top"><span>In queue</span></div>
-          <strong>{processingCount}</strong>
-          <p>Waiting for document preparation</p>
-        </button>
-        <button
-          className="stat-card stat-card-button"
-          onClick={() => openFilteredRequests("EXPIRED")}
-        >
-          <div className="stat-card-top"><span>Expired</span></div>
-          <strong>
-            {count("EXPIRED")}
-          </strong>
-          <p>Payment wasn&apos;t received that day</p>
-        </button>
-        <button
-          className="stat-card stat-card-button"
-          onClick={() =>
-            openFilteredRequests(
-              "COMPLETED",
-            )
-          }
-        >
-          <div className="stat-card-top"><span>Picked up today</span></div>
-          <strong>{completedToday}</strong>
-          <p>Marked done at pickup</p>
-        </button>
-      </div>
-      <div className="services-section">
-        <div className="services-heading"><h2>Quick links</h2></div>
-        <div className="services-grid">
-          <button
-            className="service-card"
-            onClick={() => openFilteredRequests()}
+  const pickupText = (request: RequestRecord) =>
+    request.requested_date
+      ? `${claimDateText(request.requested_date)}${request.requested_time ? ` · ${request.requested_time}` : ""}`
+      : "No pickup date yet";
+
+  /** A known name, or the student ID when the profile isn't loaded. */
+  const studentLabel = (studentId?: string) => {
+    const name = studentName(studentId);
+    return name === "Student" && studentId ? `Student ${studentId}` : name;
+  };
+
+  const queueProps = {
+    registrarId,
+    registrarName,
+    isHead: isRegistrarHead,
+    requests: allRequests,
+    documentLabel: (requestId: string) => (requestDetails[requestId] || []).map(documentName).join(", "),
+    onReleased: burstConfetti,
+  };
+
+  /* ---------- Overview ---------- */
+
+  const renderOverview = () => {
+    const awaitingPaymentCount = requests.filter((request) =>
+      request.status === "PENDING" ||
+      request.status === "APPROVED" && request.payment_status !== "PAID",
+    ).length;
+    const stages: { tone: StatusTone; label: string; value: number; note: string; icon: string; open: () => void }[] = [
+      { tone: "pay", label: "Awaiting payment", value: awaitingPaymentCount, note: "Payment not yet recorded", icon: "file", open: () => openRequestCategory("payment") },
+      { tone: "wait", label: WAITING_LABEL, value: processingCount, note: "Paid · in the queue for pickup", icon: "queue", open: () => changePage("queue-release") },
+      { tone: "done", label: "Picked up today", value: completedToday, note: "Marked done at pickup", icon: "check", open: () => openFilteredRequests("COMPLETED") },
+      { tone: "lapsed", label: LAPSED_LABEL, value: count("EXPIRED"), note: "Payment wasn't received that day", icon: "x", open: () => openFilteredRequests("EXPIRED") },
+    ];
+    const quickLinks: { art: ServiceArtType; title: string; text: string; open: () => void }[] = [
+      { art: "documents", title: "Document Requests", text: "Search requests and check their status.", open: () => openFilteredRequests() },
+      { art: "queue", title: "Pickup & Release", text: "Mark a request done when the student picks it up.", open: () => changePage("queue-release") },
+      { art: "schedule", title: "Pickup availability", text: "See upcoming pickup periods and open slots.", open: () => changePage("queue-release") },
+      { art: "reports", title: "Transaction History & Reports", text: "Filter, export, or print records.", open: () => changePage("history") },
+    ];
+    return (
+      <section className="rgx-page rgx-overview">
+        <section className="rgx-hero" data-tour="registrar-overview">
+          <div className="rgx-hero__deco" aria-hidden="true"><i /><i /><i /><i /></div>
+          <div className="rgx-hero__copy">
+            <span className="rgx-eyebrow">REGISTRAR WORKSPACE</span>
+            <h1 className="rgx-hero__title">Registrar: {registrarName}</h1>
+            <p>Requests, payments, and pickups at a glance.</p>
+            <span className="rgx-hero__chip"><RegistrarIcon name="shield" size={15} />{registrarAssignmentLabel}</span>
+          </div>
+          <div
+            className={`rgx-owl${owlTalking ? " is-talking" : ""}`}
+            onClick={owlSaysHello}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") owlSaysHello();
+            }}
           >
-            <RegistrarServiceArt type="documents" />
-            <div>
-              <strong>
-                Document Requests
-              </strong>
-              <span>
-                Search requests and check their status.
-              </span>
-            </div>
-            <span className="service-arrow">
-              →
-            </span>
-          </button>
-          <button
-            className="service-card"
-            onClick={() =>
-              changePage("queue-release")
-            }
-          >
-            <RegistrarServiceArt type="queue" />
-            <div>
-              <strong>
-                Pickup & Release
-              </strong>
-              <span>
-                Mark a request done when the student picks it up.
-              </span>
-            </div>
-            <span className="service-arrow">
-              →
-            </span>
-          </button>
-          <button
-            className="service-card"
-            onClick={() =>
-              changePage("history")
-            }
-          >
-            <RegistrarServiceArt type="reports" />
-            <div>
-              <strong>
-                Transaction History & Reports
-              </strong>
-              <span>
-                Filter, export, or print records.
-              </span>
-            </div>
-            <span className="service-arrow">
-              →
-            </span>
-          </button>
-        </div>
-      </div>
-    </section>
-  );
-  const renderRequests = () => (
-    <section className="registrar-page">
-      {heading(
-        "Document Requests",
-        "Search requests or filter by payment and pickup status.",
-      )}
-      <div className="rd-toolbar rd-request-toolbar" data-tour="registrar-request-list">
-        <div className="rd-search-control request-search-control">
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search request ID, student ID, or document"
-            aria-label="Search document requests"
-          />
-          {search && <button type="button" className="rd-search-clear" onClick={clearRequestSearch} aria-label="Clear request search">×</button>}
-        </div>
-        <select
-          value={statusFilter}
-          onChange={(event) => { setStatusFilter(event.target.value as Status | "ALL"); setRequestCategory("all"); }}
-        >
-          <option value="ALL">
-            All statuses
-          </option>
-          {STATUSES.map((status) => (
-            <option
-              key={status}
-              value={status}
-            >
-              {statusLabel(status)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="rd-request-workspace">
-          <div className="rd-request-worklists">
-          <div className="rd-request-category-tabs" role="tablist" aria-label="Filter requests by workflow stage">
-            {([
-              ["all", "All", requests.length],
-              ["payment", "Awaiting payment", requests.filter((item) => ["PENDING", "APPROVED"].includes(item.status || "") && item.payment_status !== "PAID").length],
-              ["paid", "In queue", requests.filter((item) => item.payment_status === "PAID" && ["APPROVED", "PROCESSING", "READY_FOR_PICKUP"].includes(item.status || "")).length],
-              ["rescheduled", "Rescheduled", requests.filter(isActiveRescheduledRequest).length],
-              ["completed", "Picked up", requests.filter((item) => item.status === "COMPLETED").length],
-              ["closed", "Closed", requests.filter((item) => item.status === "DECLINED" || item.status === "CANCELLED").length],
-            ] as [RequestCategory, string, number][]).map(([category, label, total]) => (
-              <button type="button" role="tab" aria-selected={requestCategory === category} className={`rd-request-category-tab${requestCategory === category ? " is-active" : ""}`} key={category} onClick={() => { setRequestCategory(category); setStatusFilter("ALL"); }}>
-                {label}<span>{total}</span>
+            <span className="rgx-owl__bubble" aria-hidden="true">Need a hand with a pickup?</span>
+            <OwlHelper pose="headset" />
+          </div>
+          <CapacityGauge />
+        </section>
+
+        <section className="rgx-card rgx-pad rgx-pipeline" aria-labelledby="rgx-pipeline-title">
+          <div className="rgx-card__head">
+            <h2 className="rgx-card__title" id="rgx-pipeline-title">Request pipeline</h2>
+            <span className="rgx-muted-sm">Paid requests enter the queue automatically</span>
+          </div>
+          <div className="rgx-flow">
+            {stages.map((stage) => (
+              <button type="button" key={stage.tone} className={`rgx-stage rgx-stage--${stage.tone}`} onClick={stage.open}>
+                <RegistrarIcon name={stage.icon} size={26} />
+                <small>{stage.label}</small>
+                <b><CountUp value={stage.value} /></b>
+                <span>{stage.note}</span>
               </button>
             ))}
           </div>
-          <div className="rd-request-table-card">
-            <div className="rd-request-list-caption"><strong>Document requests</strong><span>{displayedRequestRows.length} shown</span></div>
-            <div className="rd-table-wrap">
-              <table className="rd-table rd-unified-request-table">
-                <thead><tr>
-                  <th>Request ID</th><th>Student ID</th><th>Documents</th><th>Submitted / Pickup</th><th>Status / Payment</th><th>Action</th>
-                </tr></thead>
-                <tbody>{displayedRequestRows.map((request) => (
-                  <tr key={request.id} className={selected?.id === request.id ? "selected-row" : ""} onClick={() => setSelected(request)}>
-                    <td><strong>{request.request_id || request.id}</strong></td>
-                    <td>{request.student_id || "—"}</td>
-                    <td><div className="document-cell">{getDocumentNames(request)}</div></td>
-                    <td>{request.claiming_schedule_id ? `${claimDateText(request.requested_date)}${request.requested_time ? ` · ${request.requested_time}` : ""}` : dateOnly(request.submitted_at || request.created_at)}</td>
-                    <td><div className="rd-request-state"><span className={`rd-status ${isActiveRescheduledRequest(request) ? "rescheduled" : String(request.status || "PENDING").toLowerCase()}`}>{isActiveRescheduledRequest(request) ? "Rescheduled" : statusLabel(request.status)}</span>{request.payment_status === "PAID" ? <span className="rd-payment-status paid">Paid</span> : ["PENDING", "APPROVED"].includes(request.status || "") ? <span className="rd-payment-status unpaid">Not yet paid</span> : null}</div></td>
-                    <td><button type="button" className="rd-small-button" onClick={(event) => { event.stopPropagation(); setSelected(request); }}>View</button></td>
-                  </tr>
-                ))}</tbody>
-              </table>
-              {displayedRequestRows.length === 0 && <div className="rd-empty">{loading ? "Loading requests..." : "No requests match these filters."}</div>}
+          <div className="rgx-flow__track" aria-hidden="true"><i /><i /><i /></div>
+          <p className="rgx-muted-sm">{LAPSED_LABEL} means payment wasn't received that day. {LAPSED_LABEL} requests are closed.</p>
+        </section>
+
+        <div className="rgx-grid rgx-grid--split">
+          <section className="rgx-card rgx-pad" aria-labelledby="rgx-overview-waiting">
+            <div className="rgx-card__head">
+              <h2 className="rgx-card__title" id="rgx-overview-waiting">{WAITING_LABEL} <span className="rgx-count">{unclaimedRequests.length}</span></h2>
+              <button type="button" className="rgx-btn rgx-btn--sm" onClick={() => changePage("queue-release")}>Open Pickup &amp; Release</button>
             </div>
-            <div className="rd-request-table-footer">Showing {displayedRequestRows.length} of {filteredRequests.length} matching requests</div>
-          </div>
-        </div>
-        <div key={selected?.id || "request-details-empty"} className={`rd-detail-panel ${selected ? "has-selected-request" : ""}`} aria-live="polite" data-tour="registrar-request-details">
-          {selected ? (
-            <>
-              <div className="rd-detail-header">
-                <div>
-                  <span className="rd-detail-label">REQUEST DETAILS</span>
-                  <div className="rd-detail-title-row">
-                    <h2>{selected.request_id || selected.id}</h2>
-                    <span
-                      className={`rd-status ${String(selected.status || "PENDING").toLowerCase()}`}
-                    >
-                      {statusLabel(selected.status)}
+            {unclaimedRequests.length === 0 ? (
+              <div className="rgx-empty">
+                <RegistrarServiceArt type="queue" />
+                <p>{loading ? "Loading requests…" : "All caught up. Nothing is waiting for pickup."}</p>
+              </div>
+            ) : (
+              <div className="rgx-rows">
+                {unclaimedRequests.slice(0, 5).map((request) => (
+                  <button
+                    type="button"
+                    key={request.id}
+                    className="rgx-row"
+                    onClick={() => {
+                      changePage("queue-release");
+                      setClaimResult(request);
+                    }}
+                  >
+                    <Avatar name={studentName(request.student_id)} />
+                    <span className="rgx-row__main">
+                      <b>{studentLabel(request.student_id)}</b>
+                      <span>{request.request_id} · {getDocumentNames(request)} · {pickupText(request)}</span>
                     </span>
-                    {(selected.payment_status === "PAID" || selected.payment_status === "UNPAID" || selected.status === "APPROVED" || selected.status === "PENDING") && (
-                      <span className={`rd-payment-status ${selected.payment_status === "PAID" ? "paid" : "unpaid"}`}>
-                        {selected.payment_status === "PAID" ? "PAID" : "NOT YET PAID"}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <button
-                  className="rd-detail-close"
-                  onClick={() =>
-                    setSelected(null)
-                  }
-                >
-                  ×
-                </button>
-              </div>
-              {requestProgressStep(selected) >= 0 ? (
-                <div className="rd-request-progress" aria-label="Request progress">
-                  {["Submitted", "Paid", "In queue", "Picked up"].map((step, index) => {
-                    const current = requestProgressStep(selected);
-                    const state = index < current ? "is-done" : index === current ? "is-current" : "";
-                    return <div className={`rd-request-progress-step ${state}`} key={step}><span className="rd-request-progress-dot">{index < current ? "✓" : index + 1}</span><span>{step}</span></div>;
-                  })}
-                </div>
-              ) : <div className="rd-request-closed-note">This request is {statusLabel(selected.status).toLowerCase()}.</div>}
-              <div className="rd-request-detail-cards">
-                <section className="rd-detail-section rd-detail-card rd-request-info-card">
-                  <h3>Request Information</h3>
-                  <div className="rd-detail-grid">
-                    <div><span>Student</span><strong>{String(studentAccountsById[normalizeStudentId(selected.student_id)]?.name || studentAccountsById[normalizeStudentId(selected.student_id)]?.full_name || "Student")}</strong></div>
-                    <div><span>Student ID</span><strong>{selected.student_id || "—"}</strong></div>
-                    <div><span>College / Course</span><strong>{[studentAccountsById[normalizeStudentId(selected.student_id)]?.college, studentAccountsById[normalizeStudentId(selected.student_id)]?.course, studentAccountsById[normalizeStudentId(selected.student_id)]?.program].filter(Boolean).map(String).join(" · ") || "Not provided"}</strong></div>
-                    <div><span>Request Method</span><strong>{selected.request_method === "WITH_OTHERS" ? "Group request" : selected.request_method ? "Individual" : "—"}</strong></div>
-                    <div><span>Date Submitted</span><strong>{dateOnly(selected.submitted_at || selected.created_at)}</strong></div>
-                    {selected.claiming_schedule_id && <div><span>Pickup slot</span><strong>{claimDateText(selected.requested_date)} · {selected.requested_time || "—"}</strong></div>}
-                    <div><span>Number of Copies</span><strong>{selected.number_of_copies ?? "—"}</strong></div>
-                  </div>
-                  {Boolean(selected.payment_stub_code || selected.payment_confirmed_at) && (
-                    <div className="rd-request-payment-meta">
-                      {selected.payment_stub_code && <span>Payment stub <strong>{selected.payment_stub_code}</strong></span>}
-                      {Boolean(selected.payment_confirmed_at) && <span>Payment confirmed {dateText(selected.payment_confirmed_at)}</span>}
-                    </div>
-                  )}
-                </section>
-
-                {selected.request_method === "WITH_OTHERS" && (
-                  <section className="rd-detail-section rd-detail-card rd-group-students-card">
-                    <h3>Accompanying Students</h3>
-                    {groupMembers.filter((member) => member.request_id === selected.request_id).length ? (
-                      <div className="rd-group-student-list">
-                        {groupMembers.filter((member) => member.request_id === selected.request_id).map((member) => {
-                          const profile = studentAccountsById[normalizeStudentId(member.student_id)] || {};
-                          const memberDocuments = getRequestDocuments(selected).filter((detail) => normalizeStudentId(detail.student_id) === normalizeStudentId(member.student_id));
-                          return <article key={member.id}>
-                            <div><strong>{String(profile.name || profile.full_name || "Student")}</strong><span>{member.student_id}</span></div>
-                            <div><span>Course / College</span><strong>{[profile.course, profile.program, profile.college].filter(Boolean).map(String).join(" · ") || "Not provided"}</strong></div>
-                            <div><span>Year / Status</span><strong>{[profile.year_level, member.invitation_status || "PENDING"].filter(Boolean).map(String).join(" · ")}</strong></div>
-                            <div><span>Documents for this student</span><strong>{memberDocuments.length > 0 ? memberDocuments.map(documentName).join(", ") : getDocumentNames(selected)}</strong></div>
-                          </article>;
-                        })}
-                      </div>
-                    ) : <p className="rd-muted">No accompanying students were recorded for this group request.</p>}
-                  </section>
-                )}
-
-                <section className="rd-detail-section rd-detail-card rd-documents-card">
-                  <h3>Requested Documents</h3>
-                  {getRequestDocuments(selected).length > 0 ? (
-                    <div className="rd-document-lines">
-                      <div className="rd-document-line rd-document-line-heading">
-                        <span>Document</span><span>Qty</span><span>Price</span>
-                      </div>
-                      {getRequestDocuments(selected).map((detail) => (
-                        <div className="rd-document-line" key={detail.id}>
-                          <strong>{documentName(detail)}</strong>
-                          <span>{detail.quantity ?? 1}</span>
-                          <span>{detail.unit_price != null ? money(detail.unit_price) : detail.subtotal != null ? money(detail.subtotal) : "—"}</span>
-                        </div>
-                      ))}
-                      <div className="rd-document-total">
-                        <span>Request Total</span>
-                        <strong>{money(selected.total_amount)}</strong>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="rd-muted">No separate document details were found for this request.</p>
-                  )}
-                </section>
-
-                <section className="rd-detail-section rd-detail-card rd-purpose-card is-wide">
-                  <h3>Purpose</h3>
-                  <p className="rd-detail-purpose">
-                    {selected.purpose?.trim() || "No purpose provided."}
-                  </p>
-                </section>
-
-                {(selected.rescheduled_at || Number(selected.reschedule_count || 0) > 0) && (
-                  <section className="rd-detail-section rd-detail-card rd-reschedule-card">
-                    <h3>Rescheduling Information</h3>
-                    <div className="rd-detail-grid">
-                      <div><span>Previous Pickup Date</span><strong>{claimDateText(selected.previous_requested_date)}</strong></div>
-                      <div><span>Previous Pickup Period</span><strong>{selected.previous_requested_time || "—"}</strong></div>
-                      <div><span>Reschedule Count</span><strong>{selected.reschedule_count ?? 0}</strong></div>
-                      <div><span>Rescheduled At</span><strong>{selected.rescheduled_at ? dateText(selected.rescheduled_at) : "—"}</strong></div>
-                    </div>
-                  </section>
-                )}
-
-                {(selected.decline_reason || selected.cancellation_reason) && (
-                  <section className="rd-detail-section rd-detail-card rd-reason-card">
-                    <h3>{selected.decline_reason ? "Decline Reason" : "Cancellation Reason"}</h3>
-                    <p className="cancellation-detail">
-                      {selected.decline_reason || selected.cancellation_reason}
-                    </p>
-                  </section>
+                    <StatusPill {...requestStatusView(request)} />
+                  </button>
+                ))}
+                {unclaimedRequests.length > 5 && (
+                  <p className="rgx-muted-sm rgx-rows__more">+{unclaimedRequests.length - 5} more in Pickup &amp; Release</p>
                 )}
               </div>
-              <div className="rd-detail-actions-footer" data-tour="registrar-request-actions">
-                <h3>Actions</h3>
-                {requestActions(selected)}
-              </div>
-            </>
-          ) : (
-            <div className="rd-detail-empty">
-              <h3>
-                Select a request
-              </h3>
-              <p>
-                Select a row from the table
-                to view the complete request
-                details and available actions.
-              </p>
+            )}
+          </section>
+          <RegistrarQueue {...queueProps}>
+            {(queue) => (
+              <section className="rgx-card rgx-pad rgx-window-card">
+                {queue.feedback}
+                {queue.window}
+              </section>
+            )}
+          </RegistrarQueue>
+        </div>
+
+        <nav className="rgx-quicklinks" aria-label="Quick links">
+          {quickLinks.map((link) => (
+            <button type="button" key={link.title} className="rgx-card rgx-card--lift rgx-quicklink" onClick={link.open}>
+              <RegistrarServiceArt type={link.art} />
+              <strong>{link.title}</strong>
+              <span>{link.text}</span>
+              <span className="rgx-go" aria-hidden="true">→</span>
+            </button>
+          ))}
+        </nav>
+      </section>
+    );
+  };
+
+  /* ---------- Document Requests (list and details side by side) ---------- */
+
+  const renderRequestDetail = (request: RequestRecord) => {
+    // Approved and paid shows as "Waiting for pickup", so the progress line does too.
+    const step = request.status === "APPROVED" && request.payment_status === "PAID" ? 2 : requestProgressStep(request);
+    const documents = getRequestDocuments(request);
+    const members = groupMembers.filter((member) => member.request_id === request.request_id);
+    const view = requestStatusView(request);
+    const showPayment =
+      request.payment_status === "PAID" ||
+      request.payment_status === "UNPAID" ||
+      request.status === "APPROVED" ||
+      request.status === "PENDING";
+    return (
+      <div className="rgx-detail" key={request.id}>
+        <button type="button" className="rgx-btn rgx-btn--sm rgx-detail__back" onClick={() => setSelected(null)}>
+          <RegistrarIcon name="back" size={16} />Back to list
+        </button>
+        <header className="rgx-detail__head">
+          <div>
+            <span className="rgx-eyebrow">REQUEST DETAILS</span>
+            <div className="rgx-detail__title">
+              <h2>{request.request_id || request.id}</h2>
+              <StatusPill {...view} />
+              {showPayment && (
+                <span className={`rgx-pill ${request.payment_status === "PAID" ? "rgx-pill--paid" : "rgx-pill--unpaid"}`}>
+                  {request.payment_status === "PAID" ? "PAID" : "NOT YET PAID"}
+                </span>
+              )}
             </div>
+          </div>
+          <button type="button" className="rgx-icon-btn rgx-detail__close" onClick={() => setSelected(null)} aria-label="Close request details">
+            <RegistrarIcon name="x" size={17} />
+          </button>
+        </header>
+
+        {step >= 0 ? (
+          <ol className="rgx-steps" aria-label="Request progress">
+            {["Submitted", "Paid", WAITING_LABEL, "Picked up"].map((label, index) => {
+              const state = index < step ? " is-done" : index === step ? " is-current" : "";
+              return (
+                <li
+                  key={label}
+                  className={`rgx-step${state}`}
+                  style={{ "--rgx-i": index } as CSSProperties}
+                  aria-current={index === step ? "step" : undefined}
+                >
+                  <span className="rgx-step__dot">{index < step ? "✓" : index + 1}</span>
+                  <span className="rgx-step__label">{label}</span>
+                </li>
+              );
+            })}
+          </ol>
+        ) : (
+          <p className="rgx-note">This request is {view.label.toLowerCase()}.</p>
+        )}
+
+        <section className="rgx-detail__section">
+          <h3 className="rgx-section-label">Request information</h3>
+          <div className="rgx-fields rgx-fields--3">
+            <div><span>Student</span><strong>{studentName(request.student_id)}</strong></div>
+            <div><span>Student ID</span><strong>{request.student_id || "—"}</strong></div>
+            <div><span>College / Course</span><strong>{studentCollegeCourse(request.student_id)}</strong></div>
+            <div><span>Request Method</span><strong>{request.request_method === "WITH_OTHERS" ? "Group request" : request.request_method ? "Individual" : "—"}</strong></div>
+            <div><span>Date Submitted</span><strong>{dateOnly(request.submitted_at || request.created_at)}</strong></div>
+            {request.claiming_schedule_id && <div><span>Pickup slot</span><strong>{claimDateText(request.requested_date)} · {request.requested_time || "—"}</strong></div>}
+            <div><span>Number of Copies</span><strong>{request.number_of_copies ?? "—"}</strong></div>
+            {request.payment_stub_code && <div><span>Payment stub</span><strong className="rgx-mono">{request.payment_stub_code}</strong></div>}
+            {Boolean(request.payment_confirmed_at) && <div><span>Payment confirmed</span><strong>{dateText(request.payment_confirmed_at)}</strong></div>}
+          </div>
+        </section>
+
+        {request.request_method === "WITH_OTHERS" && (
+          <section className="rgx-detail__section">
+            <h3 className="rgx-section-label">Accompanying students</h3>
+            {members.length ? members.map((member) => {
+              const profile = studentProfile(member.student_id);
+              const name = String(profile.name || profile.full_name || "Student");
+              const memberDocuments = documents.filter((detail) => normalizeStudentId(detail.student_id) === normalizeStudentId(member.student_id));
+              return (
+                <div className="rgx-mini" key={member.id}>
+                  <Avatar name={name} />
+                  <div className="rgx-mini__main">
+                    <strong>{name}</strong>
+                    <span>{member.student_id}</span>
+                    <dl className="rgx-mini__facts">
+                      <div><dt>Course / College</dt><dd>{[profile.course, profile.program, profile.college].filter(Boolean).map(String).join(" · ") || "Not provided"}</dd></div>
+                      <div><dt>Year / Status</dt><dd>{[profile.year_level, member.invitation_status || "PENDING"].filter(Boolean).map(String).join(" · ")}</dd></div>
+                      <div><dt>Documents for this student</dt><dd>{memberDocuments.length > 0 ? memberDocuments.map(documentName).join(", ") : getDocumentNames(request)}</dd></div>
+                    </dl>
+                  </div>
+                </div>
+              );
+            }) : <p className="rgx-muted">No accompanying students were recorded for this group request.</p>}
+          </section>
+        )}
+
+        <section className="rgx-detail__section">
+          <h3 className="rgx-section-label">Requested documents</h3>
+          {documents.length > 0 ? (
+            <div className="rgx-table-wrap">
+              <table className="rgx-table">
+                <thead><tr><th>Document</th><th>Qty</th><th className="is-num">Price</th></tr></thead>
+                <tbody>
+                  {documents.map((detail) => (
+                    <tr key={detail.id}>
+                      <td>{documentName(detail)}</td>
+                      <td>{detail.quantity ?? 1}</td>
+                      <td className="is-num">{detail.unit_price != null ? money(detail.unit_price) : detail.subtotal != null ? money(detail.subtotal) : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr><th scope="row" colSpan={2}>Request Total</th><td className="is-num"><strong>{money(request.total_amount)}</strong></td></tr>
+                </tfoot>
+              </table>
+            </div>
+          ) : (
+            <p className="rgx-muted">No separate document details were found for this request.</p>
           )}
+        </section>
+
+        <section className="rgx-detail__section">
+          <h3 className="rgx-section-label">Purpose</h3>
+          <p className="rgx-paragraph">{request.purpose?.trim() || "No purpose provided."}</p>
+        </section>
+
+        {(Boolean(request.rescheduled_at) || Number(request.reschedule_count || 0) > 0) && (
+          <section className="rgx-detail__section">
+            <h3 className="rgx-section-label">Rescheduling information</h3>
+            <div className="rgx-fields rgx-fields--2">
+              <div><span>Previous Pickup Date</span><strong>{claimDateText(request.previous_requested_date)}</strong></div>
+              <div><span>Previous Pickup Period</span><strong>{request.previous_requested_time || "—"}</strong></div>
+              <div><span>Reschedule Count</span><strong>{request.reschedule_count ?? 0}</strong></div>
+              <div><span>Rescheduled At</span><strong>{request.rescheduled_at ? dateText(request.rescheduled_at) : "—"}</strong></div>
+            </div>
+          </section>
+        )}
+
+        {(request.decline_reason || request.cancellation_reason) && (
+          <section className="rgx-detail__section">
+            <h3 className="rgx-section-label">{request.decline_reason ? "Decline reason" : "Cancellation reason"}</h3>
+            <p className="rgx-paragraph">{request.decline_reason || request.cancellation_reason}</p>
+          </section>
+        )}
+
+        <section className="rgx-detail__section" data-tour="registrar-request-actions">
+          <h3 className="rgx-section-label">Actions</h3>
+          {requestActions(request)}
+        </section>
+      </div>
+    );
+  };
+
+  const renderRequests = () => {
+    const categories: [RequestCategory, string, number][] = [
+      ["all", "All", requests.length],
+      ["payment", "Awaiting payment", requests.filter((item) => ["PENDING", "APPROVED"].includes(item.status || "") && item.payment_status !== "PAID").length],
+      ["paid", WAITING_LABEL, requests.filter((item) => item.payment_status === "PAID" && ["APPROVED", "PROCESSING", "READY_FOR_PICKUP"].includes(item.status || "")).length],
+      ["rescheduled", "Rescheduled", requests.filter(isActiveRescheduledRequest).length],
+      ["completed", "Picked up", requests.filter((item) => item.status === "COMPLETED").length],
+      ["closed", "Closed", requests.filter(isClosedRequest).length],
+    ];
+    return (
+      <section className="rgx-page rgx-requests">
+        {pageHead("Document Requests", "Search requests or filter by payment and pickup status.")}
+        <div className={`rgx-inbox${selected ? " has-selection" : ""}`}>
+          <section className="rgx-card rgx-inbox__list" data-tour="registrar-request-list" aria-label="Document requests">
+            <div className="rgx-inbox__top">
+              <div className="rgx-inbox__filters">
+                <div className="rgx-search">
+                  <RegistrarIcon name="search" size={17} />
+                  <input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Search request ID, student ID, or document"
+                    aria-label="Search document requests"
+                  />
+                  {search && <button type="button" className="rgx-search__clear" onClick={clearRequestSearch} aria-label="Clear request search">×</button>}
+                </div>
+                <select
+                  className="rgx-select"
+                  value={statusFilter}
+                  aria-label="Filter by status"
+                  onChange={(event) => { setStatusFilter(event.target.value as Status | "ALL"); setRequestCategory("all"); }}
+                >
+                  <option value="ALL">All statuses</option>
+                  {STATUSES.map((status) => (
+                    <option key={status} value={status}>{displayStatusLabel(status)}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="rgx-chips" role="tablist" aria-label="Filter requests by workflow stage">
+                {categories.map(([category, label, total]) => (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={requestCategory === category}
+                    className={`rgx-chip${requestCategory === category ? " is-active" : ""}`}
+                    key={category}
+                    onClick={() => { setRequestCategory(category); setStatusFilter("ALL"); }}
+                  >
+                    {label}<span className="rgx-chip__count">{total}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="rgx-inbox__items" key={`${requestCategory}|${statusFilter}`}>
+              {displayedRequestRows.length === 0 ? (
+                <div className="rgx-empty">
+                  <RegistrarServiceArt type="documents" />
+                  <p>{loading ? "Loading requests..." : "No requests match these filters."}</p>
+                </div>
+              ) : displayedRequestRows.map((request, index) => (
+                <button
+                  type="button"
+                  key={request.id}
+                  className={`rgx-item${selected?.id === request.id ? " is-selected" : ""}`}
+                  aria-pressed={selected?.id === request.id}
+                  style={{ "--rgx-i": Math.min(index, 14) } as CSSProperties}
+                  onClick={() => setSelected(request)}
+                >
+                  <Avatar name={studentName(request.student_id)} />
+                  <span className="rgx-item__main">
+                    <b>{request.request_id || request.id}</b>
+                    <span>{studentLabel(request.student_id)} · {getDocumentNames(request)}</span>
+                  </span>
+                  <StatusPill {...requestStatusView(request)} />
+                </button>
+              ))}
+            </div>
+            <div className="rgx-inbox__foot">Showing {displayedRequestRows.length} of {filteredRequests.length} matching requests</div>
+          </section>
+          <section className="rgx-card rgx-inbox__detail" aria-live="polite" aria-label="Request details" data-tour="registrar-request-details">
+            {selected ? renderRequestDetail(selected) : (
+              <div className="rgx-empty rgx-empty--tall">
+                <RegistrarServiceArt type="documents" />
+                <h2>Select a request</h2>
+                <p>Select a request from the list to view its complete details.</p>
+              </div>
+            )}
+          </section>
         </div>
-        </div>
-    </section>
-  );
+      </section>
+    );
+  };
+
+  /* ---------- Pickup & Release ---------- */
+
   const renderClaiming = () => {
     const todayKey = today();
     const todaySlots = schedules
@@ -1726,506 +2108,518 @@ export default function RegistrarDashboard({
       .slice(0, 3);
 
     return (
-    <section className="registrar-page">
-      {heading(
-        "Pickup & Release",
-        "Choose the request, verify the student, then confirm pickup.",
-      )}
-      <div className="claiming-layout">
-        <div className="rd-panel">
-          <h3>Waiting for pickup</h3>
-          <div className="claim-input-row">
-            <input
-              id="registrar-release-search"
-              type="search"
-              value={releaseSearch}
-              onChange={(event) => {
-                setReleaseSearch(event.target.value);
-                setClaimResult(null);
-                setError("");
-              }}
-              placeholder="Find a request"
-              aria-label="Search requests waiting for pickup"
-            />
-          </div>
-          <div className="rd-release-request-list">
-            {filteredReleaseRequests.map((request) => (
-              <button
-                type="button"
-                key={request.id}
-                className={`rd-release-request${claimResult?.id === request.id ? " is-selected" : ""}`}
-                onClick={() => {
-                  setClaimResult(request);
-                  clearFeedback();
-                }}
-              >
-                <span>
-                  <strong>{request.request_id}</strong>
-                  <small>Student {documentPickupStudentId(request)}</small>
-                  <small>{getDocumentNames(request)}</small>
-                </span>
-                <span className="rd-release-request-date">
-                  {request.requested_date
-                    ? `${claimDateText(request.requested_date)} · ${request.requested_time || ""}`
-                    : "No pickup date assigned"}
-                </span>
-              </button>
-            ))}
-            {filteredReleaseRequests.length === 0 && (
-              <div className="rd-empty">
-                {loading ? "Loading requests…" : "No requests waiting for pickup."}
-              </div>
-            )}
-          </div>
-        </div>
-        <div className="rd-panel">
-          <h3>Confirm pickup</h3>
-          {!claimResult ? (
-            <div className="rd-empty">
-              Select a request when the student is here.
-            </div>
-          ) : (
-            <div className="claim-result">
-              <div className="claim-result-heading">
-                <span>
-                  Request ID
-                </span>
-                <strong>
-                  {claimResult.request_id}
-                </strong>
-              </div>
-              <div className="rd-detail-grid">
-                <div>
-                  <span>Student ID</span>
-                  <strong>{documentPickupStudentId(claimResult)}</strong>
-                </div>
-                <div>
-                  <span>Payment</span>
-                  <strong>Paid</strong>
-                </div>
-                <div>
-                  <span>Pickup date</span>
-                  <strong>{claimResult.requested_date ? `${claimDateText(claimResult.requested_date)} · ${claimResult.requested_time || ""}` : "No pickup date assigned. Contact the Head Registrar."}</strong>
-                </div>
-              </div>
-              <div className="rd-detail-section">
-                <h4>
-                  Requested documents
-                </h4>
-                <p>
-                  {getDocumentNames(
-                    claimResult,
+      <RegistrarQueue {...queueProps}>
+        {(queue) => (
+          <>
+            <section className="rgx-page rgx-pickup">
+              {pageHead("Pickup & Release", "Choose the request, verify the student, then confirm pickup.", queue.officeStatus)}
+              {queue.feedback}
+              <div className="rgx-pickup__grid">
+                <section className="rgx-card rgx-pad rgx-waitlist" aria-labelledby="rgx-waitlist-title">
+                  <div className="rgx-card__head">
+                    <h2 className="rgx-card__title" id="rgx-waitlist-title">{WAITING_LABEL}</h2>
+                    <span className="rgx-muted-sm">{unclaimedRequests.length} request{unclaimedRequests.length === 1 ? "" : "s"}</span>
+                  </div>
+                  <div className="rgx-search rgx-search--block">
+                    <RegistrarIcon name="search" size={17} />
+                    <input
+                      id="registrar-release-search"
+                      type="search"
+                      value={releaseSearch}
+                      onChange={(event) => {
+                        setReleaseSearch(event.target.value);
+                        setClaimResult(null);
+                        setError("");
+                      }}
+                      placeholder="Find a request"
+                      aria-label="Search requests waiting for pickup"
+                    />
+                  </div>
+                  <div className="rgx-rows rgx-waitlist__rows">
+                    {filteredReleaseRequests.map((request) => {
+                      const pickupId = documentPickupStudentId(request);
+                      const name = studentName(pickupId || request.student_id);
+                      return (
+                        <button
+                          type="button"
+                          key={request.id}
+                          className={`rgx-row${claimResult?.id === request.id ? " is-selected" : ""}`}
+                          aria-pressed={claimResult?.id === request.id}
+                          onClick={() => {
+                            setClaimResult(request);
+                            clearFeedback();
+                          }}
+                        >
+                          <Avatar name={name} />
+                          <span className="rgx-row__main">
+                            <b>{name === "Student" ? `Student ${pickupId}` : name}</b>
+                            <span>{request.request_id} · Student {pickupId}</span>
+                            <span>{getDocumentNames(request)} · {pickupText(request)}</span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {filteredReleaseRequests.length === 0 && (
+                      <div className="rgx-empty">
+                        <RegistrarServiceArt type="queue" />
+                        <p>{loading ? "Loading requests…" : unclaimedRequests.length ? "No request matches your search." : "No requests waiting for pickup."}</p>
+                      </div>
+                    )}
+                  </div>
+                </section>
+
+                <section className="rgx-card rgx-pad rgx-confirm" aria-live="polite" aria-labelledby="rgx-confirm-title">
+                  <h2 className="rgx-card__title" id="rgx-confirm-title">Confirm pickup</h2>
+                  {!claimResult ? (
+                    unclaimedRequests.length === 0 && !loading ? (
+                      <div className="rgx-empty rgx-done">
+                        <svg className="rgx-done__check" viewBox="0 0 88 88" aria-hidden="true"><circle cx="44" cy="44" r="40" /><path d="M26 45l13 13 24-28" /></svg>
+                        <b>All caught up!</b>
+                        <p>Every waiting request has been picked up.</p>
+                      </div>
+                    ) : (
+                      <div className="rgx-empty">
+                        <RegistrarServiceArt type="queue" />
+                        <p>Select a request when the student is here.</p>
+                      </div>
+                    )
+                  ) : (
+                    <div className="rgx-confirm__body rgx-fade-in" key={claimResult.id}>
+                      <div className="rgx-confirm__id"><span className="rgx-eyebrow">Request ID</span><strong>{claimResult.request_id}</strong></div>
+                      <div className="rgx-fields rgx-fields--2">
+                        <div><span>Student</span><strong>{studentName(documentPickupStudentId(claimResult) || claimResult.student_id)}</strong></div>
+                        <div><span>Student ID</span><strong>{documentPickupStudentId(claimResult)}</strong></div>
+                        <div><span>Payment</span><strong>Paid{claimResult.payment_stub_code ? <> · <span className="rgx-mono">{claimResult.payment_stub_code}</span></> : null}</strong></div>
+                        <div><span>Pickup date</span><strong>{claimResult.requested_date ? `${claimDateText(claimResult.requested_date)} · ${claimResult.requested_time || ""}` : "No pickup date assigned. Contact the Head Registrar."}</strong></div>
+                      </div>
+                      <h3 className="rgx-section-label">Requested documents</h3>
+                      {getRequestDocuments(claimResult).length > 0 ? (
+                        <ul className="rgx-doc-list">
+                          {getRequestDocuments(claimResult).map((detail) => (
+                            <li key={detail.id}>
+                              <span>{documentName(detail)}</span>
+                              <small>{detail.quantity ?? 1} {Number(detail.quantity ?? 1) === 1 ? "copy" : "copies"}</small>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="rgx-paragraph">{getDocumentNames(claimResult)}</p>
+                      )}
+                      {isGroupRequest(claimResult.request_method) && (
+                        <>
+                          <h3 className="rgx-section-label">Group participants</h3>
+                          <GroupParticipantList
+                            compact
+                            participants={groupParticipants[claimResult.request_id || claimResult.id]}
+                          />
+                        </>
+                      )}
+                      <p className="rgx-note rgx-note--sun">
+                        <RegistrarIcon name="id" />
+                        <span>Check the student's ID before you release the document. Only a paid request can be released.</span>
+                      </p>
+                      <button
+                        type="button"
+                        className="rgx-btn rgx-btn--primary rgx-btn--lg rgx-btn--block"
+                        disabled={busyId === claimResult.id}
+                        onClick={(event) => void confirmPickup(event)}
+                      >
+                        <RegistrarIcon name="check" />
+                        {busyId === claimResult.id ? "Saving…" : "Confirm pickup"}
+                      </button>
+                    </div>
                   )}
-                </p>
-              </div>
-              {isGroupRequest(claimResult.request_method) && (
-                <div className="rd-detail-section">
-                  <h4>Group Participants</h4>
-                  <GroupParticipantList
-                    compact
-                    participants={groupParticipants[claimResult.request_id || claimResult.id]}
-                  />
+                </section>
+
+                <div className="rgx-stack">
+                  <section className="rgx-card rgx-pad rgx-window-card" data-tour="registrar-queue-panel">
+                    {queue.window}
+                  </section>
+                  <section className="rgx-card rgx-pad rgx-availability" data-tour="registrar-claiming-slots" aria-labelledby="rgx-availability-title">
+                    <h2 className="rgx-card__title" id="rgx-availability-title">Pickup availability</h2>
+                    <p className="rgx-availability__today"><strong><CountUp value={todaySlots} /></strong> slots left today</p>
+                    <div className="rgx-rows">
+                      {upcomingSlots.map((schedule) => {
+                        const left = Number(schedule.availableSlot ?? schedule.availableSlots ?? schedule.slotCapacity ?? 0);
+                        return (
+                          <div className="rgx-row rgx-row--static" key={schedule.id}>
+                            <span className="rgx-row__main">
+                              <b>{claimDateText(schedule.claimDate)} · {schedule.period || schedule.timeSlot || "Pickup period"}</b>
+                              <span>Pickup period</span>
+                            </span>
+                            <span className={`rgx-slots${left < 6 ? " is-low" : ""}`}>{left} left</span>
+                          </div>
+                        );
+                      })}
+                      {upcomingSlots.length === 0 && <p className="rgx-empty-line">No upcoming pickup slots.</p>}
+                    </div>
+                  </section>
                 </div>
-              )}
-              <button
-                className="primary-button wide-button"
-                disabled={busyId === claimResult.id}
-                onClick={releaseClaim}
-              >
-                {busyId === claimResult.id ? "Saving…" : "Confirm pickup"}
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-      <section className="claiming-slot-summary" data-tour="registrar-claiming-slots">
-        <div>
-          <span>Pickup availability</span>
-          <strong>{todaySlots} slots left today</strong>
-        </div>
-        <div className="claiming-slot-list">
-          {upcomingSlots.map((schedule) => (
-            <span key={schedule.id}>{claimDateText(schedule.claimDate)} · {schedule.period || schedule.timeSlot || "Pickup period"} · {Number(schedule.availableSlot ?? schedule.availableSlots ?? schedule.slotCapacity ?? 0)} left</span>
-          ))}
-          {upcomingSlots.length === 0 && <span>No upcoming pickup slots.</span>}
-        </div>
-      </section>
-    </section>
+              </div>
+
+              <div className="rgx-stats" role="group" aria-label="Queue today">
+                <div className="rgx-card rgx-card--lift rgx-stat"><span>Waiting</span><strong><CountUp value={queue.numbers.waiting} /></strong></div>
+                <div className="rgx-card rgx-card--lift rgx-stat"><span>Served today</span><strong><CountUp value={queue.numbers.served} /></strong></div>
+                <div className="rgx-card rgx-card--lift rgx-stat"><span>Avg. per student</span><strong>{queue.numbers.avgMinutes ? `${queue.numbers.avgMinutes} min` : "—"}</strong></div>
+                <div className="rgx-card rgx-card--lift rgx-stat"><span>At the window</span><strong>{queue.numbers.atWindow}</strong></div>
+              </div>
+
+              <div className={`rgx-grid${queue.poster ? " rgx-grid--split" : ""}`}>
+                <section className="rgx-card rgx-pad">{queue.line}</section>
+                {queue.poster && <section className="rgx-card rgx-pad">{queue.poster}</section>}
+              </div>
+            </section>
+            {queue.dialog}
+          </>
+        )}
+      </RegistrarQueue>
     );
   };
   const renderHistory = () => renderReports();
 
-  const renderReports = () => (
-    <section className="registrar-page">
-      {heading(
-        "Transaction History & Reports",
-        "Choose a period and status, then export the table to Excel.",
-      )}
-      <div className="report-toolbar">
-        <div className="report-periods">
-          {(
-            [
-              "DAY",
-              "WEEK",
-              "MONTH",
-              "YEAR",
-              "CUSTOM",
-            ] as const
-          ).map((period) => (
-            <button
-              key={period}
-              className={
-                reportPeriod === period
-                  ? "report-period active"
-                  : "report-period"
-              }
-              onClick={() =>
-                setReportPeriod(period)
-              }
-            >
-              {period === "DAY"
-                ? "Day"
-                : period === "WEEK"
-                  ? "Week"
-                  : period === "MONTH"
-                    ? "Month"
-                  : period === "YEAR"
-                    ? "Year"
-                    : "Custom range"}
-            </button>
-          ))}
-        </div>
-        {reportPeriod === "CUSTOM" && (
-          <div className="report-custom-range">
-            <label>
-              <span>From</span>
-              <input
-                type="date"
-                value={reportStartDate}
-                max={reportEndDate}
-                onChange={(event) => setReportStartDate(event.target.value)}
-              />
-            </label>
-            <label>
-              <span>To</span>
-              <input
-                type="date"
-                value={reportEndDate}
-                min={reportStartDate}
-                onChange={(event) => setReportEndDate(event.target.value)}
-              />
-            </label>
-          </div>
+  /* ---------- Transaction History & Reports ---------- */
+
+  const renderReports = () => {
+    const screenTitle = reportStatusFilter === "COMPLETED" || reportStatusFilter === "ALL"
+      ? reportTitle
+      : `Document requests with status ${displayStatusLabel(reportStatusFilter).toLowerCase()}`;
+    const summary: [string, ReactNode][] = [
+      ["Total requests", reportTableRows.length],
+      ["Awaiting payment", reportTableRows.filter((request) => ["PENDING", "APPROVED"].includes(request.status || "") && request.payment_status !== "PAID").length],
+      [WAITING_LABEL, reportTableRows.filter((request) => request.payment_status === "PAID" && !["COMPLETED", "EXPIRED", "DECLINED", "CANCELLED"].includes(request.status || "")).length],
+      ["Picked up", reportTableRows.filter((request) => request.status === "COMPLETED").length],
+      [LAPSED_LABEL, reportTableRows.filter((request) => request.status === "EXPIRED").length],
+      ["Total amount", money(reportTableRows.reduce((total, request) => total + Number(request.total_amount || 0), 0))],
+    ];
+    return (
+      <section className="rgx-page rgx-reports">
+        {pageHead(
+          "Transaction History & Reports",
+          "Choose a period and status, then export the table to Excel.",
+          <button type="button" className="rgx-btn rgx-btn--primary" onClick={exportReport}>
+            <RegistrarIcon name="download" />Export to Excel
+          </button>,
         )}
-        <button
-          className="primary-button"
-          onClick={exportReport}
-        >
-          Export Excel
-        </button>
-      </div>
-      <div className="report-summary">
-        <div className="report-summary-header">
-          <div>
-            <span>
-              CAMPUSERVE
-            </span>
-            <h2>
-              {reportTitle}
-            </h2>
-            <p>
-              Period: {reportPeriodText}
-            </p>
-          </div>
-          <div className="report-date">
-            Generated{" "}
-            {new Date().toLocaleDateString(
-              "en-PH",
-              {
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              },
-            )}
-          </div>
-        </div>
-        <div className="report-summary-grid">
-          <div>
-            <span>
-              Total Requests
-            </span>
-            <strong>
-              {reportTableRows.length}
-            </strong>
-          </div>
-          <div>
-            <span>
-              Awaiting Payment
-            </span>
-            <strong>
-              {
-                reportTableRows.filter(
-                  (request) =>
-                    ["PENDING", "APPROVED"].includes(request.status || "") &&
-                    request.payment_status !== "PAID",
-                ).length
-              }
-            </strong>
-          </div>
-          <div>
-            <span>
-              In queue
-            </span>
-            <strong>
-              {
-                reportTableRows.filter(
-                  (request) =>
-                    request.payment_status === "PAID" &&
-                    !["COMPLETED", "EXPIRED", "DECLINED", "CANCELLED"].includes(request.status || ""),
-                ).length
-              }
-            </strong>
-          </div>
-          <div>
-            <span>
-              Picked up
-            </span>
-            <strong>
-              {
-                reportTableRows.filter(
-                  (request) =>
-                    request.status ===
-                    "COMPLETED",
-                ).length
-              }
-            </strong>
-          </div>
-          <div>
-            <span>Expired Unpaid</span>
-            <strong>{reportTableRows.filter((request) => request.status === "EXPIRED").length}</strong>
-          </div>
-          <div>
-            <span>
-              Total Amount
-            </span>
-            <strong>
-              {money(reportTableRows.reduce((total, request) => total + Number(request.total_amount || 0), 0))}
-            </strong>
-          </div>
-        </div>
-        <div className="report-table-wrap">
-          <div className="report-table-controls">
-            <label>
-              <span>Search</span>
-              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Request, student, or document" />
-            </label>
-            <label>
-              <span>Status</span>
-              <select value={reportStatusFilter} onChange={(event) => setReportStatusFilter(event.target.value as Status | "ALL")}>
-                <option value="ALL">All active statuses</option>
-                <option value="PENDING">Awaiting payment</option>
-                <option value="APPROVED">Awaiting payment</option>
-                <option value="PROCESSING">In queue</option>
-                <option value="READY_FOR_PICKUP">Waiting for pickup</option>
-                <option value="COMPLETED">Released</option>
-                <option value="EXPIRED">Expired</option>
-              </select>
-            </label>
-          </div>
-          <table className="report-table">
-            <thead>
-              <tr>
-                <th>Request</th>
-                <th>Student</th>
-                <th>Documents</th>
-                <th>Submitted</th>
-                <th>Payment</th>
-                <th>Pickup</th>
-                <th>Status</th>
-                <th>Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {reportTableRows.map((request) => (
-                <tr key={request.id}>
-                  <td><strong>{request.request_id}</strong></td>
-                  <td>{request.student_id}</td>
-                  <td>{getDocumentNames(request)}</td>
-                  <td>{dateOnly(request.submitted_at || request.created_at)}</td>
-                  <td>{request.payment_status === "PAID" ? "Paid" : "Unpaid"}</td>
-                  <td>{request.requested_date ? `${claimDateText(request.requested_date)}${request.requested_time ? ` · ${request.requested_time}` : ""}` : "—"}</td>
-                  <td>{request.status === "COMPLETED" ? "Released" : statusLabel(request.status)}</td>
-                  <td>{money(request.total_amount)}</td>
-                </tr>
+        <section className={`rgx-card rgx-pad rgx-filters${reportPeriod === "CUSTOM" ? " has-range" : ""}`} aria-label="Report filters">
+          <label className="rgx-field">
+            <span>Period</span>
+            <select className="rgx-select" value={reportPeriod} onChange={(event) => setReportPeriod(event.target.value as typeof reportPeriod)}>
+              <option value="DAY">Day</option>
+              <option value="WEEK">Week</option>
+              <option value="MONTH">Month</option>
+              <option value="YEAR">Year</option>
+              <option value="CUSTOM">Custom range</option>
+            </select>
+          </label>
+          {reportPeriod === "CUSTOM" && (
+            <>
+              <label className="rgx-field">
+                <span>From</span>
+                <input className="rgx-input" type="date" value={reportStartDate} max={reportEndDate} onChange={(event) => setReportStartDate(event.target.value)} />
+              </label>
+              <label className="rgx-field">
+                <span>To</span>
+                <input className="rgx-input" type="date" value={reportEndDate} min={reportStartDate} onChange={(event) => setReportEndDate(event.target.value)} />
+              </label>
+            </>
+          )}
+          <label className="rgx-field rgx-field--grow">
+            <span>Search</span>
+            <input className="rgx-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Request, student, or document" />
+          </label>
+          <label className="rgx-field">
+            <span>Status</span>
+            <select className="rgx-select" value={reportStatusFilter} onChange={(event) => setReportStatusFilter(event.target.value as Status | "ALL")}>
+              <option value="ALL">All active statuses</option>
+              {(["PENDING", "APPROVED", "PROCESSING", "READY_FOR_PICKUP", "COMPLETED", "EXPIRED"] as Status[]).map((status) => (
+                <option key={status} value={status}>{displayStatusLabel(status)}</option>
               ))}
-            </tbody>
-          </table>
-          {reportTableRows.length === 0 && <div className="rd-empty">No transactions found for this period.</div>}
+            </select>
+          </label>
+        </section>
+
+        <section className="rgx-card rgx-pad rgx-report-summary">
+          <div className="rgx-report-summary__head">
+            <div>
+              <span className="rgx-eyebrow">CAMPUSERVE</span>
+              <h2 className="rgx-card__title">{screenTitle}</h2>
+              <p className="rgx-muted-sm">Period: {reportPeriodText}</p>
+            </div>
+            <span className="rgx-muted-sm">
+              Generated {new Date().toLocaleDateString("en-PH", { year: "numeric", month: "long", day: "numeric" })}
+            </span>
+          </div>
+          <dl className="rgx-report-stats">
+            {summary.map(([label, value]) => (
+              <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+            ))}
+          </dl>
+        </section>
+
+        <section className="rgx-card rgx-table-card" aria-label="Report table">
+          <div className="rgx-table-wrap">
+            <table className="rgx-table rgx-table--report">
+              <thead>
+                <tr><th>Request</th><th>Student</th><th>Documents</th><th>Submitted</th><th>Payment</th><th>Pickup</th><th className="is-num">Amount</th></tr>
+              </thead>
+              <tbody>
+                {reportTableRows.map((request) => {
+                  const name = studentName(request.student_id);
+                  return (
+                    <tr key={request.id}>
+                      <td><strong>{request.request_id}</strong><StatusPill {...requestStatusView(request)} /></td>
+                      <td>{name === "Student" ? request.student_id : <>{name}<small>{request.student_id}</small></>}</td>
+                      <td>{getDocumentNames(request)}</td>
+                      <td>{dateOnly(request.submitted_at || request.created_at)}</td>
+                      <td>{request.payment_status === "PAID" ? "Paid" : "Unpaid"}</td>
+                      <td>{request.requested_date ? `${claimDateText(request.requested_date)}${request.requested_time ? ` · ${request.requested_time}` : ""}` : "—"}</td>
+                      <td className="is-num">{money(request.total_amount)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {reportTableRows.length === 0 && (
+            <div className="rgx-empty">
+              <RegistrarServiceArt type="reports" />
+              <p>No transactions found for this period.</p>
+            </div>
+          )}
+        </section>
+        <p className="rgx-muted-sm">Showing {reportTableRows.length} of {reportRequests.length} requests in this period.</p>
+      </section>
+    );
+  };
+
+  /* ---------- Account Settings ---------- */
+
+  const renderSettings = () => (
+    <section className="rgx-page rgx-settings">
+      {pageHead("Account Settings", "Personalize your workspace and manage account access.")}
+      <div className="rgx-grid rgx-grid--halves">
+        <section className="rgx-card rgx-pad" aria-labelledby="rgx-appearance-title">
+          <h2 className="rgx-card__title" id="rgx-appearance-title">Appearance</h2>
+          <p className="rgx-muted">Choose display preferences for this device.</p>
+          <div className="rgx-settings__rows">
+            <label className="rgx-setting">
+              <span><b>Dark appearance</b></span>
+              <input className="rgx-switch" type="checkbox" role="switch" checked={darkMode} onChange={(event) => setDarkMode(event.target.checked)} />
+            </label>
+            <label className="rgx-setting">
+              <span><b>Compact workspace</b></span>
+              <input className="rgx-switch" type="checkbox" role="switch" checked={compactMode} onChange={(event) => setCompactMode(event.target.checked)} />
+            </label>
+            <div className="rgx-setting rgx-setting--stack">
+              <label htmlFor="registrar-text-size"><b>Text size</b><small>Make dashboard text easier to read.</small></label>
+              <div className="rgx-range">
+                <span aria-hidden="true">A</span>
+                <input id="registrar-text-size" type="range" min="90" max="120" step="5" value={textSize} onChange={(event) => setTextSize(Number(event.target.value))} aria-valuetext={`${textSize}%`} />
+                <span className="rgx-range__big" aria-hidden="true">A</span>
+                <output htmlFor="registrar-text-size">{textSize}%</output>
+              </div>
+            </div>
+          </div>
+          <p className="rgx-muted-sm">These preferences are saved on this device for your account.</p>
+        </section>
+        <div className="rgx-stack">
+          <section className="rgx-card rgx-pad" aria-labelledby="rgx-security-title">
+            <h2 className="rgx-card__title" id="rgx-security-title">Security</h2>
+            <p className="rgx-muted">Change your password through the secure password reset flow.</p>
+            <div className="rgx-setting">
+              <span><b>Password</b></span>
+              <button type="button" className="rgx-btn rgx-btn--sm" aria-expanded={showPasswordInstructions} onClick={() => setShowPasswordInstructions((open) => !open)}>
+                {showPasswordInstructions ? "Hide instructions" : "View instructions"}
+              </button>
+            </div>
+            {showPasswordInstructions && <p className="rgx-note rgx-fade-in">Log out, select “Forgot Password” on the CampuServe sign-in page, then follow the instructions sent to your registered email.</p>}
+          </section>
+          <section className="rgx-card rgx-pad" aria-labelledby="rgx-session-title">
+            <h2 className="rgx-card__title" id="rgx-session-title">Account session</h2>
+            <p className="rgx-muted">Sign out when you finish using this workstation.</p>
+            <button type="button" className="rgx-btn" onClick={handleLogout}><RegistrarIcon name="logout" />Log out</button>
+          </section>
         </div>
       </div>
-    </section>
-  );
-  const renderSettings = () => (
-    <section className="registrar-page">
-      {heading("Account Settings", "Personalize your workspace and manage account access.")}
-      <div className="registrar-settings-grid">
-        <section className="registrar-settings-card">
-          <div className="registrar-settings-heading">
-            <h2>Appearance</h2>
-            <p>Choose display preferences for this device.</p>
-          </div>
-          <div className="registrar-settings-rows">
-            <label className="settings-row registrar-setting-control"><span>Dark appearance</span><input type="checkbox" checked={darkMode} onChange={(event) => setDarkMode(event.target.checked)} /></label>
-            <label className="settings-row registrar-setting-control"><span>Compact workspace</span><input type="checkbox" checked={compactMode} onChange={(event) => setCompactMode(event.target.checked)} /></label>
-            <label className="registrar-text-size-control" htmlFor="registrar-text-size"><span><strong>Text size</strong><small>Make dashboard text easier to read.</small></span><input id="registrar-text-size" type="range" min="90" max="120" step="5" value={textSize} onChange={(event) => setTextSize(Number(event.target.value))} aria-valuetext={`${textSize}%`} /><output htmlFor="registrar-text-size">{textSize}%</output></label>
-            <p className="registrar-settings-note">These preferences are saved on this device for your account.</p>
-          </div>
-        </section>
 
-        <section className="registrar-settings-card">
-          <div className="registrar-settings-heading">
-            <h2>Security</h2>
-            <p>Change your password through the secure password reset flow.</p>
+      {isRegistrarHead && (
+        <section className="rgx-card rgx-pad rgx-danger" aria-labelledby="rgx-cleanup-title">
+          <div className="rgx-card__head">
+            <h2 className="rgx-card__title" id="rgx-cleanup-title">Start a clean request system</h2>
+            <span className="rgx-pill rgx-pill--lapsed">Head Registrar only</span>
           </div>
-          <div className="registrar-settings-rows">
-            <div className="settings-row"><span>Password</span><button type="button" className="registrar-settings-action" onClick={() => setShowPasswordInstructions((open) => !open)}>{showPasswordInstructions ? "Hide instructions" : "View instructions"}</button></div>
-            {showPasswordInstructions && <p className="registrar-settings-note">Log out, select “Forgot Password” on the CampuServe sign-in page, then follow the instructions sent to your registered email.</p>}
-          </div>
-        </section>
-
-        <section className="registrar-settings-card registrar-session-card">
-          <div className="registrar-settings-heading">
-            <h2>Account session</h2>
-            <p>Sign out when you finish using this workstation.</p>
-          </div>
-          <button className="logout-button settings-logout" onClick={handleLogout}>
-            Log Out
-          </button>
-        </section>
-
-        {isRegistrarHead && (
-          <section className="registrar-settings-card registrar-cleanup-card">
-            <div className="registrar-settings-heading">
-              <h2>Start a clean request system</h2>
-              <p>This permanently deletes every document request, request detail, group member, queue ticket, claim record, and request notification.</p>
-            </div>
-            <label className="registrar-cleanup-confirmation">
-              <span>Type <strong>DELETE ALL DOCUMENT REQUESTS</strong> to confirm</span>
+          <p className="rgx-muted">This permanently deletes every document request, request detail, group member, queue ticket, claim record, and request notification.</p>
+          <label className="rgx-field rgx-danger__confirm">
+            <span>Type <strong>DELETE ALL DOCUMENT REQUESTS</strong> to confirm</span>
+            <div className="rgx-danger__row">
               <input
+                className="rgx-input"
                 value={cleanupConfirmation}
                 onChange={(event) => setCleanupConfirmation(event.target.value)}
                 disabled={cleanupBusy}
                 autoComplete="off"
               />
-            </label>
-            <button
-              type="button"
-              className="registrar-cleanup-button"
-              disabled={cleanupBusy || cleanupConfirmation !== "DELETE ALL DOCUMENT REQUESTS"}
-              onClick={() => void resetDocumentRequests()}
-            >
-              {cleanupBusy ? "Clearing…" : "Delete all document request records"}
+              <button
+                type="button"
+                className="rgx-btn rgx-btn--danger"
+                disabled={cleanupBusy || cleanupConfirmation !== "DELETE ALL DOCUMENT REQUESTS"}
+                onClick={() => void resetDocumentRequests()}
+              >
+                {cleanupBusy ? "Clearing…" : "Delete all document request records"}
+              </button>
+            </div>
+          </label>
+        </section>
+      )}
+    </section>
+  );
+
+  /* ---------- My Profile ---------- */
+
+  const renderProfile = () => {
+    const position = account.position || (isRegistrarHead ? "Head Registrar" : "Registrar Staff");
+    const accountStatus = (account.status || "Active").replace(/_/g, " ");
+    const stats = [
+      { label: "Assigned requests", value: requests.length, open: () => openFilteredRequests() },
+      { label: "Completed", value: requests.filter((request) => request.status === "COMPLETED").length, open: () => changePage("history") },
+      { label: "In progress", value: requests.filter((request) => ["PENDING", "APPROVED", "PROCESSING"].includes(request.status || "")).length, open: () => { setRequestCategory("all"); setStatusFilter("ALL"); changePage("requests"); } },
+    ];
+    return (
+      <section className="rgx-page rgx-profile">
+        <section className="rgx-card rgx-pad rgx-profile__head">
+          <span className="rgx-avatar rgx-avatar--xl is-online" aria-hidden="true">{initialsOf(registrarName)}</span>
+          <div className="rgx-profile__who">
+            <span className="rgx-eyebrow">REGISTRAR PROFILE</span>
+            <h1>{registrarName}</h1>
+            <p className="rgx-muted">{account.email || "No email on file"}</p>
+            <div className="rgx-profile__chips">
+              {account.employeeId && <span className="rgx-tag">Employee ID {account.employeeId}</span>}
+              <span className={`rgx-tag${(account.status || "active").toLowerCase() === "active" ? " is-active" : ""}`}><i aria-hidden="true" />{accountStatus}</span>
+              {account.campus && <span className="rgx-tag">{account.campus}</span>}
+            </div>
+          </div>
+          <span className="rgx-pill rgx-pill--badge">{position}</span>
+        </section>
+
+        <h2 className="rgx-section-title">Your registrar activity</h2>
+        <div className="rgx-profile__stats">
+          {stats.map((stat) => (
+            <button type="button" key={stat.label} className="rgx-card rgx-card--lift rgx-stat" onClick={stat.open}>
+              <span>{stat.label}</span>
+              <strong><CountUp value={stat.value} /></strong>
             </button>
-          </section>
-        )}
-      </div>
-    </section>
-  );
-  const renderProfile = () => (
-    <section className="registrar-page registrar-profile-page">
-      <div className="registrar-profile">
-        <section className="registrar-profile-hero">
-          <div className="registrar-profile-hero-art" aria-hidden="true" />
-          <div className="registrar-profile-avatar" aria-hidden="true">{registrarName.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "R"}</div>
-          <div className="registrar-profile-hero-copy">
-            <span className="registrar-profile-eyebrow">REGISTRAR PROFILE</span>
-            <h2>{registrarName}</h2>
-            <p>{account.email || "No email on file"}</p>
-            <div className="registrar-profile-chips">
-              {account.employeeId && <span>Employee ID {account.employeeId}</span>}
-              <span className={(account.status || "active").toLowerCase() === "active" ? "is-active" : ""}><i />{(account.status || "Active").replace(/_/g, " ")}</span>
-              {account.campus && <span>{account.campus}</span>}
-            </div>
-          </div>
-        </section>
-
-        <section className="registrar-profile-stats" aria-label="Your registrar activity">
-          <button type="button" onClick={() => openFilteredRequests()}><strong>{requests.length}</strong><span>Assigned requests</span></button>
-          <button type="button" onClick={() => changePage("history")}><strong>{requests.filter((request) => request.status === "COMPLETED").length}</strong><span>Completed</span></button>
-          <button type="button" onClick={() => { setRequestCategory("all"); setStatusFilter("ALL"); changePage("requests"); }}><strong>{requests.filter((request) => ["PENDING", "APPROVED", "PROCESSING"].includes(request.status || "")).length}</strong><span>In progress</span></button>
-        </section>
-
-        <div className="registrar-profile-grid">
-          <section className="registrar-profile-card">
-            <header><h3>Work information</h3><span>REGISTRAR OFFICE</span></header>
-            <dl>
-              <div><dt>Position</dt><dd>{account.position || (isRegistrarHead ? "Head Registrar" : "Registrar Staff")}</dd></div>
-              <div><dt>Employee ID</dt><dd>{account.employeeId || "Not provided"}</dd></div>
-              <div><dt>Department</dt><dd>{account.department || "Not provided"}</dd></div>
-              <div><dt>Campus</dt><dd>{account.campus || "Not provided"}</dd></div>
-            </dl>
-          </section>
-          <div className="registrar-profile-side">
-            <section className="registrar-profile-card">
-              <header><h3>Contact details</h3><span>ACCOUNT</span></header>
-              <dl>
-                <div><dt>Full name</dt><dd>{registrarName}</dd></div>
-                <div><dt>Email</dt><dd>{account.email || "Not provided"}</dd></div>
-                <div><dt>Account status</dt><dd>{(account.status || "Active").replace(/_/g, " ")}</dd></div>
-              </dl>
-              <p className="registrar-profile-note">Need to update your staff details? Contact your system administrator.</p>
-            </section>
-            <section className="registrar-profile-card registrar-profile-actions">
-              <header><h3>Quick links</h3></header>
-              <button type="button" onClick={() => changePage("messages")}>Open Messages <span>→</span></button>
-              <button type="button" onClick={() => changePage("settings")}>Account Settings <span>→</span></button>
-              <button type="button" className="registrar-profile-logout" onClick={handleLogout}>Log out <span>↗</span></button>
-            </section>
-          </div>
+          ))}
         </div>
-      </div>
-    </section>
-  );
-  const renderRegistrarGuide = () => (
-    <section className="registrar-page">
-      <RegistrarUserGuide onStart={startRegistrarGuide} />
-    </section>
-  );
-  const renderCatalog = () => (
-    <section className="registrar-page">
-      {heading("Document Catalog & Prices", "Update prices for new student requests and review each document's allowed quantities.")}
-      <div className="registrar-catalog-note">Set catalog prices for standard documents. Requests for “Others” are priced by the Cashier before payment.</div>
-      <div className="registrar-catalog-grid">
-        {documentCatalog.map((item) => (
-          <article className="registrar-catalog-card" key={item.id}>
-            <div className="registrar-catalog-card-heading">
-              <div><span>{item.id === "others" ? "Cashier-priced" : "Catalog document"}</span><h3>{item.name}</h3></div>
-              <strong>{item.maxPerTransaction} max/request</strong>
+
+        <div className="rgx-profile__grid">
+          <section className="rgx-card rgx-pad" aria-labelledby="rgx-work-title">
+            <div className="rgx-card__head">
+              <h2 className="rgx-card__title" id="rgx-work-title">Work information</h2>
+              <span className="rgx-eyebrow">REGISTRAR OFFICE</span>
             </div>
-            <dl>
+            <div className="rgx-fields rgx-fields--2">
+              <div><span>Position</span><strong>{position}</strong></div>
+              <div><span>Employee ID</span><strong>{account.employeeId || "Not provided"}</strong></div>
+              <div><span>Department</span><strong>{account.department || "Not provided"}</strong></div>
+              <div><span>Campus</span><strong>{account.campus || "Not provided"}</strong></div>
+            </div>
+          </section>
+          <section className="rgx-card rgx-pad" aria-labelledby="rgx-contact-title">
+            <div className="rgx-card__head">
+              <h2 className="rgx-card__title" id="rgx-contact-title">Contact details</h2>
+              <span className="rgx-eyebrow">ACCOUNT</span>
+            </div>
+            <div className="rgx-fields rgx-fields--1">
+              <div><span>Full name</span><strong>{registrarName}</strong></div>
+              <div><span>Email</span><strong>{account.email || "Not provided"}</strong></div>
+              <div><span>Account status</span><strong>{accountStatus}</strong></div>
+            </div>
+            <p className="rgx-muted-sm">Need to update your staff details? Contact your system administrator.</p>
+          </section>
+          <section className="rgx-card rgx-pad rgx-profile__links" aria-labelledby="rgx-links-title">
+            <h2 className="rgx-card__title" id="rgx-links-title">Quick links</h2>
+            <button type="button" className="rgx-btn rgx-btn--block" onClick={() => changePage("messages")}>Open Messages <span aria-hidden="true">→</span></button>
+            <button type="button" className="rgx-btn rgx-btn--block" onClick={() => changePage("settings")}>Account Settings <span aria-hidden="true">→</span></button>
+            <button type="button" className="rgx-btn rgx-btn--block" onClick={handleLogout}>Log out <span aria-hidden="true">↗</span></button>
+          </section>
+        </div>
+      </section>
+    );
+  };
+
+  const renderRegistrarGuide = () => (
+    <section className="rgx-page">
+      <RegistrarUserGuide onStart={startRegistrarGuide} renderArt={(art) => <RegistrarServiceArt type={art} />} />
+    </section>
+  );
+
+  /* ---------- Document Catalog & Prices ---------- */
+
+  const renderCatalog = () => (
+    <section className="rgx-page rgx-catalog">
+      {pageHead("Document Catalog & Prices", "Update prices for new student requests and review each document's allowed quantities.")}
+      <p className="rgx-note">Set catalog prices for standard documents. Requests for “Others” are priced by the Cashier before payment.</p>
+      <div className="rgx-catalog__grid">
+        {documentCatalog.map((item) => (
+          <article className="rgx-card rgx-card--lift rgx-pad rgx-doc-card" key={item.id}>
+            <div className="rgx-doc-card__head">
+              <div>
+                <span className="rgx-eyebrow">{item.id === "others" ? "Cashier-priced" : "Catalog document"}</span>
+                <h2>{item.name}</h2>
+                <span className="rgx-tag">{item.maxPerTransaction} max/request</span>
+              </div>
+              <RegistrarServiceArt type={catalogArt(item.name)} />
+            </div>
+            <dl className="rgx-doc-card__limits">
               <div><dt>Per 7 days</dt><dd>{item.maxPer7Days ?? "No limit"}</dd></div>
               <div><dt>Per 30 days</dt><dd>{item.maxPer30Days ?? "No limit"}</dd></div>
             </dl>
             {item.id === "others" ? (
-              <p className="registrar-catalog-other-note">The Cashier enters the exact price after the student identifies the document.</p>
+              <p className="rgx-note">The Cashier enters the exact price after the student identifies the document.</p>
             ) : (
-              <label className="registrar-catalog-price"><span>Price (₱)</span><input type="number" min="0" step="0.01" value={catalogPriceDrafts[item.id] ?? ""} placeholder="Set price" onChange={(event) => setCatalogPriceDrafts((current) => ({ ...current, [item.id]: event.target.value }))} /></label>
+              <div className="rgx-doc-card__price">
+                <label className="rgx-field">
+                  <span>Price (₱)</span>
+                  <input
+                    className="rgx-input"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={catalogPriceDrafts[item.id] ?? ""}
+                    placeholder="Set price"
+                    onChange={(event) => setCatalogPriceDrafts((current) => ({ ...current, [item.id]: event.target.value }))}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className={`rgx-btn rgx-btn--primary${savedCatalogId === item.id ? " is-saved" : ""}`}
+                  disabled={busyId === `catalog-${item.id}`}
+                  onClick={async () => {
+                    const raw = (catalogPriceDrafts[item.id] ?? "").trim();
+                    if (!raw) { setError(`Enter a price for ${item.name} before students can request it.`); return; }
+                    const value = Number(raw);
+                    if (!Number.isFinite(value) || value < 0) { setError("Enter a valid price of zero or more."); return; }
+                    setBusyId(`catalog-${item.id}`); clearFeedback();
+                    try {
+                      await saveDocumentPrice(item.id, value, { id: registrarId, name: registrarName });
+                      setNotice(`${item.name} price updated. New requests will use this price.`);
+                      setSavedCatalogId(item.id);
+                      window.setTimeout(() => setSavedCatalogId((current) => (current === item.id ? "" : current)), 1400);
+                    }
+                    catch (saveError) { setError(saveError instanceof Error ? saveError.message : "Could not save this price."); }
+                    finally { setBusyId(""); }
+                  }}
+                >
+                  {busyId === `catalog-${item.id}` ? "Saving…" : savedCatalogId === item.id ? <><RegistrarIcon name="check" size={17} />Saved</> : "Save price"}
+                </button>
+              </div>
             )}
-            {item.id !== "others" && <button type="button" className="rd-small-button" disabled={busyId === `catalog-${item.id}`} onClick={async () => {
-                const raw = (catalogPriceDrafts[item.id] ?? "").trim();
-                if (!raw) { setError(`Enter a price for ${item.name} before students can request it.`); return; }
-                const value = Number(raw);
-                if (!Number.isFinite(value) || value < 0) { setError("Enter a valid price of zero or more."); return; }
-                setBusyId(`catalog-${item.id}`); clearFeedback();
-                try { await saveDocumentPrice(item.id, value, { id: registrarId, name: registrarName }); setNotice(`${item.name} price updated. New requests will use this price.`); }
-                catch (saveError) { setError(saveError instanceof Error ? saveError.message : "Could not save this price."); }
-                finally { setBusyId(""); }
-              }}>{busyId === `catalog-${item.id}` ? "Saving…" : "Save price"}</button>}
           </article>
         ))}
       </div>
     </section>
   );
+
   const renderPage = () => {
     switch (activePage) {
       case "overview":
@@ -2233,20 +2627,19 @@ export default function RegistrarDashboard({
       case "requests":
         return renderRequests();
       case "queue-release":
-        return renderClaiming();
       case "schedule":
+      case "reschedule":
         return renderClaiming();
       case "catalog":
         return renderCatalog();
-      case "reschedule":
-        return renderClaiming();
       case "history":
         return renderHistory();
       case "reports":
         return renderHistory();
       case "messages":
         return (
-          <section className="registrar-page" data-tour="registrar-messages">
+          <section className="rgx-page rgx-messages" data-tour="registrar-messages">
+            {pageHead("Messages", "Student and team messages for the Registrar office.")}
             <MessagesPanel
               mode="staff"
               office="registrar"
@@ -2266,300 +2659,244 @@ export default function RegistrarDashboard({
         return renderOverview();
     }
   };
+
+  /* ---------- Shell: menu, top bar, daily limit strip ---------- */
+
+  const unreadCount = unreadRequestNotifications.length + unreadStaffNotifications;
+  const navPage = NAV_ALIASES[activePage] || activePage;
+  const nothingToNotify = notifications.length === 0 && lowSlotNotifications.length === 0 && unclaimedRequestNotifications.length === 0;
   return (
-    <div className={`registrar-layout${darkMode ? " is-dark" : ""}${compactMode ? " is-compact" : ""}`} style={{ "--registrar-text-scale": textSize / 100 } as CSSProperties}>
-      <aside
-        className={
-          menuOpen
-            ? "registrar-menu open"
-            : "registrar-menu"
-        }
-      >
-        <div className="menu-header">
-          <div className="menu-brand">
-            <CampuServeLogo className="brand-mark" />
-            <div>
-              <strong>
-                CAMPUSERVE
-              </strong>
-              <span>
-                Registrar
-              </span>
-            </div>
+    <div
+      className={`rgx${darkMode ? " is-dark" : ""}${compactMode ? " is-compact" : ""}${menuOpen ? " is-menu-open" : ""}`}
+      style={{ "--registrar-text-scale": textSize / 100 } as CSSProperties}
+    >
+      <aside className={`rgx-side registrar-menu${menuOpen ? " open" : ""}`} aria-label="Registrar menu">
+        <div className="rgx-brand">
+          <CampuServeLogo className="rgx-brand__logo" />
+          <div className="rgx-brand__text">
+            <b>CampuServe</b>
+            <small>Registrar workspace</small>
           </div>
           <button
-            className="menu-close-button"
+            type="button"
+            className="menu-close-button rgx-side__close"
             onClick={() => setMenuOpen(false)}
             aria-label="Close navigation menu"
             title="Close menu"
           >
-            ×
+            <RegistrarIcon name="x" size={18} />
           </button>
         </div>
-        <nav className="registrar-nav" id="registrar-navigation">
-          <div className="registrar-nav-section-label">MAIN</div>
-          <button
-            data-tour="registrar-nav-overview"
-            className={
-              activePage === "overview"
-                ? "nav-item active"
-                : "nav-item"
-            }
-            onClick={() =>
-              changePage("overview")
-            }
-          >
-            <RegistrarNavLabel icon="overview">Overview</RegistrarNavLabel>
-          </button>
-          <button
-            data-tour="registrar-nav-requests"
-            className={
-              activePage === "requests"
-                ? "nav-item active"
-                : "nav-item"
-            }
-            onClick={() => openFilteredRequests()}
-          >
-            <RegistrarNavLabel icon="file">Document Requests</RegistrarNavLabel>
-          </button>
-          <button data-tour="registrar-nav-queue" className={activePage === "queue-release" ? "nav-item active" : "nav-item"} onClick={() => changePage("queue-release")}>
-            <RegistrarNavLabel icon="queue">Queue &amp; Release</RegistrarNavLabel>
-          </button>
-          <button className={activePage === "catalog" ? "nav-item active" : "nav-item"} onClick={() => changePage("catalog")}>
-            <RegistrarNavLabel icon="file">Document Catalog &amp; Prices</RegistrarNavLabel>
-          </button>
-          <button
-            className={
-              activePage === "history"
-                ? "nav-item active"
-                : "nav-item"
-            }
-            onClick={() =>
-              changePage("history")
-            }
-          >
-            <RegistrarNavLabel icon="history">Transaction History &amp; Reports</RegistrarNavLabel>
-          </button>
-          <div className="registrar-nav-section-label">INFORMATION &amp; SUPPORT</div>
-          <button
-            className={
-              activePage === "messages"
-                ? "nav-item active"
-                : "nav-item"
-            }
-            onClick={() =>
-              changePage("messages")
-            }
-          >
-            <RegistrarNavLabel icon="messages">Messages</RegistrarNavLabel>
-            <UnreadMessagesBadge office="registrar" />
-          </button>
-          <button data-tour="registrar-nav-notifications" className={activePage === "notifications" ? "nav-item active" : "nav-item"} onClick={() => changePage("notifications")}>
-            <RegistrarNavLabel icon="bell">Notifications</RegistrarNavLabel>
-            {unreadRequestNotifications.length + unreadStaffNotifications > 0 && <span className="registrar-nav-badge">{unreadRequestNotifications.length + unreadStaffNotifications > 9 ? "9+" : unreadRequestNotifications.length + unreadStaffNotifications}</span>}
-          </button>
-          <button className={activePage === "guide" ? "nav-item active" : "nav-item"} onClick={() => changePage("guide")}><RegistrarNavLabel icon="guide">User Guide</RegistrarNavLabel></button>
-          <div className="registrar-nav-section-label">ACCOUNT</div>
-          <button className={activePage === "profile" ? "nav-item active" : "nav-item"} onClick={() => changePage("profile")}><RegistrarNavLabel icon="profile">My Profile</RegistrarNavLabel></button>
-          <button className={activePage === "settings" ? "nav-item active" : "nav-item"} onClick={() => changePage("settings")}><RegistrarNavLabel icon="settings">Account Settings</RegistrarNavLabel></button>
+        <nav className="rgx-nav" id="registrar-navigation" aria-label="Registrar pages">
+          {NAV_GROUPS.map((group) => (
+            <div className="rgx-nav__group" key={group.label} role="group" aria-label={group.label}>
+              <span className="rgx-nav__heading" aria-hidden="true">{group.label}</span>
+              {group.items.map((item) => {
+                const active = navPage === item.page;
+                return (
+                  <button
+                    type="button"
+                    key={item.page}
+                    data-tour={item.tour}
+                    className={`rgx-nav__item${active ? " is-active" : ""}`}
+                    aria-current={active ? "page" : undefined}
+                    title={item.label}
+                    onClick={() => {
+                      if (item.page === "requests") {
+                        openFilteredRequests();
+                        setNotificationsOpen(false);
+                        if (window.matchMedia(COMPACT_MENU_QUERY).matches) setMenuOpen(false);
+                      } else {
+                        changePage(item.page);
+                      }
+                    }}
+                  >
+                    <RegistrarIcon name={item.icon} />
+                    <span className="rgx-nav__label">{item.label}</span>
+                    {item.page === "messages" && <UnreadMessagesBadge office="registrar" />}
+                    {item.page === "notifications" && unreadCount > 0 && (
+                      <span className="rgx-nav__badge" aria-label={`${unreadCount} unread notifications`}>{unreadCount > 9 ? "9+" : unreadCount}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
-        <div className="menu-bottom">
-          <div className="staff-profile">
-            <div className="staff-avatar">
-              {(registrarName.charAt(0) ||
-                "R").toUpperCase()}
-            </div>
-            <div className="staff-info">
-              <strong>
-                {registrarName}
-              </strong>
-              <span>
-                {isRegistrarHead ? "Head Registrar" : "Registrar Staff"}
-              </span>
-            </div>
+        <div className="rgx-me">
+          <span className="rgx-avatar is-online" aria-hidden="true">{initialsOf(registrarName)}</span>
+          <div className="rgx-me__text">
+            <b>{registrarName}</b>
+            <small>{isRegistrarHead ? "Head Registrar" : "Registrar Staff"}</small>
           </div>
-          <button
-            className="logout-button"
-            onClick={handleLogout}
-          >
-            Log Out
+          <button type="button" className="rgx-me__logout" onClick={handleLogout} aria-label="Log out" title="Log out">
+            <RegistrarIcon name="logout" size={18} />
           </button>
         </div>
       </aside>
-      <main className="registrar-main">
-        <header className="registrar-topbar">
-          <div className="topbar-left">
-            <button
-              className="menu-button"
-              onClick={() =>
-                setMenuOpen(
-                  (current) => !current,
-                )
-              }
-              aria-label={menuOpen ? "Close menu" : "Open menu"}
-              aria-controls="registrar-navigation"
-              aria-expanded={menuOpen}
-            >
-              ☰
-            </button>
-            <div className="registrar-topbar-page-title"><h3>{PAGE_TITLES[activePage] || "Registrar"}</h3></div>
+      <div className="rgx-scrim" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+
+      <main className="rgx-main">
+        <header className="rgx-topbar">
+          <button
+            type="button"
+            className="rgx-icon-btn rgx-menu-btn"
+            onClick={() => setMenuOpen((current) => !current)}
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            aria-controls="registrar-navigation"
+            aria-expanded={menuOpen}
+          >
+            <RegistrarIcon name="menu" />
+          </button>
+          <div className="rgx-topbar__title">
+            <strong>{PAGE_TITLES[activePage] || "Registrar"}</strong>
+            <small>Registrar</small>
           </div>
-          <div className="registrar-topbar-actions">
-            <div className="registrar-top-search">
-              <input
-                value={search}
-                onChange={(event) =>
-                  openSearch(
-                    event.target.value,
-                  )
-                }
-                placeholder="Search requests..."
-                aria-label="Search document requests"
-              />
-              {search && <button type="button" className="top-search-clear" onClick={clearRequestSearch} aria-label="Clear request search">×</button>}
-            </div>
-            <button type="button" className="registrar-topbar-message" onClick={() => changePage("messages")} aria-label="Open messages">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6a7.5 7.5 0 1 1 17-3.5Z" /></svg>
-              <span>Messages</span><UnreadMessagesBadge office="registrar" />
+          <div className="rgx-search rgx-topbar__search">
+            <RegistrarIcon name="search" size={17} />
+            <input
+              value={search}
+              onChange={(event) => openSearch(event.target.value)}
+              placeholder="Search requests..."
+              aria-label="Search document requests"
+            />
+            {search && <button type="button" className="rgx-search__clear" onClick={clearRequestSearch} aria-label="Clear request search">×</button>}
+          </div>
+          <button
+            type="button"
+            className="rgx-icon-btn rgx-theme-btn"
+            onClick={() => setDarkMode((current) => !current)}
+            aria-label="Dark appearance"
+            aria-pressed={darkMode}
+            title={darkMode ? "Switch to light appearance" : "Switch to dark appearance"}
+          >
+            <RegistrarIcon name={darkMode ? "sun" : "moon"} />
+          </button>
+          <button type="button" className="rgx-icon-btn" onClick={() => changePage("messages")} aria-label="Open messages" title="Messages">
+            <RegistrarIcon name="messages" />
+            <UnreadMessagesBadge office="registrar" />
+          </button>
+          <div className="rgx-bell" ref={bellRef}>
+            <button
+              type="button"
+              className={`rgx-icon-btn${unreadCount > 0 ? " is-ringing" : ""}`}
+              onClick={openNotifications}
+              aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+              aria-expanded={notificationsOpen}
+              title="Notifications"
+            >
+              <RegistrarIcon name="bell" />
+              {unreadCount > 0 && <span className="rgx-badge" aria-hidden="true">{unreadCount > 9 ? "9+" : unreadCount}</span>}
             </button>
-            <div className="registrar-notification-wrap">
-              <button
-                className="registrar-icon-button"
-                onClick={openNotifications}
-                aria-label="Notifications"
-                title="Notifications"
-              >
-                <span className="topbar-icon">
-                  <BellIcon />
-                </span>
-                {unreadRequestNotifications.length + unreadStaffNotifications >
-                  0 && (
-                  <span className="registrar-notification-count">
-                    {unreadRequestNotifications.length + unreadStaffNotifications}
-                  </span>
-                )}
-              </button>
-              {notificationsOpen && (
-                <div className="registrar-notifications-panel">
-                  <div className="registrar-notifications-heading">
-                    <strong>
-                      Notifications
-                    </strong>
-                    <button
-                      onClick={() =>
-                        setNotificationsOpen(
-                          false,
-                        )
-                      }
-                      aria-label="Close notifications"
-                    >
-                      ×
-                    </button>
-                  </div>
-                  {notifications.length === 0 && lowSlotNotifications.length === 0 && unclaimedRequestNotifications.length === 0 ? (
-                    <div className="registrar-notifications-empty">No new notifications.</div>
-                  ) : (
-                    <>
-                  {lowSlotNotifications.slice(0, 4).map((item) => (
-                    <button key={item.id} className={`registrar-notification-item${item.readBy.includes(registrarId) ? "" : " is-unread"}`} onClick={() => void openScheduleAlert(item.id)}>
-                      <strong>{lowSlotNotificationTitle(item.title)}</strong><span>{item.message}</span>
-                    </button>
-                  ))}
-                  {unclaimedRequestNotifications.slice(0, 4).map((item) => (
-                    <button key={item.id} className={`registrar-notification-item${item.readBy.includes(registrarId) ? "" : " is-unread"}`} onClick={() => void openUnclaimedRequestNotification(item.id, item.relatedId)}>
-                      <strong>{item.title}</strong><span>{item.message}</span>
-                    </button>
-                  ))}
-                  {notifications.length ===
-                  0 ? (
-                    null
-                  ) : (
-                    notifications.slice(0, 8).map(
-                      (request) => (
-                        <button
-                          className={`registrar-notification-item${readNotificationIds.includes(request.id) ? "" : " is-unread"}`}
-                          key={request.id}
-                          onClick={() => openNotification(request)}
-                        >
-                          <strong>{notificationCopy(request)}</strong>
-                          <span>{notificationTime(request)}</span>
-                        </button>
-                      ),
-                    )
-                  )}
-                  {(notifications.length > 8 || lowSlotNotifications.length > 4 || unclaimedRequestNotifications.length > 4) && <button type="button" className="registrar-notifications-view-all" onClick={() => { setNotificationsOpen(false); setActivePage("notifications"); setSelectedNotificationId(""); }}>View all notifications</button>}
-                    </>
-                  )}
+            {notificationsOpen && (
+              <div className="rgx-pop" role="dialog" aria-label="Notifications">
+                <div className="rgx-pop__head">
+                  <strong>Notifications</strong>
+                  <button type="button" className="rgx-icon-btn rgx-icon-btn--sm" onClick={() => setNotificationsOpen(false)} aria-label="Close notifications">
+                    <RegistrarIcon name="x" size={16} />
+                  </button>
                 </div>
-              )}
-              {newRequestToast && (
-                <div className="registrar-request-toast" role="status" aria-live="polite">
-                  <div className="registrar-request-toast-mark" aria-hidden="true">!</div>
-                  <div className="registrar-request-toast-copy">
-                    <strong>
-                      {newRequestToast.count} new request{newRequestToast.count === 1 ? "" : "s"} {newRequestToast.type === "login" ? "sent to the Cashier" : "received"}
-                    </strong>
-                    <button
-                      type="button"
-                      className="registrar-request-toast-link"
-                      onClick={() => {
-                        setActivePage("requests");
-                        setStatusFilter("PENDING");
-                        setSearch("");
-                        setSelected(null);
-                        setNotificationsOpen(false);
-                        setNewRequestToast(null);
-                        if (window.matchMedia("(max-width: 900px)").matches) setMenuOpen(false);
-                      }}
-                    >
-                      View new requests <span aria-hidden="true">→</span>
-                    </button>
+                {nothingToNotify ? (
+                  <p className="rgx-empty-line">No new notifications.</p>
+                ) : (
+                  <div className="rgx-pop__list">
+                    {lowSlotNotifications.slice(0, 4).map((item) => (
+                      <button type="button" key={item.id} className={`rgx-row rgx-note-row${item.readBy.includes(registrarId) ? "" : " is-unread"}`} onClick={() => void openScheduleAlert(item.id)}>
+                        <span className="rgx-note-icon rgx-note-icon--sun"><RegistrarIcon name="bell" size={17} /></span>
+                        <span className="rgx-row__main"><b>{lowSlotNotificationTitle(item.title)}</b><span>{item.message}</span></span>
+                      </button>
+                    ))}
+                    {unclaimedRequestNotifications.slice(0, 4).map((item) => (
+                      <button type="button" key={item.id} className={`rgx-row rgx-note-row${item.readBy.includes(registrarId) ? "" : " is-unread"}`} onClick={() => void openUnclaimedRequestNotification(item.id, item.relatedId)}>
+                        <span className="rgx-note-icon rgx-note-icon--done"><RegistrarIcon name="check" size={17} /></span>
+                        <span className="rgx-row__main"><b>{item.title}</b><span>{item.message}</span></span>
+                      </button>
+                    ))}
+                    {notifications.slice(0, 8).map((request) => (
+                      <button type="button" key={request.id} className={`rgx-row rgx-note-row${readNotificationIds.includes(request.id) ? "" : " is-unread"}`} onClick={() => openNotification(request)}>
+                        <span className="rgx-note-icon"><RegistrarIcon name="file" size={17} /></span>
+                        <span className="rgx-row__main"><b>{notificationCopy(request)}</b><span>{notificationTime(request)}</span></span>
+                      </button>
+                    ))}
                   </div>
+                )}
+                {(notifications.length > 8 || lowSlotNotifications.length > 4 || unclaimedRequestNotifications.length > 4) && (
+                  <button type="button" className="rgx-link rgx-pop__all" onClick={() => { setNotificationsOpen(false); setActivePage("notifications"); setSelectedNotificationId(""); }}>
+                    View all notifications
+                  </button>
+                )}
+              </div>
+            )}
+            {newRequestToast && (
+              <div className="rgx-arrival" role="status" aria-live="polite">
+                <span className="rgx-arrival__mark" aria-hidden="true">!</span>
+                <div className="rgx-arrival__copy">
+                  <strong>
+                    {newRequestToast.count} new request{newRequestToast.count === 1 ? "" : "s"} {newRequestToast.type === "login" ? "sent to the Cashier" : "received"}
+                  </strong>
                   <button
                     type="button"
-                    className="registrar-request-toast-close"
+                    className="rgx-link"
                     onClick={() => {
+                      setActivePage("requests");
+                      setStatusFilter("PENDING");
+                      setSearch("");
+                      setSelected(null);
+                      setNotificationsOpen(false);
                       setNewRequestToast(null);
+                      if (window.matchMedia(COMPACT_MENU_QUERY).matches) setMenuOpen(false);
                     }}
-                    aria-label="Dismiss new request notification"
-                  >×</button>
+                  >
+                    View new requests <span aria-hidden="true">→</span>
+                  </button>
                 </div>
-              )}
-            </div>
+                <button type="button" className="rgx-icon-btn rgx-icon-btn--sm" onClick={() => setNewRequestToast(null)} aria-label="Dismiss new request notification">
+                  <RegistrarIcon name="x" size={15} />
+                </button>
+              </div>
+            )}
           </div>
+          <span className="rgx-avatar rgx-topbar__avatar is-online" aria-hidden="true">{initialsOf(registrarName)}</span>
         </header>
-        {error && (
-          <div className="rd-alert error">
-            <span>{error}</span>
-            <button
-              onClick={() =>
-                setError("")
-              }
-            >
-              ×
-            </button>
-          </div>
-        )}
-        {notice && (
-          <div className="rd-alert success">
-            <span>{notice}</span>
-            <button
-              onClick={() =>
-                setNotice("")
-              }
-            >
-              ×
-            </button>
-          </div>
-        )}
-        <div className="registrar-capacity-strip">
+
+        <div className={`rgx-capacity${capacityEditorOpen ? " is-editing" : ""}`}>
+          <strong className="rgx-capacity__label">Daily request limit</strong>
           <DailyRequestCapacity
             canEdit={isRegistrarHead}
             actor={{ id: registrarId, name: registrarName }}
           />
+          {isRegistrarHead && (
+            <div className="rgx-capacity__edit">
+              <span className="rgx-muted-sm">Head Registrar</span>
+              <button type="button" className="rgx-link" aria-expanded={capacityEditorOpen} onClick={() => setCapacityEditorOpen((open) => !open)}>
+                {capacityEditorOpen ? "Done" : "Edit limit"}
+              </button>
+            </div>
+          )}
         </div>
-        {renderPage()}
+
+        <div className={`rgx-content${activePage === "requests" ? " is-fill" : ""}`} key={activePage}>
+          {renderPage()}
+        </div>
       </main>
+
+      <div className="rgx-toasts" aria-live="polite">
+        {error && (
+          <div className="rgx-toast rgx-toast--error" role="alert" key={`error-${error}`}>
+            <RegistrarIcon name="x" size={18} />
+            <span>{error}</span>
+            <button type="button" onClick={() => setError("")} aria-label="Dismiss message">×</button>
+          </div>
+        )}
+        {notice && (
+          <div className="rgx-toast" role="status" key={`notice-${notice}`}>
+            <RegistrarIcon name="check" size={18} />
+            <span>{notice}</span>
+            <button type="button" onClick={() => setNotice("")} aria-label="Dismiss message">×</button>
+          </div>
+        )}
+      </div>
+
       {registrarGuideSteps && (
         <StudentGuide
           steps={registrarGuideSteps as GuideStep[]}

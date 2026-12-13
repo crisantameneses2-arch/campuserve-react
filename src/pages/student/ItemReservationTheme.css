@@ -1062,6 +1062,16 @@
   align-items: start;
 }
 
+/* Checkout with only the items panel: the student's details come from the account */
+.irx .irx-checkout--single {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 720px;
+}
+
+.irx .irx-checkout__reserve {
+  margin-top: 20px;
+}
+
 .irx .irx-panel {
   padding: 24px;
   border: 1px solid #edf2ed;
